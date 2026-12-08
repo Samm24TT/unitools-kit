@@ -22,4 +22,4 @@ Check current email preferences and account status before sending. Track deliver
 
 ## Deployment
 
-Use a public GitHub repository for source control and pnpm for dependency management. Keep production student data and privileged configuration private. GitHub Actions is proposed for CI. Vercel is the preferred hosting candidate, subject to commercial-use eligibility and verification that hosting, scheduling, Supabase, and email fit within RM 30 per month. Evaluate scheduling support and secret configuration before selecting a hosting plan. See [Decisions](DECISIONS.md).
+Use a public GitHub repository for source control and pnpm for dependency management. Keep production student data and privileged configuration private. The Verify workflow runs continuous integration on GitHub Actions. Vercel is the preferred hosting candidate, subject to commercial-use eligibility and verification that hosting, scheduling, Supabase, and email fit within RM 30 per month. Evaluate scheduling support and secret configuration before selecting a hosting plan. See [Decisions](DECISIONS.md).

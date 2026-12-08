@@ -26,13 +26,19 @@ Use a modular monolith with Next.js App Router, React, strict TypeScript, Tailwi
 - ESLint uses the JavaScript and TypeScript recommended rules, the standalone Next.js Core Web Vitals rules, and explicit React list, component, and Hooks rules from `eslint-plugin-react-x`. The configured rules cover Hooks ordering and effect dependencies. React Compiler-specific diagnostics are outside this lint configuration.
 - `pnpm verify` runs the formatter check, lint, type checking, unit tests, and the browser script, which builds the app once.
 
+## M1-03 GitHub workflow and repository policy
+
+- The Verify workflow runs on pull requests to `main`, pushes to `main`, and manual dispatch. It uses a standard Linux runner, pinned action commits, a frozen pnpm install, and the local `pnpm verify` command. It uploads only browser failure diagnostics with fictional data and five-day retention.
+- Use read-only workflow tokens, keep GitHub’s approval controls for external-contributor workflows, and avoid secrets in pull-request jobs. Use the available free Dependabot alerts, secret scanning, and push protection. Dependency updates are reviewed under the release-age, compatibility, and supply-chain policies.
+- Permit squash merges only, delete merged feature branches automatically, and keep auto-merge disabled. Protect `main` with pull requests, zero mandatory approving reviews for solo development, the successful verification job, up-to-date branches, resolved conversations, and linear history. Apply the rule to administrators, prohibit force pushes and branch deletion, and grant no unrestricted bypass. Engineering approval remains required for merges.
+- M2-01 is the design system and application layout. The product owner must approve the icon library, colors, typography, application layout, and visual identity before implementation. Subsequent M2 tasks cover authentication and the database foundation. M5 covers UI refinement and production usability.
+
 ## Proposed engineering decisions
 
 | Proposal | Intended use |
 | --- | --- |
 | Zod | Server-side input validation. |
 | Resend | Weekly report email delivery. |
-| GitHub Actions | Repeatable CI checks in the public repository. |
 
 M2 engineering review will choose how to persist reliable task lifecycle information. The [product requirements](PRODUCT_REQUIREMENTS.md) list feature details to settle before implementation.
 
