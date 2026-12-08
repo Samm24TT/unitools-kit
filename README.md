@@ -4,7 +4,7 @@ UniTools Kit is the temporary name of an English-language student productivity w
 
 ## Status
 
-M1-01 passed engineering review and is on local main. M1-02 adds code quality and testing tools and awaits engineering review. Authentication, database access, and productivity features are planned for later milestones.
+M1-02 passed engineering review and is integrated into main. M1-03 configures public GitHub verification and branch protection and awaits engineering review. Authentication, database access, and productivity features are planned for later milestones.
 
 ## Repository and licensing
 
@@ -25,7 +25,7 @@ AI, payments, subscriptions, collaboration, native mobile apps, and advanced aca
 
 ## Technology
 
-The approved stack is Next.js App Router, React, strict TypeScript, Tailwind CSS, Supabase Auth, PostgreSQL with Row Level Security (RLS), pnpm, and GitHub. The application will be a modular monolith. Prettier, Vitest, and Playwright are configured locally. Zod, Resend, and GitHub Actions are proposed additions. Vercel is the preferred deployment candidate, pending commercial-use eligibility and budget verification.
+The approved stack is Next.js App Router, React, strict TypeScript, Tailwind CSS, Supabase Auth, PostgreSQL with Row Level Security (RLS), pnpm, and GitHub. The application will be a modular monolith. Prettier, Vitest, and Playwright are configured locally. GitHub Actions runs automated verification. Zod and Resend are proposed additions. Vercel is the preferred deployment candidate, pending commercial-use eligibility and budget verification.
 
 ## Local development
 
@@ -84,6 +84,12 @@ Vitest discovers Node.js tests in `tests/unit`. Playwright discovers browser spe
 | `pnpm test:e2e` | Build and test the production app in Chromium. |
 | `pnpm test:e2e:ui` | Build and open Playwright UI mode. |
 | `pnpm verify` | Check formatting, lint, types, unit tests, production build, and browser tests. |
+
+## Continuous integration
+
+The [Verify workflow](.github/workflows/verify.yml) runs on pull requests to `main`, pushes to `main`, and manual dispatch from GitHub Actions. It uses a standard Linux runner, checks the frozen pnpm lockfile, installs Chromium with its system dependencies, and runs `pnpm verify`. Browser failure reports use fictional data and are retained for five days.
+
+The branch protection policy requires a pull request and the successful Verify application job on an up-to-date branch. Resolve all review conversations before squash merging. Engineering approval governs merges even though the solo-development policy requires zero approving GitHub reviews.
 
 ## Project documentation
 

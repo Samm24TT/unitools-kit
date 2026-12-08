@@ -5,6 +5,7 @@
 - Follow the [product requirements](docs/PRODUCT_REQUIREMENTS.md), [roadmap](ROADMAP.md), and [decision record](docs/DECISIONS.md). Keep work within the approved MVP and the authorized milestone. M0 passed engineering review. Follow the review status recorded in the roadmap.
 - Use pnpm exclusively for package management and project scripts.
 - Reuse existing code and platform capabilities. Add a dependency only when it solves a concrete problem that the existing stack does not address.
+- Obtain product-owner approval for the icon library, colors, typography, application layout, and visual identity before implementing the design system.
 - Preserve strict TypeScript. Use explicit types at trust boundaries and avoid suppressing type errors.
 - Consult the bundled Next.js guides in `node_modules/next/dist/docs/` before changing App Router conventions or using a framework API. Follow deprecation guidance for the installed release.
 
@@ -12,6 +13,8 @@
 
 - Never expose secrets or privileged credentials in source control, browser bundles, logs, or responses. Use placeholders in tracked environment examples.
 - Enforce authorization on the server and preserve database security, including RLS. Never bypass ownership checks to make a feature work.
+- Keep personal data, credentials, absolute local paths, real student records, and generated artifacts out of the public repository and CI artifacts. Use fictional test data.
+- Use read-only, secret-free pull-request verification and pin external GitHub Actions to verified full commit SHAs.
 - Obtain owner approval before destructive database changes. Never merge, deploy, or incur costs without authorization.
 
 ## Verification and handoff
