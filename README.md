@@ -6,6 +6,12 @@ UniTools Kit is the temporary name of an English-language student productivity w
 
 M1-01 passed engineering review and is on local main. M1-02 adds code quality and testing tools and awaits engineering review. Authentication, database access, and productivity features are planned for later milestones.
 
+## Repository and licensing
+
+The owner approved public source visibility on December 8, 2026 for [Samm24TT/unitools-kit](https://github.com/Samm24TT/unitools-kit). Application registration is invite-only, and production student data is private and access-controlled.
+
+Copyright remains with the respective rights holders. The project has no open-source license grant. GitHub’s terms permit viewing and forking a public repository. Other reuse is subject to applicable copyright and existing third-party license obligations. [GitHub’s repository licensing guidance](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/licensing-a-repository)
+
 ## Approved MVP
 
 - Invite-only email and password authentication, with manual invitations through Supabase, login, logout, and password recovery.

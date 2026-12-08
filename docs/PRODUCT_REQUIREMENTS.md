@@ -1,6 +1,6 @@
 # Product requirements
 
-UniTools Kit is a temporary name for an English-language productivity web app for INTI university students. The target is a private beta with 5–10 students on December 31, 2026. The beta is free to students and the monthly operating budget is capped at RM 30. The repository is intended to remain private.
+UniTools Kit is a temporary name for an English-language productivity web app for INTI university students. The target is a private beta with 5–10 students on December 31, 2026. The beta is free to students and the monthly operating budget is capped at RM 30. The source repository is approved for public visibility. Application registration is invite-only, and production student data is private and access-controlled.
 
 ## MVP acceptance criteria
 
