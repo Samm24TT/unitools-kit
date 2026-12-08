@@ -14,6 +14,8 @@ One Next.js App Router application serves the web UI and server workflows. Organ
 
 Treat browser input, route parameters, and claimed ownership as untrusted. Derive the actor from a verified server-side session. Use the actor's session for ordinary database reads and writes so RLS applies. Keep privileged credentials in server-only configuration and isolate their use to narrowly scoped operations that require them, such as account deletion or cross-user report processing. Authenticate the scheduler's trigger and keep privileged client code out of browser bundles. See [Security](SECURITY.md).
 
+The fictional UI preview lives under /preview and supports only the design review. The Next.js server checks ENABLE_UI_PREVIEW before rendering every preview destination and defaults to 404. Production feature routes will use their own authenticated entry points.
+
 ## Scheduled reporting
 
 The scheduled workflow checks which users are due near Monday 8 AM in their configured IANA timezone. It resolves the previous completed local week, reads task lifecycle information, and finalizes one historical report per user and week. Report generation supports in-app history regardless of the user's email preference. Capture the report's timezone and UTC boundaries to support stable history.

@@ -1,6 +1,6 @@
 # Roadmap
 
-The target for the invite-only private beta is December 31, 2026. M0-01 established the documentation baseline and passed engineering review. M1-01 passed engineering review and was closed by a local fast-forward to main. M1-02 passed engineering review and was integrated into main. M1-03 establishes the public GitHub repository, verification workflow, and main branch protection and awaits engineering review.
+The target for the invite-only private beta is December 31, 2026. M0-01 established the documentation baseline and passed engineering review. M1-01 passed engineering review and was closed by a local fast-forward to main. M1-02 passed engineering review and was integrated into main. M1 formally closed after the protected M1-03 merge and successful push and manual-dispatch verification. M2-01B implements the design system and responsive preview shell and awaits engineering review and explicit product-owner visual acceptance.
 
 | Milestone | Scope and exit criteria |
 | --- | --- |
