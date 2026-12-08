@@ -13,13 +13,18 @@
 
 Use a modular monolith with Next.js App Router, React, strict TypeScript, Tailwind CSS, Supabase Auth, PostgreSQL with RLS, pnpm exclusively, and GitHub. Keep dependencies and infrastructure to what the MVP needs.
 
+## M1-02 tooling
+
+- Prettier formats code and configuration. Generated files, browser reports, lockfiles, and existing Markdown planning files are excluded.
+- Vitest uses the Node.js environment and the same `@/*` source alias as the application. Playwright uses separate Chromium projects for 320 px, 360 px, and 1280 px and manages a loopback-only production server.
+- ESLint uses the JavaScript and TypeScript recommended rules, the standalone Next.js Core Web Vitals rules, and explicit React list, component, and Hooks rules from `eslint-plugin-react-x`. The configured rules cover Hooks ordering and effect dependencies. React Compiler-specific diagnostics are outside this lint configuration.
+- `pnpm verify` runs the formatter check, lint, type checking, unit tests, and the browser script, which builds the app once.
+
 ## Proposed engineering decisions
 
 | Proposal | Intended use |
 | --- | --- |
 | Zod | Server-side input validation. |
-| Vitest | Unit and integration tests, including reporting calculations. |
-| Playwright | End-to-end coverage of critical browser workflows. |
 | Resend | Weekly report email delivery. |
 | GitHub Actions | Repeatable CI checks in the private repository. |
 

@@ -1,6 +1,6 @@
 # Roadmap
 
-The target for the invite-only private beta is December 31, 2026. M0-01 established the documentation baseline and passed engineering review. M1-01 implements the App Router scaffold and landing page and awaits engineering review. M1-02 covers formal testing infrastructure.
+The target for the invite-only private beta is December 31, 2026. M0-01 established the documentation baseline and passed engineering review. M1-01 passed engineering review and was closed by a local fast-forward to main. M1-02 implements formatting, lint, unit tests, and production browser tests and awaits engineering review.
 
 | Milestone | Scope and exit criteria |
 | --- | --- |

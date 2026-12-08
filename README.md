@@ -4,7 +4,7 @@ UniTools Kit is the temporary name of an English-language student productivity w
 
 ## Status
 
-M0-01 passed engineering review. The M1-01 App Router scaffold and private beta landing page are ready for engineering review. Authentication, database access, and productivity features are planned for later milestones.
+M1-01 passed engineering review and is on local main. M1-02 adds code quality and testing tools and awaits engineering review. Authentication, database access, and productivity features are planned for later milestones.
 
 ## Approved MVP
 
@@ -19,7 +19,7 @@ AI, payments, subscriptions, collaboration, native mobile apps, and advanced aca
 
 ## Technology
 
-The approved stack is Next.js App Router, React, strict TypeScript, Tailwind CSS, Supabase Auth, PostgreSQL with Row Level Security (RLS), pnpm, and GitHub. The application will be a modular monolith. Zod, Vitest, Playwright, Resend, and GitHub Actions are proposed additions. Vercel is the preferred deployment candidate, pending commercial-use eligibility and budget verification.
+The approved stack is Next.js App Router, React, strict TypeScript, Tailwind CSS, Supabase Auth, PostgreSQL with Row Level Security (RLS), pnpm, and GitHub. The application will be a modular monolith. Prettier, Vitest, and Playwright are configured locally. Zod, Resend, and GitHub Actions are proposed additions. Vercel is the preferred deployment candidate, pending commercial-use eligibility and budget verification.
 
 ## Local development
 
@@ -51,6 +51,33 @@ The pinned [package manifest](package.json) and lockfile record the installed ve
 | ESLint, ESLint JS rules, and typescript-eslint | 10.16.0, 10.0.1, and 8.74.0 |
 | Node, React, and React DOM type definitions | 22.20.7, 19.3.3, and 19.3.0 |
 | pnpm | 12.25.1 |
+| Prettier | 3.10.2 |
+| Vitest and Vite | 5.1.2 and 8.4.1 |
+| Playwright Test | 1.65.2 |
+| React and Hooks lint plugin | 5.30.8 |
+
+## Formatting and testing
+
+Run `pnpm format` to apply Prettier to code and configuration. Markdown planning files retain their existing formatting. Run `pnpm format:check` to check formatting without writing files.
+
+Install the pinned Chromium browser once per Playwright upgrade, then run the full verification workflow.
+
+```powershell
+pnpm exec playwright install chromium
+pnpm verify
+```
+
+Vitest discovers Node.js tests in `tests/unit`. Playwright discovers browser specs in `tests/e2e` and launches its own production server on `127.0.0.1:41731`. The browser scripts build the application before starting the server. `pnpm verify` uses that build for its browser step. Playwright writes ignored artifacts to `test-results/playwright` and its HTML report to `playwright-report`.
+
+| Script | What it does |
+| --- | --- |
+| `pnpm format` | Apply Prettier formatting. |
+| `pnpm format:check` | Check Prettier formatting. |
+| `pnpm test` | Run Vitest once. |
+| `pnpm test:watch` | Run Vitest in watch mode. |
+| `pnpm test:e2e` | Build and test the production app in Chromium. |
+| `pnpm test:e2e:ui` | Build and open Playwright UI mode. |
+| `pnpm verify` | Check formatting, lint, types, unit tests, production build, and browser tests. |
 
 ## Project documentation
 

@@ -196,7 +196,20 @@ body {
 .feature-icon-progress span::after {
   position: absolute;
   inset: 0 1px 2px;
-  clip-path: polygon(0 100%, 0 62%, 21% 62%, 21% 100%, 39% 100%, 39% 40%, 61% 40%, 61% 100%, 79% 100%, 79% 15%, 100% 15%, 100% 100%);
+  clip-path: polygon(
+    0 100%,
+    0 62%,
+    21% 62%,
+    21% 100%,
+    39% 100%,
+    39% 40%,
+    61% 40%,
+    61% 100%,
+    79% 100%,
+    79% 15%,
+    100% 15%,
+    100% 100%
+  );
   background: currentColor;
   content: "";
 }

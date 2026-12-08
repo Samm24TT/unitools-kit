@@ -17,6 +17,8 @@
 ## Verification and handoff
 
 - Add appropriate tests for new functionality, including access-control and data-ownership coverage when relevant.
+- Put deterministic, service-independent Vitest tests under `tests/unit` and browser specs under `tests/e2e`. Use accessible locators and condition-based browser assertions.
+- Run `pnpm verify` for changes to the application or its tooling. Playwright owns its production server and uses an isolated loopback port.
 - Report assumptions, blockers, the checks actually run, and their results. Claim a test passed only after it executed successfully.
 
 <!-- BEGIN:nextjs-agent-upgrade -->

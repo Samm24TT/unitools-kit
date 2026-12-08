@@ -1,3 +1,5 @@
+import { product } from "@/lib/product";
+
 const features = [
   {
     icon: "tasks",
@@ -22,7 +24,7 @@ export default function Home() {
       <header className="site-header flex items-center justify-between gap-4">
         <span className="wordmark">
           <span className="brand-mark" aria-hidden="true" />
-          UniTools Kit
+          {product.name}
         </span>
         <span className="beta-label">Private beta</span>
       </header>
@@ -33,10 +35,7 @@ export default function Home() {
             <h1 id="hero-heading">
               Less stress. <span>More progress.</span>
             </h1>
-            <p className="hero-description">
-              Organize your tasks, plan your week and stay on top of university
-              life — all in one place.
-            </p>
+            <p className="hero-description">{product.description}</p>
             <p className="development-status">
               <span aria-hidden="true" />
               In development. Beta access is by invitation.
@@ -69,7 +68,7 @@ export default function Home() {
       </main>
 
       <footer className="site-footer">
-        <span>UniTools Kit</span>
+        <span>{product.name}</span>
         <span>For INTI university students</span>
       </footer>
     </div>

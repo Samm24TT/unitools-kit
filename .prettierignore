@@ -1,0 +1,21 @@
+# Keep the existing formatting of planning documents and project instructions.
+*.md
+
+# Generated, local, and binary files
+node_modules/
+.pnpm-store/
+.next/
+out/
+.vercel/
+coverage/
+test-results/
+playwright-report/
+blob-report/
+playwright/.auth/
+playwright/.cache/
+next-env.d.ts
+*.tsbuildinfo
+pnpm-lock.yaml
+*.png
+*.ico
+.env*
