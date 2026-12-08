@@ -1,0 +1,27 @@
+# Product requirements
+
+UniTools Kit is a temporary name for an English-language productivity web app for INTI university students. The target is a private beta with 5–10 students on December 31, 2026. The beta is free to students and the monthly operating budget is capped at RM 30. The repository is intended to remain private.
+
+## MVP acceptance criteria
+
+The viewport widths below are proposed verification targets for engineering review.
+
+| Capability | Acceptance criteria |
+| --- | --- |
+| Invite-only authentication | An operator can invite a student manually through Supabase. The invited student can set a password, sign in with email and password, sign out, and recover access by email. Uninvited visitors cannot self-register or access protected data. |
+| Dashboard | Given tasks with deadlines today, in the upcoming window, and in the past, the dashboard shows the matching records in today's tasks, upcoming deadlines, and overdue tasks. Completed tasks are excluded from overdue counts. The weekly progress display agrees with the same inputs and week definition used for reports. |
+| Tasks | A signed-in student can create, edit, delete, complete, and reopen an owned task. Saved deadlines and priorities are reflected wherever the task is shown. Changing a task preserves the lifecycle information needed to calculate historical reports. |
+| Subjects | A student can create, edit, and remove owned academic subjects, and organize tasks by subject. An account cannot assign a task to a subject owned by another account. |
+| Weekly planner | A student can navigate weeks and manage owned scheduled events. Task deadlines and scheduled events appear together at their correct local dates and times in the weekly calendar. |
+| Historical reports | A student can open a completed week's report in the app. Each report uses Monday 00:00 inclusive through the following Monday 00:00 exclusive in that user's timezone. Later task edits, reopenings, or deletions preserve the historical facts used for the report. |
+| Weekly email | A student can enable or disable report emails. The scheduler targets Monday at approximately 8 AM in the student's timezone for the preceding completed week. Students who disable report emails receive none, and repeat processing does not send a second report after a confirmed delivery. |
+| Profile and deletion | A student can view and update profile settings and choose a valid IANA timezone. New profiles default to `Asia/Kuala_Lumpur`. After confirmed account deletion completes, the student cannot sign in, access owned data, or receive a scheduled report. Other accounts are unaffected. |
+| Responsive interface | At viewport widths of 360 px and 1280 px, a student can sign in, manage tasks, navigate the planner, open reports, and reach settings without page-level horizontal scrolling. Core actions are reachable by keyboard. |
+
+## Non-goals
+
+AI features, payments, subscriptions, collaboration, native mobile apps, and advanced academic tools are outside the MVP. Future monetization remains a possibility.
+
+## Details for engineering review
+
+Define the upcoming-deadline window, priority levels, weekly progress metrics, report email preference default, and acceptable delivery tolerance before implementing the corresponding features. Review subject-removal behavior and reporting behavior when a user changes timezone midweek.

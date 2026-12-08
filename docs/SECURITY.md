@@ -1,0 +1,21 @@
+# Security
+
+## Identity and authorization
+
+- Disable public self-registration. An authorized operator invites beta students manually through Supabase. Use Supabase Auth for email and password login, logout, and recovery. Restrict invitation and recovery redirects to approved application URLs.
+- Resolve the session on the server and require authorization on every protected read and write. Use the session's user ID as the actor and verify ownership of target records and linked resources.
+- Enable PostgreSQL RLS on user-owned tables. Enforce ownership for selects, inserts, updates, and deletes, with database constraints for same-owner references. Restrict report generation and email delivery writes to authorized server operations.
+
+## Input, secrets, and abuse prevention
+
+- Validate inputs server-side, including identifiers, string lengths, priority values, IANA timezones, and date ranges. Use database constraints for invariants. Zod is proposed for input validation.
+- Keep privileged Supabase credentials, provider API keys, and scheduler secrets in server-only environment configuration. Keep environment files out of Git and use placeholders in tracked examples. Redact tokens, passwords, and sensitive account details from logs.
+- Apply rate limits to authentication and password recovery using Supabase controls where appropriate. Protect sensitive application endpoints, including deletion and the scheduler trigger, with authentication and suitable rate limits. Review quotas and retry behavior before beta. Keep authentication errors from revealing whether an account exists.
+
+## Account deletion
+
+Confirm the request and verify the current user's identity before executing deletion from the server. Prevent further access and sends, clean up owned data and the auth identity, and make the workflow retryable if a step fails. Define handling for pending email, provider records, and backup retention before beta.
+
+## Security testing
+
+Verify invite-only registration, trusted recovery redirects, unauthenticated access rejection, and RLS and ownership isolation using two accounts. Cover cross-account reads and writes, invalid input, rate limits, unauthorized scheduler calls, and deletion with pending report delivery. Review staged files and production configuration for secrets before release.
