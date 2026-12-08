@@ -1,6 +1,7 @@
 # Technical debt
 
-This log is empty at M0. The repository contains planning documentation. Track open product and infrastructure decisions in [Decisions](DECISIONS.md) and planned work in the [roadmap](../ROADMAP.md).
+Track open product and infrastructure decisions in [Decisions](DECISIONS.md) and planned work in the [roadmap](../ROADMAP.md).
 
 | Item | Impact | Follow-up and target milestone |
 | --- | --- | --- |
+| Upcoming Next.js security release | The maintainers announced a December 15, 2026 patch on the 16.5.x line. Affected versions and full advisories are pending. | Review the [Next.js security notice](https://nextjs.org/blog/upcoming-nextjs-security-release-december-2026) and the published advisories, then upgrade under the existing pnpm policies before beta deployment. |

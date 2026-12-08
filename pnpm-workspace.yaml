@@ -1,0 +1,4 @@
+minimumReleaseAgeStrict: true
+strictPeerDependencies: true
+allowBuilds:
+  sharp: false

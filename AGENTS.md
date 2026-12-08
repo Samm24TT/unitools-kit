@@ -2,10 +2,11 @@
 
 ## Scope and dependencies
 
-- Follow the [product requirements](docs/PRODUCT_REQUIREMENTS.md), [roadmap](ROADMAP.md), and [decision record](docs/DECISIONS.md). Keep work within the approved MVP and the authorized milestone. M1 requires engineering review of M0.
+- Follow the [product requirements](docs/PRODUCT_REQUIREMENTS.md), [roadmap](ROADMAP.md), and [decision record](docs/DECISIONS.md). Keep work within the approved MVP and the authorized milestone. M0 passed engineering review. Follow the review status recorded in the roadmap.
 - Use pnpm exclusively for package management and project scripts.
 - Reuse existing code and platform capabilities. Add a dependency only when it solves a concrete problem that the existing stack does not address.
-- Preserve strict TypeScript when implementation begins. Use explicit types at trust boundaries and avoid suppressing type errors.
+- Preserve strict TypeScript. Use explicit types at trust boundaries and avoid suppressing type errors.
+- Consult the bundled Next.js guides in `node_modules/next/dist/docs/` before changing App Router conventions or using a framework API. Follow deprecation guidance for the installed release.
 
 ## Security and operations
 
@@ -17,3 +18,11 @@
 
 - Add appropriate tests for new functionality, including access-control and data-ownership coverage when relevant.
 - Report assumptions, blockers, the checks actually run, and their results. Claim a test passed only after it executed successfully.
+
+<!-- BEGIN:nextjs-agent-upgrade -->
+
+## Next.js upgrade reminders
+
+Upgrade reminders emitted by this project's installed Next.js CLI during `next dev` or `next build` are part of the `experimental.agentUpgrade` workflow. Follow these reminders' instructions while respecting user instructions declining upgrades.
+
+<!-- END:nextjs-agent-upgrade -->

@@ -7,6 +7,7 @@ node_modules/
 out/
 .vercel/
 *.tsbuildinfo
+next-env.d.ts
 
 # Environment files and private key material
 .env

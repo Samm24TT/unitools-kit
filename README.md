@@ -4,7 +4,7 @@ UniTools Kit is the temporary name of an English-language student productivity w
 
 ## Status
 
-This private project is at M0 planning. The local repository contains the documentation baseline. M1 application scaffolding starts after engineering review.
+M0-01 passed engineering review. The M1-01 App Router scaffold and private beta landing page are ready for engineering review. Authentication, database access, and productivity features are planned for later milestones.
 
 ## Approved MVP
 
@@ -20,6 +20,37 @@ AI, payments, subscriptions, collaboration, native mobile apps, and advanced aca
 ## Technology
 
 The approved stack is Next.js App Router, React, strict TypeScript, Tailwind CSS, Supabase Auth, PostgreSQL with Row Level Security (RLS), pnpm, and GitHub. The application will be a modular monolith. Zod, Vitest, Playwright, Resend, and GitHub Actions are proposed additions. Vercel is the preferred deployment candidate, pending commercial-use eligibility and budget verification.
+
+## Local development
+
+Use Node.js 22.23.4 and pnpm 12.25.1, the versions used to verify this scaffold. Install from the lockfile and start the development server.
+
+```powershell
+pnpm install --frozen-lockfile
+pnpm dev
+```
+
+Open localhost on port 3000 in a browser. The scaffold needs no cloud credentials. [.env.example](.env.example) records how environment configuration will be introduced in later milestones.
+
+| Script | What it does |
+| --- | --- |
+| `pnpm dev` | Start the development server. |
+| `pnpm build` | Create the production build. |
+| `pnpm start` | Serve the production build after running `pnpm build`. |
+| `pnpm lint` | Run the ESLint CLI. |
+| `pnpm typecheck` | Generate Next.js route types and run TypeScript without emitting JavaScript. |
+
+The pinned [package manifest](package.json) and lockfile record the installed versions.
+
+| Package | Version |
+| --- | --- |
+| Next.js and its ESLint plugin | 16.5.0 |
+| React and React DOM | 19.3.1 |
+| TypeScript | 5.9.3 |
+| Tailwind CSS and its Turbopack adapter | 4.3.5 |
+| ESLint, ESLint JS rules, and typescript-eslint | 10.16.0, 10.0.1, and 8.74.0 |
+| Node, React, and React DOM type definitions | 22.20.7, 19.3.3, and 19.3.0 |
+| pnpm | 12.25.1 |
 
 ## Project documentation
 
