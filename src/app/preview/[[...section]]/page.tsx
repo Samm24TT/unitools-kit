@@ -4,7 +4,6 @@ import { ApplicationShell } from "@/components/layout/application-shell";
 import { resolveDestination } from "@/components/layout/navigation";
 import { EmptyState, PageHeading } from "@/components/layout/presentation";
 import { ThemeSelector } from "@/components/theme/theme-selector";
-import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { DashboardPreview } from "@/features/dashboard/dashboard";
 import { isUiPreviewEnabled } from "@/lib/ui-preview";
@@ -28,15 +27,7 @@ export default async function PreviewPage({
         <DashboardPreview />
       ) : (
         <>
-          <PageHeading
-            title={destination.label}
-            description={destination.description}
-            aside={
-              <Badge variant="secondary" className="preview-badge">
-                Fictional preview
-              </Badge>
-            }
-          />
+          <PageHeading title={destination.label} description={destination.description} />
           <Card className="panel">
             {destination.id === "settings" ? (
               <div className="settings-panel">
@@ -48,8 +39,8 @@ export default async function PreviewPage({
               </div>
             ) : (
               <EmptyState
-                title={`${destination.label} preview`}
-                description="This panel is available for evaluating the workspace layout."
+                title={`${destination.label} coming later`}
+                description="Use the workspace navigation to explore the available panels."
                 icon={<Icon size={20} aria-hidden />}
               />
             )}

@@ -1,6 +1,5 @@
 import { CircleUser } from "lucide-react";
 import type { ReactNode } from "react";
-import { Badge } from "@/components/ui/badge";
 
 export function AccountSummary() {
   return (
@@ -8,7 +7,6 @@ export function AccountSummary() {
       <CircleUser aria-hidden size={22} />
       <div className="sidebar-copy">
         <p>Demo student</p>
-        <p className="supporting">Fictional account</p>
       </div>
     </div>
   );
@@ -48,7 +46,6 @@ export function EmptyState({
       <span className="stat-icon">{icon}</span>
       <h2>{title}</h2>
       <p>{description}</p>
-      <Badge variant="secondary">Preview only</Badge>
     </div>
   );
 }

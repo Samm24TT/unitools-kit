@@ -1,6 +1,7 @@
 import {
   AlertCircle,
   CalendarDays,
+  Check,
   CheckCircle2,
   Target,
   type LucideIcon,
@@ -8,44 +9,79 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { PageHeading } from "@/components/layout/presentation";
-import { completedThisWeek, demoTasks, weeklyActivity, weeklyTarget } from "./demo-data";
+import { AddTaskPreview } from "./add-task-preview";
+import {
+  completedThisWeek,
+  demoSubjects,
+  demoTasks,
+  dueToday,
+  overdue,
+  weeklyActivity,
+  weeklyTarget,
+} from "./demo-data";
 
-export function StatisticCard({
+function StatisticCard({
   label,
   value,
   detail,
   Icon,
   tone,
+  progress,
 }: {
   label: string;
   value: string | number;
   detail: string;
   Icon: LucideIcon;
-  tone?: string;
+  tone?: "info" | "error" | "success";
+  progress?: { completed: number; target: number };
 }) {
   return (
-    <Card className="stat-card">
+    <Card className="stat-card" data-tone={tone}>
       <div className="stat-label">
         <h2>{label}</h2>
-        <span className="stat-icon" data-tone={tone}>
+        <span className="stat-icon">
           <Icon size={18} aria-hidden />
         </span>
       </div>
       <p className="stat-value">{value}</p>
       <p className="supporting">{detail}</p>
+      {progress && (
+        <progress
+          className="dashboard-progress"
+          aria-label={label}
+          aria-valuetext={detail}
+          value={progress.completed}
+          max={progress.target}
+        />
+      )}
     </Card>
   );
 }
 
-export function TaskPreviewRow({ task }: { task: (typeof demoTasks)[number] }) {
+function TaskPreviewRow({ task }: { task: (typeof demoTasks)[number] }) {
   return (
     <li className="task-preview-row">
-      <span className="task-marker" aria-hidden />
+      <label className="task-completion">
+        <input
+          type="checkbox"
+          aria-label={`Complete ${task.title}`}
+          aria-describedby="preview-data-notice"
+          autoComplete="off"
+        />
+        <span className="task-marker" aria-hidden>
+          <Check size={16} />
+        </span>
+      </label>
       <div className="task-copy">
         <p>{task.title}</p>
         <p className="supporting">{task.subject}</p>
       </div>
-      <span className="task-due supporting">{task.due}</span>
+      <span
+        className="task-due supporting"
+        data-tone={task.due === "Today" ? "warning" : undefined}
+      >
+        {task.due}
+      </span>
       <Badge variant="outline" className="priority" data-tone={task.kind}>
         {task.priority}
       </Badge>
@@ -54,6 +90,9 @@ export function TaskPreviewRow({ task }: { task: (typeof demoTasks)[number] }) {
 }
 
 function WeeklyActivity() {
+  const maximum = Math.max(1, ...weeklyActivity.map(({ count }) => count));
+  const ticks = Array.from({ length: maximum + 1 }, (_, index) => maximum - index);
+
   return (
     <Card className="panel activity-panel">
       <div className="panel-heading">
@@ -63,22 +102,24 @@ function WeeklyActivity() {
       <figure className="activity-chart">
         <figcaption className="sr-only">
           Weekly activity:{" "}
-          {weeklyActivity.map(({ day, count }) => `${day} ${count}`).join(", ")}. Total:{" "}
-          {completedThisWeek}.
+          {weeklyActivity
+            .map(({ day, count, today }) => `${day}${today ? " (today)" : ""} ${count}`)
+            .join(", ")}
+          . Total: {completedThisWeek}.
         </figcaption>
         <div className="activity-axis" aria-hidden>
-          {[3, 2, 1, 0].map((value) => (
+          {ticks.map((value) => (
             <span key={value}>{value}</span>
           ))}
         </div>
         <div className="activity-bars" aria-hidden>
-          {weeklyActivity.map(({ day, short, count }) => (
-            <div className="activity-day" key={day}>
+          {weeklyActivity.map(({ day, short, count, today }) => (
+            <div className="activity-day" key={day} data-today={today}>
               <div className="bar-track">
                 <span
                   className="activity-bar"
                   data-zero={count === 0 || undefined}
-                  style={{ height: `${(count / 3) * 100}%` }}
+                  style={{ height: `${(count / maximum) * 100}%` }}
                 />
               </div>
               <span>{short}</span>
@@ -87,9 +128,38 @@ function WeeklyActivity() {
         </div>
       </figure>
       <p className="activity-footer supporting">
-        <span className="chart-dot" aria-hidden />
         {completedThisWeek} tasks completed this week
       </p>
+    </Card>
+  );
+}
+
+function SubjectsProgress() {
+  return (
+    <Card className="panel">
+      <div className="panel-heading">
+        <h2>Subjects progress</h2>
+        <p className="supporting">Tasks completed toward this week’s goals</p>
+      </div>
+      <ul className="subject-progress-list">
+        {demoSubjects.map(({ name, completed, target }) => (
+          <li key={name}>
+            <div className="subject-progress-label">
+              <span>{name}</span>
+              <span className="supporting">
+                {completed} of {target}
+              </span>
+            </div>
+            <progress
+              className="dashboard-progress"
+              aria-label={`${name} weekly progress`}
+              aria-valuetext={`${completed} of ${target} tasks`}
+              value={completed}
+              max={target}
+            />
+          </li>
+        ))}
+      </ul>
     </Card>
   );
 }
@@ -100,23 +170,19 @@ export function DashboardPreview() {
       <PageHeading
         title="Welcome back, student"
         description="Here’s what’s happening in your workspace this week."
-        aside={
-          <Badge variant="secondary" className="preview-badge">
-            Fictional preview
-          </Badge>
-        }
+        aside={<AddTaskPreview />}
       />
       <section className="stat-grid" aria-label="Dashboard statistics">
         <StatisticCard
           label="Due today"
-          value={5}
+          value={dueToday}
           detail="Tasks that need attention"
           Icon={CalendarDays}
           tone="info"
         />
         <StatisticCard
           label="Overdue"
-          value={2}
+          value={overdue}
           detail="Tasks past their deadline"
           Icon={AlertCircle}
           tone="error"
@@ -131,7 +197,8 @@ export function DashboardPreview() {
         <StatisticCard
           label="Weekly progress"
           value={`${Math.round((completedThisWeek / weeklyTarget) * 100)}%`}
-          detail={`${completedThisWeek} of ${weeklyTarget} weekly goal`}
+          detail={`${completedThisWeek} of ${weeklyTarget} tasks`}
+          progress={{ completed: completedThisWeek, target: weeklyTarget }}
           Icon={Target}
         />
       </section>
@@ -139,7 +206,9 @@ export function DashboardPreview() {
         <Card className="panel tasks-panel">
           <div className="panel-heading">
             <h2>Upcoming tasks</h2>
-            <p className="supporting">A sample of what’s due next</p>
+            <p id="preview-data-notice" className="supporting">
+              Fictional data. Trying the controls does not change the sample statistics.
+            </p>
           </div>
           <ul>
             {demoTasks.map((task) => (
@@ -147,7 +216,10 @@ export function DashboardPreview() {
             ))}
           </ul>
         </Card>
-        <WeeklyActivity />
+        <div className="dashboard-progress-panels">
+          <WeeklyActivity />
+          <SubjectsProgress />
+        </div>
       </div>
     </>
   );

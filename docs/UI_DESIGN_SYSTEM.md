@@ -1,6 +1,6 @@
 # UniTools Kit design system
 
-The M2-01B implementation is ready for engineering review and explicit product-owner visual acceptance. UniTools Kit remains the temporary product name. The application uses compact neutral surfaces, subtle borders, semantic status colors, and Poppins in place of the previously proposed Geist.
+The M2-01B shell and M2-01C refinements await engineering review and explicit product-owner visual acceptance. UniTools Kit remains the temporary product name. The application uses compact surfaces, semantic status colors, and self-hosted Poppins.
 
 ## Typography
 
@@ -22,16 +22,26 @@ Page and section headings use 24 and 18 px at weight 600. Card headings use 14 p
 
 | Token | Light | Dark |
 | --- | --- | --- |
-| Background | `#FAFAFA` | `#0A0A0A` |
-| Surface | `#FFFFFF` | `#171717` |
-| Primary | `#171717` | `#FAFAFA` |
-| Secondary | `#F5F5F5` | `#262626` |
-| Border | `#E5E5E5` | `#404040` |
-| Muted text | `#666666` | `#A3A3A3` |
-| Control boundary | `#858585` | `#8A8A8A` |
-| Focus ring | `#525252` | `#C2C2C2` |
+| Background | `#FAFAFA` | `#0B0D12` |
+| Surface | `#FFFFFF` | `#12151C` |
+| Border | `#E5E5E5` | `#232733` |
+| Text | `#171717` | `#F1F5F9` |
+| Muted text | `#666666` | `#94A3B8` |
+| Primary | `#171717` | `#4F46E5` |
+| Primary foreground | `#FAFAFA` | `#FFFFFF` |
+| Primary soft | `#171717` | `#A5B4FC` |
+| Primary muted | `#666666` | `#3B3F8C` |
+| Secondary | `#F5F5F5` | `#1C202B` |
+| Control boundary | `#858585` | `#7C89A2` |
+| Focus ring | `#525252` | `#A5B4FC` |
+| Success | `#166534` | `#4ADE80` |
+| Warning | `#854D0E` | `#FBBF24` |
+| Error | `#B91C1C` | `#F87171` |
+| Info | `#1E40AF` | `#60A5FA` |
 
-Light muted text is darker than the reference to maintain contrast on muted surfaces. Success, error, warning, and information use per-theme foreground, fill, and border tokens. Status and priority include text labels. The default radius is 8 px, page padding is 16 px on mobile and 24 px on desktop, and cards use 12–16 px padding. Icons use Lucide at approximately 18 px for controls and 20 px for navigation.
+Light surfaces and actions retain the monochrome palette. Status and priority use labeled per-theme semantic colors. The dark primary fill has 2.90:1 contrast against the card, so the primary control boundary uses `#818CF8`, which has 6.12:1 contrast. The same color outlines ordinary chart bars while their fills use primary muted. Primary soft fills today's bar and progress indicators and supplies the dark focus color. White text on primary is 6.29:1, white on the `#554CE5` primary hover fill is 5.91:1, and muted text on the dark card is 7.12:1.
+
+Active navigation uses a persistent edge and background. Desktop and bottom-bar labels also use an underline. Hover uses a separate surface treatment. The default radius is 8 px, page padding is 16 px on mobile and 24 px on desktop, and cards use 12–16 px padding. Icons use Lucide at approximately 18 px for controls and 20 px for navigation.
 
 Appearance defaults to System. The theme selector offers Light, Dark, and System. The choice is stored locally and System follows OS changes. The theme script sets the root class before hydration. Reduced-motion preferences disable nonessential transitions.
 
@@ -49,4 +59,8 @@ We evaluated shadcn CLI `4.24.1` with lockfile-only resolution in isolation. Its
 
 `/preview` serves fictional dashboard data and placeholder destination panels only when the server starts with `ENABLE_UI_PREVIEW=true`. The default and other values return 404, including nested routes. The landing page links to no preview route. Playwright starts separate enabled and disabled production servers from the same build.
 
-The WCAG 2.2 AA target covers semantic navigation, headings, text contrast, visible focus, keyboard operation, overlay focus restoration, reduced motion, touch targets, and narrow wrapping. The activity chart has a text equivalent. Automated Chromium checks cover the requested widths and behavior. Screen-reader testing, physical-device safe areas, zoom, and other browsers remain for manual review. [WCAG 2.2](https://www.w3.org/TR/WCAG22/)
+The Demo account indicator stays in the header. One dashboard notice explains the fixed sample statistics. Add task opens a preview dialog with a description, keyboard dismissal, and focus return. Task completion uses native checkboxes with 24 px circles and 44 px touch targets. These interactions are temporary and the sample statistics stay fixed.
+
+Weekly progress is 12 of 15 tasks, or 80%. The three subject goals sum to the weekly goal and the subject totals match the Mon–Sun activity chart. Friday represents today in the fictional snapshot. The selected day has an underlined label and screen-reader text as well as a primary-soft bar.
+
+The WCAG 2.2 AA target covers semantic navigation, headings, text contrast, visible focus, keyboard operation, overlay focus restoration, reduced motion, touch targets, and narrow wrapping. The activity chart has a text equivalent, and each progress bar has an accessible name and value. Automated Chromium checks cover 320, 360, 375, 390, 768, 1024, and 1280 px in both themes. Screen-reader testing, physical-device safe areas, zoom, and other browsers remain for manual review. [WCAG 2.2](https://www.w3.org/TR/WCAG22/)
