@@ -4,7 +4,7 @@ UniTools Kit is the temporary name of an English-language student productivity w
 
 ## Status
 
-M1 closed after the protected M1-03 merge and successful push and manual CI runs. M2-01B adds a gated design-system preview and awaits engineering review and product-owner visual acceptance. Authentication, database access, and productivity features are planned for later milestones.
+M1 closed after the protected M1-03 merge and successful push and manual CI runs. M2-01B and M2-01C closed after engineering review, product-owner visual acceptance, and the protected [PR #2](https://github.com/Samm24TT/unitools-kit/pull/2) merge. Authentication, database access, and productivity features are planned for later milestones.
 
 ## Repository and licensing
 
@@ -92,6 +92,8 @@ The [Verify workflow](.github/workflows/verify.yml) runs on pull requests to `ma
 The branch protection policy requires a pull request and the successful Verify application job on an up-to-date branch. Resolve all review conversations before squash merging. Engineering approval governs merges even though the solo-development policy requires zero approving GitHub reviews.
 
 ## Project documentation
+
+Codex discovers the [project-local skills](.agents/skills/) when opened in this repository. Use `/skills` to browse them or mention `$unitools-ui-design`, `$unitools-engineering`, or `$unitools-testing` in a prompt. See the [agent instructions](AGENTS.md) for project scope and approvals.
 
 - [Agent instructions](AGENTS.md)
 - [Roadmap](ROADMAP.md)

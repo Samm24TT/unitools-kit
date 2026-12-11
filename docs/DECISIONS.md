@@ -35,13 +35,19 @@ Use a modular monolith with Next.js App Router, React, strict TypeScript, Tailwi
 
 ## M2-01B UI
 
-The product owner approved Poppins in place of Geist, a monochrome shadcn design system, Lucide icons, responsive workspace navigation, and Light, Dark, and System appearance. The [UI design system](UI_DESIGN_SYSTEM.md) specifies the tokens, components, and preview gate. M2-01B awaits visual acceptance before authentication or database implementation.
+The product owner approved Poppins in place of Geist, a monochrome shadcn design system, Lucide icons, responsive workspace navigation, and Light, Dark, and System appearance. The [UI design system](UI_DESIGN_SYSTEM.md) specifies the tokens, components, and preview gate.
 
 ## M2-01C visual refinements
 
 The product owner approved the navy and indigo dark palette, the monochrome light theme, and the dashboard refinements. The approved palette is centralized in semantic tokens. Supporting boundaries preserve control and chart contrast, and active navigation uses a persistent edge distinct from hover. The [UI design system](UI_DESIGN_SYSTEM.md) records the token values and contrast pairings.
 
-The dashboard preview uses one fictional snapshot for chart, subject, and weekly totals. The Add task dialog explains the preview behavior. The completion checkboxes are temporary and leave sample statistics fixed. The M2-01C changes await engineering review and explicit product-owner visual acceptance before authentication or database work.
+The dashboard preview uses one fictional snapshot for chart, subject, and weekly totals. The Add task dialog explains the preview behavior. The completion checkboxes are temporary and leave sample statistics fixed.
+
+Engineering review passed and the product owner explicitly accepted the M2-01B shell and M2-01C refinements. Both closed after the protected [PR #2](https://github.com/Samm24TT/unitools-kit/pull/2) squash merge at `94ee9d0597266b67e5d85b8d1757b35956f624ae` and successful post-merge verification.
+
+## M2-01D project-local Codex skills
+
+The product owner approved three instruction-only repository skills. `unitools-ui-design` supports design implementation and review, `unitools-engineering` supports scoped feature and maintenance work, and `unitools-testing` supports regression testing and verification. The skills use the existing project documents as authorities and follow the approval boundaries in [AGENTS.md](../AGENTS.md).
 
 ## Proposed engineering decisions
 
