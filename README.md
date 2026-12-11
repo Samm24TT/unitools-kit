@@ -4,7 +4,7 @@ UniTools Kit is the temporary name of an English-language student productivity w
 
 ## Status
 
-M1-02 passed engineering review and is integrated into main. M1-03 configures public GitHub verification and branch protection and awaits engineering review. Authentication, database access, and productivity features are planned for later milestones.
+M1 closed after the protected M1-03 merge and successful push and manual CI runs. M2-01B adds a gated design-system preview and awaits engineering review and product-owner visual acceptance. Authentication, database access, and productivity features are planned for later milestones.
 
 ## Repository and licensing
 
@@ -36,7 +36,7 @@ pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-Open localhost on port 3000 in a browser. The scaffold needs no cloud credentials. [.env.example](.env.example) records how environment configuration will be introduced in later milestones.
+Open localhost on port 3000 in a browser. To review the fictional UI, put ENABLE_UI_PREVIEW=true in your ignored .env.local, restart the server, and visit /preview. The default is disabled. See the [design system](docs/UI_DESIGN_SYSTEM.md) and [.env.example](.env.example).
 
 | Script | What it does |
 | --- | --- |
@@ -73,7 +73,7 @@ pnpm exec playwright install chromium
 pnpm verify
 ```
 
-Vitest discovers Node.js tests in `tests/unit`. Playwright discovers browser specs in `tests/e2e` and launches its own production server on `127.0.0.1:41731`. The browser scripts build the application before starting the server. `pnpm verify` uses that build for its browser step. Playwright writes ignored artifacts to `test-results/playwright` and its HTML report to `playwright-report`.
+Vitest discovers Node.js tests in `tests/unit`. Playwright discovers browser specs in `tests/e2e` and launches isolated preview-disabled and preview-enabled production servers on `loopback ports 41731 and 41732`. The browser scripts build the application before starting the server. `pnpm verify` uses that build for its browser step. Playwright writes ignored artifacts to `test-results/playwright` and its HTML report to `playwright-report`.
 
 | Script | What it does |
 | --- | --- |

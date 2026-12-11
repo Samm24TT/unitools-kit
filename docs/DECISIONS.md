@@ -33,6 +33,16 @@ Use a modular monolith with Next.js App Router, React, strict TypeScript, Tailwi
 - Permit squash merges only, delete merged feature branches automatically, and keep auto-merge disabled. Protect `main` with pull requests, zero mandatory approving reviews for solo development, the successful verification job, up-to-date branches, resolved conversations, and linear history. Apply the rule to administrators, prohibit force pushes and branch deletion, and grant no unrestricted bypass. Engineering approval remains required for merges.
 - M2-01 is the design system and application layout. The product owner must approve the icon library, colors, typography, application layout, and visual identity before implementation. Subsequent M2 tasks cover authentication and the database foundation. M5 covers UI refinement and production usability.
 
+## M2-01B UI
+
+The product owner approved Poppins in place of Geist, a monochrome shadcn design system, Lucide icons, responsive workspace navigation, and Light, Dark, and System appearance. The [UI design system](UI_DESIGN_SYSTEM.md) specifies the tokens, components, and preview gate. M2-01B awaits visual acceptance before authentication or database implementation.
+
+## M2-01C visual refinements
+
+The product owner approved the navy and indigo dark palette, the monochrome light theme, and the dashboard refinements. The approved palette is centralized in semantic tokens. Supporting boundaries preserve control and chart contrast, and active navigation uses a persistent edge distinct from hover. The [UI design system](UI_DESIGN_SYSTEM.md) records the token values and contrast pairings.
+
+The dashboard preview uses one fictional snapshot for chart, subject, and weekly totals. The Add task dialog explains the preview behavior. The completion checkboxes are temporary and leave sample statistics fixed. The M2-01C changes await engineering review and explicit product-owner visual acceptance before authentication or database work.
+
 ## Proposed engineering decisions
 
 | Proposal | Intended use |
