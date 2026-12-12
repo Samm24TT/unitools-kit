@@ -1,6 +1,6 @@
 # UniTools Kit design system
 
-The M2-01B shell and M2-01C refinements await engineering review and explicit product-owner visual acceptance. UniTools Kit remains the temporary product name. The application uses compact surfaces, semantic status colors, and self-hosted Poppins.
+The M2-01B shell and M2-01C refinements passed engineering review and received explicit product-owner visual acceptance. UniTools Kit remains the temporary product name. The application uses compact surfaces, semantic status colors, and self-hosted Poppins.
 
 ## Typography
 

@@ -1,6 +1,8 @@
 # Roadmap
 
-The target for the invite-only private beta is December 31, 2026. M0-01 established the documentation baseline and passed engineering review. M1-01 passed engineering review and was closed by a local fast-forward to main. M1-02 passed engineering review and was integrated into main. M1 formally closed after the protected M1-03 merge and successful push and manual-dispatch verification. M2-01B implements the design system and responsive preview shell and awaits engineering review and explicit product-owner visual acceptance.
+The target for the invite-only private beta is December 31, 2026. M0-01 established the documentation baseline and passed engineering review. M1-01 passed engineering review and was closed by a local fast-forward to main. M1-02 passed engineering review and was integrated into main. M1 formally closed after the protected M1-03 merge and successful push and manual-dispatch verification.
+
+M2-01B and M2-01C closed after engineering review, explicit product-owner visual acceptance, and the protected [PR #2](https://github.com/Samm24TT/unitools-kit/pull/2) squash merge with successful post-merge verification. M2-01D adds the approved repository-local Codex skills for UI design, engineering, and testing and awaits engineering review. Outstanding accessibility checks and the December 15 Next.js security review remain in [technical debt](docs/TECHNICAL_DEBT.md).
 
 | Milestone | Scope and exit criteria |
 | --- | --- |

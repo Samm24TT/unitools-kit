@@ -1,5 +1,9 @@
 # UniTools Kit agent instructions
 
+## Project-local Codex skills
+
+From this repository, use `/skills` in Codex or mention `$unitools-ui-design` for interface work, `$unitools-engineering` for scoped implementation, or `$unitools-testing` for verification. Codex discovers these skills in [`.agents/skills/`](.agents/skills/). This file and the linked project specifications govern scope and approvals.
+
 ## Scope and dependencies
 
 - Follow the [product requirements](docs/PRODUCT_REQUIREMENTS.md), [roadmap](ROADMAP.md), and [decision record](docs/DECISIONS.md). Keep work within the approved MVP and the authorized milestone. M0 passed engineering review. Follow the review status recorded in the roadmap.
