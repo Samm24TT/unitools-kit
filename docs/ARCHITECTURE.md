@@ -16,6 +16,21 @@ Treat browser input, route parameters, and claimed ownership as untrusted. Deriv
 
 The fictional UI preview lives under /preview and supports only the design review. The Next.js server checks ENABLE_UI_PREVIEW before rendering every preview destination and defaults to 404. Production feature routes will use their own authenticated entry points.
 
+## Hosted Supabase development foundation
+
+The browser client and request-scoped server client both use the configured publishable key. Configuration is validated when a client is requested. With both settings absent, public pages and the fictional preview continue to work independently. The server client reads Next.js cookies inside a server-only module. The server-only refresh helper calls `getClaims()`, forwards updated request cookies, and preserves response cookies and cache headers. Refresh failures return an unverified result that callers can reject. The Next.js proxy will be activated with the first session-bearing route. Its request filter must leave the landing page and fictional preview independent of Auth.
+
+Use the dedicated hosted Free development project with fictional accounts. Required GitHub verification builds and tests without Supabase. Local Docker is optional.
+
+### Migrations and generated types
+
+Use reviewed SQL migrations in `supabase/migrations/` as the schema source of truth. There are no application migrations in this milestone. For future schema work, authenticate privately, use `pnpm exec supabase projects list` to match the development project name and reference to the Dashboard, and set `$devRef` explicitly in PowerShell. Confirm that it matches the application URL and is the development project before each operation.
+
+1. Create a migration with `pnpm exec supabase migration new <name>`.
+2. Check remote history with `pnpm exec supabase migration list "--remote=$devRef"`. Resolve unexplained divergences before proceeding.
+3. Review `pnpm exec supabase db push "--remote=$devRef" --dry-run` before an authorized development apply with `pnpm exec supabase db push "--remote=$devRef"`. Production migration execution requires separate authorization.
+4. Generate types with `pnpm exec supabase gen types typescript --schema public "--remote=$devRef"`. Save successful output as UTF-8 and review and commit it with the migration. Verify each owned schema with two fictional users and their ordinary sessions, including cross-owner reads, writes, and references.
+
 ## Scheduled reporting
 
 The scheduled workflow checks which users are due near Monday 8 AM in their configured IANA timezone. It resolves the previous completed local week, reads task lifecycle information, and finalizes one historical report per user and week. Report generation supports in-app history regardless of the user's email preference. Capture the report's timezone and UTC boundaries to support stable history.

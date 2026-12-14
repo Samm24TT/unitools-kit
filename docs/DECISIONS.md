@@ -49,6 +49,12 @@ Engineering review passed and the product owner explicitly accepted the M2-01B s
 
 The product owner approved three instruction-only repository skills. `unitools-ui-design` supports design implementation and review, `unitools-engineering` supports scoped feature and maintenance work, and `unitools-testing` supports regression testing and verification. The skills use the existing project documents as authorities and follow the approval boundaries in [AGENTS.md](../AGENTS.md).
 
+M2-01D closed after engineering approval, the protected [PR #3](https://github.com/Samm24TT/unitools-kit/pull/3) squash merge, successful post-merge CI, and Codex skill discovery on main at `d5e0389c9c619088132c32de57be554b56743919`.
+
+## M2-02B hosted Supabase development foundation
+
+Use exact Supabase JS, SSR, and project-local CLI pins under the existing pnpm policies. The product owner approved a dedicated Supabase Free development project, unitools-kit-dev in Singapore subject to availability. Docker is optional because Windows Docker Desktop published wildcard ports despite the loopback bridge configuration. Keep the hosted development project separate from production, use publishable-key clients and request-scoped SSR cookies, and defer proxy activation until a session-bearing route exists. Validate the two optional public settings with a small typed parser. Zod remains proposed for later input validation. The foundation establishes the migration workflow and leaves application schemas and RLS policies for the tasks that own them.
+
 ## Proposed engineering decisions
 
 | Proposal | Intended use |
