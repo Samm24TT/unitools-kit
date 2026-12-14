@@ -6,6 +6,12 @@
 - Resolve the session on the server and require authorization on every protected read and write. Use the session's user ID as the actor and verify ownership of target records and linked resources.
 - Enable PostgreSQL RLS on user-owned tables. Enforce ownership for selects, inserts, updates, and deletes, with database constraints for same-owner references. Restrict report generation and email delivery writes to authorized server operations.
 
+## Local Supabase trust boundaries
+
+Use the publishable key for ordinary browser and server operations. Validate user identity within the protected server operation using verified claims or a fresh Auth user lookup where required. A cookie or a value returned by `getSession()` alone cannot establish identity. Keep elevated keys, database credentials, and CLI status dumps out of application configuration, logs, and source control.
+
+The local stack uses loopback-only published ports, local redirect URLs, disabled public sign-up, and disabled anonymous sign-ins. An authorized operator can create fictional development accounts administratively. Required CI exercises configuration and session behavior without the local stack or credentials. When owned tables are introduced, test RLS using at least two fictional accounts and their ordinary user sessions.
+
 ## Input, secrets, and abuse prevention
 
 - Validate inputs server-side, including identifiers, string lengths, priority values, IANA timezones, and date ranges. Use database constraints for invariants. Zod is proposed for input validation.

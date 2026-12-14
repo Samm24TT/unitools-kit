@@ -62,7 +62,26 @@ The pinned [package manifest](package.json) and lockfile record the installed ve
 | Playwright Test | 1.65.2 |
 | React and Hooks lint plugin | 5.30.8 |
 
+## Local Supabase development
+
+The landing page and fictional preview work without Supabase. For backend development, start Docker Desktop in Linux-container mode (WSL2 on Windows) and confirm `docker version` reports a Linux server. Install the repository's pinned dependencies with `pnpm install --frozen-lockfile`. The committed Supabase configuration is ready to use with the project-local CLI.
+
+Create a loopback-only Docker network once. If the network already exists, confirm its `com.docker.network.bridge.host_binding_ipv4` option is `127.0.0.1` before reusing it.
+
+```powershell
+docker network create --opt com.docker.network.bridge.host_binding_ipv4=127.0.0.1 unitools-kit-supabase-local
+pnpm exec supabase start --network-id unitools-kit-supabase-local
+```
+
+Check the Supabase containers' published ports and the host listeners after starting. Each published service must bind to loopback. Stop the stack if a service binds to a non-loopback address.
+
+Use `pnpm exec supabase status` privately to identify the local API URL and its **publishable** key. Put only those two values into ignored `.env.local` using the names in [.env.example](.env.example). Restart Next.js after changing them. Keep all other values from CLI output out of application files and logs. Local Auth allows administrative invitations and blocks public sign-up and anonymous sign-ins. Use fictional accounts and the local mail catcher for invitation testing.
+
+When finished, use `pnpm exec supabase stop` to stop services and retain local data. See [Architecture](docs/ARCHITECTURE.md) for the SSR clients and migration workflow, and [Security](docs/SECURITY.md) for the trust boundaries.
+
 ## Formatting and testing
+
+The required `pnpm verify` workflow runs with Supabase variables unset. It uses no Docker engine, Supabase credentials, or running database. Local Supabase smoke checks are separate.
 
 Run `pnpm format` to apply Prettier to code and configuration. Markdown planning files retain their existing formatting. Run `pnpm format:check` to check formatting without writing files.
 
