@@ -62,26 +62,21 @@ The pinned [package manifest](package.json) and lockfile record the installed ve
 | Playwright Test | 1.65.2 |
 | React and Hooks lint plugin | 5.30.8 |
 
-## Local Supabase development
+## Hosted Supabase development
 
-The landing page and fictional preview work without Supabase. For backend development, start Docker Desktop in Linux-container mode (WSL2 on Windows) and confirm `docker version` reports a Linux server. Install the repository's pinned dependencies with `pnpm install --frozen-lockfile`. The committed Supabase configuration is ready to use with the project-local CLI.
+Use the dedicated `unitools-kit-dev` project on Supabase Free in Singapore (Southeast Asia), subject to availability. Verify the organization is on Free and record the project reference before using it. Use fictional development data and keep any future production project separate. Free projects can pause after inactivity and have no automatic backups. [Supabase pricing](https://supabase.com/pricing)
 
-Create a loopback-only Docker network once. If the network already exists, confirm its `com.docker.network.bridge.host_binding_ipv4` option is `127.0.0.1` before reusing it.
+Copy only the Project URL and publishable key from the Dashboard Connect dialog into ignored `.env.local`, using the variable names in [.env.example](.env.example). Keep tracked examples empty and restart Next.js after changes. The landing page and fictional preview work with both variables unset.
 
-```powershell
-docker network create --opt com.docker.network.bridge.host_binding_ipv4=127.0.0.1 unitools-kit-supabase-local
-pnpm exec supabase start --network-id unitools-kit-supabase-local
-```
+In Authentication settings, disable public sign-ups and anonymous sign-ins. Keep administrative creation and invitations available. Configure the development site URL for the actual local origin, such as `http://localhost:3000`. Add exact callback URLs when those routes exist. [Supabase Auth settings](https://supabase.com/docs/guides/auth/general-configuration)
 
-Check the Supabase containers' published ports and the host listeners after starting. Each published service must bind to loopback. Stop the stack if a service binds to a non-loopback address.
+For the password smoke test, use Dashboard Authentication ? Users to create an email-confirmed fictional account and delete it afterward. Use the publishable-key client to check API access, rejection of public and anonymous sign-in attempts, password sign-in, invalid-password rejection, verified claims, and session refresh. Keep the temporary login private. This flow sends no email. Invitation and recovery email delivery remain pending. The built-in sender only sends to project team addresses and is limited to two emails per hour. [Supabase Auth email testing](https://supabase.com/docs/guides/auth/testing-auth-flows)
 
-Use `pnpm exec supabase status` privately to identify the local API URL and its **publishable** key. Put only those two values into ignored `.env.local` using the names in [.env.example](.env.example). Restart Next.js after changing them. Keep all other values from CLI output out of application files and logs. Local Auth allows administrative invitations and blocks public sign-up and anonymous sign-ins. Use fictional accounts and the local mail catcher for invitation testing.
-
-When finished, use `pnpm exec supabase stop` to stop services and retain local data. See [Architecture](docs/ARCHITECTURE.md) for the SSR clients and migration workflow, and [Security](docs/SECURITY.md) for the trust boundaries.
+Local Supabase remains optional. The existing CLI configuration and local volumes are retained. The Windows Docker Desktop bridge published wildcard ports despite its loopback option. Only start a local stack where every published host listener can be verified as loopback. Stop with `pnpm exec supabase stop` to retain data.
 
 ## Formatting and testing
 
-The required `pnpm verify` workflow runs with Supabase variables unset. It uses no Docker engine, Supabase credentials, or running database. Local Supabase smoke checks are separate.
+The required `pnpm verify` workflow runs with Supabase variables unset. It uses no Docker engine, Supabase credentials, or running database. Hosted development smoke checks are separate.
 
 Run `pnpm format` to apply Prettier to code and configuration. Markdown planning files retain their existing formatting. Run `pnpm format:check` to check formatting without writing files.
 
