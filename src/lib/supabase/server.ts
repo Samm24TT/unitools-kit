@@ -3,8 +3,8 @@ import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
 import { getSupabaseConfig } from "./env";
 
-export async function createServerSupabaseClient() {
-  const config = getSupabaseConfig();
+export async function createServerSupabaseClient({ writable = false } = {}) {
+  const config = getSupabaseConfig(process.env);
   if (!config) return null;
 
   const cookieStore = await cookies();
@@ -16,7 +16,8 @@ export async function createServerSupabaseClient() {
           for (const { name, value, options } of cookiesToSet) {
             cookieStore.set(name, value, options);
           }
-        } catch {
+        } catch (error) {
+          if (writable) throw error;
           // Server Components cannot write cookies. The session helper owns refresh on matched routes.
         }
       },

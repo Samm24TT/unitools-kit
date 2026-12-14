@@ -4,12 +4,19 @@ const host = "127.0.0.1";
 const defaultPort = 41731;
 const previewPort = 41732;
 
-function server(port: number, preview: boolean) {
+function server(port: number, preview: boolean, auth = false) {
   return {
     command: `pnpm start --hostname ${host} --port ${port}`,
     port,
     reuseExistingServer: false,
-    env: { NEXT_TELEMETRY_DISABLED: "1", ENABLE_UI_PREVIEW: preview ? "true" : "false" },
+    env: {
+      NEXT_PUBLIC_SUPABASE_URL: auth ? "http://127.0.0.1:41733" : "",
+      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: auth
+        ? "sb_publishable_localFictionalFixtureKey"
+        : "",
+      NEXT_TELEMETRY_DISABLED: "1",
+      ENABLE_UI_PREVIEW: preview ? "true" : "false",
+    },
   };
 }
 
@@ -39,7 +46,7 @@ export default defineConfig({
     },
     {
       name: "chromium-1280",
-      testMatch: ["landing.spec.ts", "preview-disabled.spec.ts"],
+      testMatch: ["landing.spec.ts", "preview-disabled.spec.ts", "auth.spec.ts"],
       use: { viewport: { width: 1280, height: 900 } },
     },
     {
@@ -50,6 +57,20 @@ export default defineConfig({
         viewport: { width: 1280, height: 900 },
       },
     },
+    {
+      name: "chromium-auth",
+      testMatch: "auth-configured.spec.ts",
+      use: { baseURL: "http://127.0.0.1:41734" },
+    },
   ],
-  webServer: [server(defaultPort, false), server(previewPort, true)],
+  webServer: [
+    server(defaultPort, false),
+    server(previewPort, true),
+    {
+      command: "pnpm exec node tests/fixtures/auth-server.mjs",
+      port: 41733,
+      reuseExistingServer: false,
+    },
+    server(41734, false, true),
+  ],
 });

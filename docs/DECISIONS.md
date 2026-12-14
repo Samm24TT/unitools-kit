@@ -53,7 +53,9 @@ M2-01D closed after engineering approval, the protected [PR #3](https://github.c
 
 ## M2-02B hosted Supabase development foundation
 
-Use exact Supabase JS, SSR, and project-local CLI pins under the existing pnpm policies. The product owner approved a dedicated Supabase Free development project, unitools-kit-dev in Singapore subject to availability. Docker is optional because Windows Docker Desktop published wildcard ports despite the loopback bridge configuration. Keep the hosted development project separate from production, use publishable-key clients and request-scoped SSR cookies, and defer proxy activation until a session-bearing route exists. Validate the two optional public settings with a small typed parser. Zod remains proposed for later input validation. The foundation establishes the migration workflow and leaves application schemas and RLS policies for the tasks that own them.
+Use exact Supabase JS, SSR, and project-local CLI pins under the existing pnpm policies. The product owner approved a dedicated Supabase Free development project, unitools-kit-dev in Singapore subject to availability. Docker is optional because Windows Docker Desktop published wildcard ports despite the loopback bridge configuration. Keep the hosted development project separate from production, use publishable-key clients and request-scoped SSR cookies, and activate proxy refresh with the first session-bearing routes in M2-03A. Validate the two optional public settings with a small typed parser. Zod remains proposed for later input validation. The foundation establishes the migration workflow and leaves application schemas and RLS policies for the tasks that own them.
+
+M2-02B closed after the protected [PR #4](https://github.com/Samm24TT/unitools-kit/pull/4) squash merge and successful post-merge verification. The owner confirmed deletion of the hosted fictional account.
 
 ## Proposed engineering decisions
 
