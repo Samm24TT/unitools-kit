@@ -74,6 +74,12 @@ For the password smoke test, use Dashboard Authentication ? Users to create an e
 
 Local Supabase remains optional. The existing CLI configuration and local volumes are retained. The Windows Docker Desktop bridge published wildcard ports despite its loopback option. Only start a local stack where every published host listener can be verified as loopback. Stop with `pnpm exec supabase stop` to retain data.
 
+## Hosted authentication UI smoke test
+
+With hosted development configured, start the app on loopback and open `/login`. Ask the owner to create an email-confirmed fictional account in the development Dashboard. Enter its temporary password privately in the masked form. Verify wrong-password rejection, successful sign-in to `/dashboard`, redirection from `/login` while signed in, persistent access after reload, and return to `/login` after sign-out and a direct dashboard revisit. Have the owner delete the temporary account. Keep the password out of shell arguments, logs, and test artifacts.
+
+SMTP, invitation and password recovery delivery, database migrations, RLS, and manual accessibility evaluation remain outstanding.
+
 ## Formatting and testing
 
 The required `pnpm verify` workflow runs with Supabase variables unset. It uses no Docker engine, Supabase credentials, or running database. Hosted development smoke checks are separate.

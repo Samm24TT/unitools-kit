@@ -8,7 +8,7 @@ type SessionStatus = "unconfigured" | "verified" | "unverified";
 export async function refreshSupabaseSession(
   request: NextRequest,
 ): Promise<{ response: NextResponse; status: SessionStatus }> {
-  const config = getSupabaseConfig();
+  const config = getSupabaseConfig(process.env);
   if (!config)
     return { response: NextResponse.next({ request }), status: "unconfigured" };
 

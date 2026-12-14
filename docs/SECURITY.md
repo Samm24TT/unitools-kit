@@ -12,6 +12,8 @@ Use the publishable key for ordinary browser and server operations. Validate use
 
 Disable public sign-up and anonymous sign-ins on the hosted development project. Allow only exact localhost callback URLs when needed. Reserve administrative access for authorized setup and cleanup, and keep production data out of development. An authorized operator can create fictional development accounts administratively. Required CI exercises configuration and session behavior without hosted services or credentials. When owned tables are introduced, test RLS using at least two fictional accounts and their ordinary user sessions.
 
+The login and logout actions use fixed internal destinations. The dashboard verifies the signed-in identity on the server, and authenticated routes are private and non-cacheable. Login rejections use generic messages.
+
 ## Input, secrets, and abuse prevention
 
 - Validate inputs server-side, including identifiers, string lengths, priority values, IANA timezones, and date ranges. Use database constraints for invariants. Zod is proposed for input validation.

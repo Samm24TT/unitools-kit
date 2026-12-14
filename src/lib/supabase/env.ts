@@ -1,6 +1,7 @@
 export type SupabaseConfig = Readonly<{ url: string; publishableKey: string }>;
 
 type SupabaseEnv = {
+  [name: string]: string | undefined;
   NEXT_PUBLIC_SUPABASE_URL?: string;
   NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY?: string;
 };

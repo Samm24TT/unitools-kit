@@ -21,10 +21,22 @@ import { product } from "@/lib/product";
 import { destinations, previewHref, type Destination } from "./navigation";
 import { AccountSummary } from "./presentation";
 
+type ShellMode = "preview" | "authenticated";
+
+function shellDestinations(mode: ShellMode) {
+  return mode === "preview" ? destinations : destinations.slice(0, 1);
+}
+
+function shellHref(mode: ShellMode, id: Destination["id"]) {
+  return mode === "preview" ? previewHref(id) : "/dashboard";
+}
+
 function DesktopSidebar({
+  mode,
   active,
   collapsed,
 }: {
+  mode: ShellMode;
   active: Destination;
   collapsed: boolean;
 }) {
@@ -39,12 +51,12 @@ function DesktopSidebar({
       <Separator />
       <nav aria-label="Workspace navigation" className="sidebar-navigation">
         <p className="sidebar-copy supporting">Workspace</p>
-        {destinations.map(({ id, label, icon: Icon }) => (
+        {shellDestinations(mode).map(({ id, label, icon: Icon }) => (
           <SidebarMenuButton
             key={id}
             tooltip={label}
             collapsed={collapsed}
-            href={previewHref(id)}
+            href={shellHref(mode, id)}
             aria-current={active.id === id ? "page" : undefined}
           >
             <Icon aria-hidden size={20} />
@@ -52,15 +64,19 @@ function DesktopSidebar({
           </SidebarMenuButton>
         ))}
       </nav>
-      <div className="sidebar-footer">
-        <Separator />
-        <AccountSummary />
-      </div>
+      {mode === "preview" && (
+        <div className="sidebar-footer">
+          <Separator />
+          <AccountSummary />
+        </div>
+      )}
     </Sidebar>
   );
 }
 
 function ApplicationHeader({
+  mode,
+  accountAction,
   active,
   collapsed,
   toggle,
@@ -68,6 +84,8 @@ function ApplicationHeader({
   active: Destination;
   collapsed: boolean;
   toggle: () => void;
+  mode: ShellMode;
+  accountAction?: ReactNode;
 }) {
   return (
     <header className="workspace-header">
@@ -86,7 +104,7 @@ function ApplicationHeader({
           <PanelLeft aria-hidden size={18} />
         </Button>
         <nav className="breadcrumb" aria-label="Breadcrumb">
-          <Link href="/preview" prefetch={false}>
+          <Link href={shellHref(mode, "overview")} prefetch={false}>
             Workspace
           </Link>
           <ChevronRight aria-hidden size={14} />
@@ -94,16 +112,19 @@ function ApplicationHeader({
         </nav>
       </div>
       <div className="header-actions">
-        <Badge variant="outline" className="demo-badge">
-          Demo account
-        </Badge>
+        {mode === "preview" && (
+          <Badge variant="outline" className="demo-badge">
+            Demo account
+          </Badge>
+        )}
+        {accountAction}
         <ThemeSelector />
       </div>
     </header>
   );
 }
 
-function MobileMore({ active }: { active: Destination }) {
+function MobileMore({ active, mode }: { active: Destination; mode: ShellMode }) {
   return (
     <Sheet>
       <SheetTrigger asChild>
@@ -118,13 +139,13 @@ function MobileMore({ active }: { active: Destination }) {
           <SheetDescription>Workspace navigation and appearance</SheetDescription>
         </SheetHeader>
         <div className="more-options">
-          {destinations
+          {shellDestinations(mode)
             .filter(({ mobile }) => !mobile)
             .map(({ id, label, icon: Icon }) => (
               <SheetClose asChild key={id}>
                 <Link
                   prefetch={false}
-                  href={previewHref(id)}
+                  href={shellHref(mode, id)}
                   aria-current={active.id === id ? "page" : undefined}
                 >
                   <Icon aria-hidden size={20} />
@@ -140,23 +161,26 @@ function MobileMore({ active }: { active: Destination }) {
   );
 }
 
-function MobileNavigation({ active }: { active: Destination }) {
+function MobileNavigation({ active, mode }: { active: Destination; mode: ShellMode }) {
   return (
-    <nav aria-label="Mobile navigation" className="mobile-nav">
-      {destinations
+    <nav
+      aria-label="Mobile navigation"
+      className={mode === "preview" ? "mobile-nav" : "mobile-nav !grid-cols-2"}
+    >
+      {shellDestinations(mode)
         .filter(({ mobile }) => mobile)
         .map(({ id, mobileLabel, icon: Icon }) => (
           <Link
             prefetch={false}
             key={id}
-            href={previewHref(id)}
+            href={shellHref(mode, id)}
             aria-current={active.id === id ? "page" : undefined}
           >
             <Icon aria-hidden size={20} />
             <span>{mobileLabel}</span>
           </Link>
         ))}
-      <MobileMore active={active} />
+      <MobileMore active={active} mode={mode} />
     </nav>
   );
 }
@@ -164,9 +188,13 @@ function MobileNavigation({ active }: { active: Destination }) {
 export function ApplicationShell({
   activeId,
   children,
+  mode = "preview",
+  accountAction,
 }: {
   activeId: Destination["id"];
   children: ReactNode;
+  mode?: ShellMode;
+  accountAction?: ReactNode;
 }) {
   const active = destinations.find(({ id }) => id === activeId) ?? destinations[0];
   const { state, toggle } = useSidebar();
@@ -177,9 +205,15 @@ export function ApplicationShell({
         <a className="skip-link" href="#workspace-main">
           Skip to content
         </a>
-        <DesktopSidebar active={active} collapsed={collapsed} />
+        <DesktopSidebar mode={mode} active={active} collapsed={collapsed} />
         <div className="workspace-content">
-          <ApplicationHeader active={active} collapsed={collapsed} toggle={toggle} />
+          <ApplicationHeader
+            mode={mode}
+            accountAction={accountAction}
+            active={active}
+            collapsed={collapsed}
+            toggle={toggle}
+          />
           <main
             id="workspace-main"
             aria-labelledby="workspace-title"
@@ -189,7 +223,7 @@ export function ApplicationShell({
             {children}
           </main>
         </div>
-        <MobileNavigation active={active} />
+        <MobileNavigation mode={mode} active={active} />
       </div>
     </TooltipProvider>
   );
