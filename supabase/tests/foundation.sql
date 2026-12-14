@@ -125,7 +125,7 @@ end $$;
 reset role;
 select set_config('request.jwt.claim.sub', '', true);
 alter table public.task_history drop constraint test_reject_priority_3;
-select pg_temp.expect($s$update public.tasks set status = 'completed'
+select pg_temp.expect($s$update public.tasks set completed_at = now()
   where id = '040b0000-0000-4000-8000-000000000022'$s$, '23514');
 select pg_temp.expect($s$update public.task_history set owner_id = '040b0000-0000-4000-8000-000000000001'
   where task_id = '040b0000-0000-4000-8000-000000000022'$s$, '23503');
