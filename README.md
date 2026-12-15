@@ -116,6 +116,18 @@ This check is separate from required CI and needs owner participation. It uses t
 5. User isolation. As B, confirm A's subjects and counts are absent. From B's session, attempt to rename or remove one of A's subjects and to create a task referencing it, and confirm each is rejected without changing A's data.
 6. Cleanup. Have the owner delete A and then B and confirm with read-only counts that no users, identities, sessions, profiles, subjects, tasks, history rows or stored objects remain. Record the date, commit and results without credentials or account identifiers.
 
+### M3-02 execution and verification
+
+On December 16, 2026, the owner-assisted smoke test ran a loopback production build of `6c383bb62991d162a5dee58a06199d871f857fce` against `unitools-kit-dev`, after the required Verify application check passed on [PR #8](https://github.com/Samm24TT/unitools-kit/pull/8). No migration, dependency, or infrastructure change was made. The owner created two email-confirmed fictional accounts, A first and B second, entered both passwords privately, and confirmed they were the only users.
+
+- Validation and persistence. A blank name and a 121-character name submitted past the browser limit were rejected, kept for correction, and not written. A name with surrounding spaces was saved trimmed. Two subjects and a rename persisted after reload.
+- Association and statistics. Tasks were created in each subject and without a subject, one task was moved between subjects by editing, and one was completed. `/subjects` and the dashboard showed total, open, completed and progress values of 1, 0, 1 and 100% for one subject and 2, 2, 0 and 0% for the other. View tasks opened `/tasks` with the matching subject filter, and a link to a removed or foreign subject fell back to all subjects.
+- Removal and history. The removal confirmation stated that two tasks would remain without a subject. After removal, both tasks remained live without a subject. A read-only query confirmed no task referenced the removed subject, a `subject_detached` revision for each detached task, an `edited` revision for the subject change, and an unchanged revision for unrelated tasks.
+- Isolation. B saw none of A's subjects, tasks, or dashboard values. From B's session, a rename and a removal targeting A's subject were rejected as unavailable, and a task referencing A's subject was rejected by the same-owner constraint without creating a task. A read-only query before cleanup showed A's subject name, four tasks, and eight history rows unchanged.
+- Cleanup. The owner deleted A first. Counts showed only B's user, identity, profile, subject, task, and creation revision. After deleting B, counts of users, identities, sessions, profiles, subjects, tasks, history rows, and stored objects were all zero.
+
+Duplicate subject names and last-write-wins concurrent renames are accepted for the MVP and were not exercised. The December Next.js security review remains mandatory before deployment or real-student onboarding.
+
 ## Formatting and testing
 
 The required `pnpm verify` workflow runs with Supabase variables unset. It uses no Docker engine, Supabase credentials, or running database. Hosted development smoke checks are separate.
