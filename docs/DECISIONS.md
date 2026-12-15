@@ -76,6 +76,17 @@ M2-04B, the four-table database foundation with RLS, same-owner constraints and 
 - The upcoming-deadline window is today and the following six local calendar days in the profile timezone, excluding deadlines already passed. Overdue counts exclude completed tasks.
 - Search matches task titles. Filters cover status, priority and, when subjects exist, subject. Sorting supports deadline, priority and newest first. Subject management remains a later M3 task.
 
+M3-01 closed after engineering approval, the owner-assisted [hosted task verification](../README.md#m3-01-execution-and-verification), the protected [PR #7](https://github.com/Samm24TT/unitools-kit/pull/7) squash merge at `a0470dd5019126138abb11dbcfcb24dd4db45535`, and successful post-merge CI.
+
+## M3-02 subject management
+
+- `/subjects` is a private, non-cacheable route that verifies identity before streaming, like `/tasks`. Each server action verifies Auth claims again and uses the request-scoped publishable-key client.
+- Creating and renaming write only the granted `name` column. Renames match the verified owner. Names follow the database rule: trimmed, 1 to 120 characters. Duplicate names are allowed because the schema does not forbid them.
+- Removal uses the reviewed `remove_subject` function. It detaches the subject's tasks, records the detachment in task history, and deletes the subject. The confirmation states how many tasks will remain without a subject.
+- Subject statistics count live tasks only. Open means pending or in progress. Progress is completed divided by total, rounded to a whole percentage, and a subject without tasks shows "No tasks yet".
+- The dashboard shows subject progress with links to filtered tasks. `/tasks?subject=<id>` preselects the subject filter only for an owned subject or `none`; other values are ignored.
+- Desktop navigation lists Subjects. On mobile, Subjects stays in the More sheet as in the approved layout, and the bottom bar sizes its columns to its items.
+
 ## Proposed engineering decisions
 
 | Proposal | Intended use |

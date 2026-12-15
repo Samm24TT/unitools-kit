@@ -105,6 +105,17 @@ On December 15, 2026, the owner-assisted smoke test ran a loopback production bu
 
 Subjects were not exercised because subject management is outside M3-01. The accepted title- and description-only last-write-wins limitation was not exercised. The December Next.js security review remains mandatory before deployment or real-student onboarding.
 
+## Hosted subject smoke test
+
+This check is separate from required CI and needs owner participation. It uses the already-migrated `unitools-kit-dev` project and applies no migration. Run a loopback production build of the reviewed commit. Use two owner-created, email-confirmed fictional accounts, A and B, and enter passwords privately.
+
+1. Persistence and validation. As A, try a blank name and confirm the validation message. Create two subjects, reload, rename one, and reload again.
+2. Association. Create tasks in each subject and one without a subject. Move a task between subjects by editing it. Complete one task. Confirm the per-subject total, open, completed and progress values on `/subjects` and the dashboard, and use View tasks to open the filtered task list.
+3. Removal. Remove a subject that has tasks and confirm the explanation in the confirmation. After reload, confirm the subject is gone and its tasks remain without a subject.
+4. History. Ask the owner to run a read-only SQL Editor query that shows a `subject_detached` revision for each detached live task and no task rows referencing the removed subject.
+5. User isolation. As B, confirm A's subjects and counts are absent. From B's session, attempt to rename or remove one of A's subjects and to create a task referencing it, and confirm each is rejected without changing A's data.
+6. Cleanup. Have the owner delete A and then B and confirm with read-only counts that no users, identities, sessions, profiles, subjects, tasks, history rows or stored objects remain. Record the date, commit and results without credentials or account identifiers.
+
 ## Formatting and testing
 
 The required `pnpm verify` workflow runs with Supabase variables unset. It uses no Docker engine, Supabase credentials, or running database. Hosted development smoke checks are separate.

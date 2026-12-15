@@ -7,13 +7,15 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { verifiedUserId } from "@/lib/auth";
 import { loadTaskData } from "@/lib/task-data";
+import { subjectStatistics } from "@/lib/subjects";
 import { localMinute, taskSummary } from "@/lib/tasks";
+import { SubjectProgress } from "../subjects/workspace";
 import { signOut } from "./actions";
 
 export const dynamic = "force-dynamic";
 
 async function DashboardStatistics() {
-  const data = await loadTaskData().catch(() => null);
+  const data = await loadTaskData(true).catch(() => null);
   const summary = data && taskSummary(data.tasks, data.timezone);
   return summary && data ? (
     <>
@@ -57,6 +59,30 @@ async function DashboardStatistics() {
         )}
         <Link className="w-fit underline" href="/tasks">
           Manage tasks
+        </Link>
+      </Card>
+      <Card className="gap-3 p-5">
+        <h2 className="text-lg font-semibold">Subject progress</h2>
+        {data.subjects.length ? (
+          <ul className="subject-progress-list" aria-label="Subject progress">
+            {subjectStatistics(data.subjects, data.tasks).map((subject) => (
+              <li key={subject.id} className="grid gap-1">
+                <SubjectProgress subject={subject} />
+                <p className="text-sm text-muted-foreground">
+                  {subject.open} open, {subject.completed} completed
+                  {" · "}
+                  <Link className="underline" href={`/tasks?subject=${subject.id}`}>
+                    View tasks<span className="sr-only"> for {subject.name}</span>
+                  </Link>
+                </p>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p>No subjects yet.</p>
+        )}
+        <Link className="w-fit underline" href="/subjects">
+          Manage subjects
         </Link>
       </Card>
     </>

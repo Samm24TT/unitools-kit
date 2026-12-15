@@ -202,16 +202,18 @@ export function TaskWorkspace({
   tasks,
   subjects,
   timezone,
+  initialSubject = "",
 }: {
   tasks: Task[];
   subjects: Subjects;
   timezone: string;
+  initialSubject?: string;
 }) {
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("");
   const [priority, setPriority] = useState("");
   const [sort, setSort] = useState("deadline");
-  const [subject, setSubject] = useState("");
+  const [subject, setSubject] = useState(initialSubject);
   const visible = filterTasks(tasks, search, status, priority, sort, subject);
   const subjectName = (id: string | null) =>
     subjects.find((entry) => entry.id === id)?.name;
