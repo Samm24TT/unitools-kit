@@ -2,6 +2,12 @@
 
 The field lists describe proposed responsibilities. M2 will review the physical schema and migration design.
 
+## M2-04B foundation
+
+The migration defines profiles, subjects, tasks and append-only task history. Priorities are low (1), medium (2, default) and high (3). Tasks start pending, can move to in progress or completed, and reopen to pending. Completion timestamps and report revisions are maintained by database triggers. The composite foreign keys enforce same-owner subject and history links.
+
+Removing a subject detaches its tasks in the same transaction. Removing a task clears its title, description and live subject reference, preserving the minimal task row and report history. Auth account deletion cascades through owned records. History retention and reporting boundary rules remain open, including how to allocate events when reporting timezones change. The profile stores timezone schedule changes for the following reporting week and defaults email delivery to disabled. Planner, reporting and email tables remain deferred.
+
 | Entity | Ownership and proposed data |
 | --- | --- |
 | `profiles` | One profile per Supabase Auth user, keyed by that user's ID. Stores profile settings, IANA timezone, and weekly email preference. |

@@ -5,6 +5,7 @@
 - Disable public self-registration. An authorized operator invites beta students manually through Supabase. Use Supabase Auth for email and password login, logout, and recovery. Restrict invitation and recovery redirects to approved application URLs.
 - Resolve the session on the server and require authorization on every protected read and write. Use the session's user ID as the actor and verify ownership of target records and linked resources.
 - Enable PostgreSQL RLS on user-owned tables. Enforce ownership for selects, inserts, updates, and deletes, with database constraints for same-owner references. Restrict report generation and email delivery writes to authorized server operations.
+- The database foundation grants authenticated users only approved input columns and denies direct access to task history. Subject and task writes lock the active profile before acquiring row locks. The same profile row serializes account deactivation. Lifecycle operations verify the caller and target, and task history writes share the task transaction.
 
 ## Supabase development trust boundaries
 

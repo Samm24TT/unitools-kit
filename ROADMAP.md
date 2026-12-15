@@ -14,3 +14,5 @@ M2-01B and M2-01C closed after engineering review, explicit product-owner visual
 | M5 — User experience | Refine the UI for production usability. Validate responsive, mobile-first core workflows, keyboard access, and loading, empty, and error states. |
 | M6 — Production readiness | Verify hosting eligibility and the RM 30 monthly cap. Validate security, rate limits, reporting, email delivery, and account deletion before requesting deployment authorization. |
 | M7 — Private beta | With authorization, deploy and invite 5–10 INTI students through Supabase. Confirm core workflows and collect feedback. |
+
+M2-03A closed after the protected [PR #5](https://github.com/Samm24TT/unitools-kit/pull/5) squash merge at `7b88640caea1da855db013d4dd09405b84d2edb8` and successful post-merge CI. The December Next.js advisory review and any required remediation are mandatory before production deployment or real-student onboarding. M2-04B prepares the four-table database foundation for engineering review. Hosted development migration execution is reserved for M2-04C.

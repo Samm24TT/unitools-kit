@@ -64,7 +64,7 @@ The pinned [package manifest](package.json) and lockfile record the installed ve
 
 ## Hosted Supabase development
 
-Use the dedicated `unitools-kit-dev` project on Supabase Free in Singapore (Southeast Asia), subject to availability. Verify the organization is on Free and record the project reference before using it. Use fictional development data and keep any future production project separate. Free projects can pause after inactivity and have no automatic backups. [Supabase pricing](https://supabase.com/pricing)
+Use the dedicated `unitools-kit-dev` project on Supabase Free in Tokyo (`ap-northeast-1`), as approved by the product owner. Verify the organization is on Free and match the project reference before using it. Use fictional development data and keep any future production project separate. Free projects can pause after inactivity and have no automatic backups. [Supabase pricing](https://supabase.com/pricing)
 
 Copy only the Project URL and publishable key from the Dashboard Connect dialog into ignored `.env.local`, using the variable names in [.env.example](.env.example). Keep tracked examples empty and restart Next.js after changes. The landing page and fictional preview work with both variables unset.
 

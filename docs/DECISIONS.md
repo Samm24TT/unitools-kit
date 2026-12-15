@@ -57,6 +57,12 @@ Use exact Supabase JS, SSR, and project-local CLI pins under the existing pnpm p
 
 M2-02B closed after the protected [PR #4](https://github.com/Samm24TT/unitools-kit/pull/4) squash merge and successful post-merge verification. The owner confirmed deletion of the hosted fictional account.
 
+## M2-04C hosted database verification
+
+The owner approved using the existing Supabase Free development project, `unitools-kit-dev`, in Tokyo (`ap-northeast-1`) after the CLI confirmed its region. The owner also approved recreation of expendable fictional development data for recovery. The PostgreSQL 17.12 development project applied only `20261215100000_database_foundation.sql`. Production migrations and deployment require separate authorization.
+
+Hosted verification confirmed existing-user profile backfill, new-user trigger provisioning, two-user isolation and sequential deletion cascades. The public-schema types were generated from the verified development target after the migration. See the [hosted verification record](../supabase/README.md#m2-04c-execution-and-verification). The December Next.js security review and any required remediation remain mandatory before deployment or real-student onboarding.
+
 ## Proposed engineering decisions
 
 | Proposal | Intended use |

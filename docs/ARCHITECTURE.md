@@ -24,7 +24,7 @@ Use the dedicated hosted Free development project with fictional accounts. Requi
 
 ### Migrations and generated types
 
-Use reviewed SQL migrations in `supabase/migrations/` as the schema source of truth. There are no application migrations in this milestone. For future schema work, authenticate privately, use `pnpm exec supabase projects list` to match the development project name and reference to the Dashboard, and set `$devRef` explicitly in PowerShell. Confirm that it matches the application URL and is the development project before each operation.
+Use reviewed SQL migrations in `supabase/migrations/` as the schema source of truth. For schema work, authenticate privately, use `pnpm exec supabase projects list` to match the development project name and reference to the Dashboard, and set `$devRef` explicitly in PowerShell. Confirm that it matches the application URL and is the development project before each operation.
 
 1. Create a migration with `pnpm exec supabase migration new <name>`.
 2. Check remote history with `pnpm exec supabase migration list "--remote=$devRef"`. Resolve unexplained divergences before proceeding.

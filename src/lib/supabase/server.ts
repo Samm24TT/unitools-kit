@@ -1,6 +1,7 @@
 import "server-only";
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
+import type { Database } from "./database.types";
 import { getSupabaseConfig } from "./env";
 
 export async function createServerSupabaseClient({ writable = false } = {}) {
@@ -8,7 +9,7 @@ export async function createServerSupabaseClient({ writable = false } = {}) {
   if (!config) return null;
 
   const cookieStore = await cookies();
-  return createServerClient(config.url, config.publishableKey, {
+  return createServerClient<Database>(config.url, config.publishableKey, {
     cookies: {
       getAll: () => cookieStore.getAll(),
       setAll(cookiesToSet) {
