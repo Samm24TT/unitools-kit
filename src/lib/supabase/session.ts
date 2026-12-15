@@ -1,6 +1,7 @@
 import "server-only";
 import { createServerClient, type CookieOptions } from "@supabase/ssr";
 import { type NextRequest, NextResponse } from "next/server";
+import type { Database } from "./database.types";
 import { getSupabaseConfig } from "./env";
 
 type SessionStatus = "unconfigured" | "verified" | "unverified";
@@ -14,7 +15,7 @@ export async function refreshSupabaseSession(
 
   const responseCookies: { name: string; value: string; options: CookieOptions }[] = [];
   const responseHeaders = new Headers();
-  const supabase = createServerClient(config.url, config.publishableKey, {
+  const supabase = createServerClient<Database>(config.url, config.publishableKey, {
     cookies: {
       getAll: () => request.cookies.getAll(),
       setAll(cookiesToSet, headers) {
