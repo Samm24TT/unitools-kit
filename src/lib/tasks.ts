@@ -75,6 +75,7 @@ export function filterTasks(
   status: string,
   priority: string,
   sort: string,
+  subject = "",
 ) {
   const title = search.trim().toLowerCase();
   return tasks
@@ -82,7 +83,9 @@ export function filterTasks(
       (task) =>
         task.title?.toLowerCase().includes(title) &&
         (!status || task.status === status) &&
-        (!priority || String(task.priority) === priority),
+        (!priority || String(task.priority) === priority) &&
+        (!subject ||
+          (subject === "none" ? !task.subject_id : task.subject_id === subject)),
     )
     .sort((a, b) => {
       if (sort === "priority" && a.priority !== b.priority)

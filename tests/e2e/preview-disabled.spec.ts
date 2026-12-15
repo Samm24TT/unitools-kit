@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 test("preview and its nested pages return 404 on the default server", async ({
   request,
+  page,
 }) => {
   for (const path of ["/preview", "/preview/tasks", "/preview/settings"]) {
     expect((await request.get(path)).status()).toBe(404);
@@ -8,6 +9,10 @@ test("preview and its nested pages return 404 on the default server", async ({
   const tasks = await request.get("/tasks", { maxRedirects: 0 });
   expect(tasks.status()).toBe(307);
   expect(tasks.headers().location).toBe("/login");
+  expect(tasks.headers()["cache-control"]).toContain("no-store");
+  await page.goto("/tasks");
+  await expect(page).toHaveURL(/\/login$/);
+  await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
   for (const path of ["/planner", "/subjects", "/reports", "/settings"]) {
     expect((await request.get(path)).status()).toBe(404);
   }

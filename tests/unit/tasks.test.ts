@@ -77,3 +77,29 @@ it("filters, sorts and counts against seven local calendar days", () => {
     upcoming: [row],
   });
 });
+
+it("filters by subject association", () => {
+  const base = {
+    owner_id: "owner",
+    title: "Lab report",
+    description: null,
+    priority: 2,
+    status: "pending",
+    revision: 1,
+    due_at: null,
+    completed_at: null,
+    deleted_at: null,
+    created_at: "2026-12-01T00:00Z",
+    updated_at: "2026-12-01T00:00Z",
+  };
+  const tasks: Task[] = [
+    { ...base, id: "a", subject_id: "s1" },
+    { ...base, id: "b", subject_id: null },
+    { ...base, id: "c", subject_id: "s2" },
+  ];
+  const ids = (subject: string) =>
+    filterTasks(tasks, "", "", "", "created", subject).map((task) => task.id);
+  expect(ids("s1")).toEqual(["a"]);
+  expect(ids("none")).toEqual(["b"]);
+  expect(ids("")).toEqual(["a", "b", "c"]);
+});

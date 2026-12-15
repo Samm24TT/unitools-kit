@@ -12,11 +12,24 @@ import {
   statusLabels,
   type Task,
 } from "@/lib/tasks";
-import { mutateTask } from "./actions";
+import { mutateTask, type TaskActionState } from "./actions";
 
 const control =
   "min-h-11 w-full min-w-0 rounded-md border border-input bg-background px-3 py-2 text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
 type Subjects = { id: string; name: string }[];
+type FormValues = Partial<Record<string, string>>;
+type FormState = TaskActionState & { values?: FormValues; attempt?: number };
+
+// React resets a form after its action settles. Correctable failures return the
+// submitted values so the reset restores them instead of clearing the input.
+async function submitTask(previous: FormState, form: FormData): Promise<FormState> {
+  const result = await mutateTask({}, form);
+  if (!result.retain) return result;
+  const values: FormValues = {};
+  for (const [name, value] of form) if (typeof value === "string") values[name] = value;
+  // A new key remounts the form so selects also adopt the retained values.
+  return { ...result, values, attempt: (previous.attempt ?? 0) + 1 };
+}
 
 function Feedback({ message, success }: { message?: string; success?: boolean }) {
   return <p role={success ? "status" : "alert"}>{message}</p>;
@@ -31,9 +44,16 @@ function TaskForm({
   timezone: string;
   subjects: Subjects;
 }) {
-  const [state, action, pending] = useActionState(mutateTask, {});
+  const [state, action, pending] = useActionState(submitTask, {});
+  const values = state.values;
   return (
-    <form action={action} className="grid min-w-0 gap-3" aria-busy={pending}>
+    <form
+      key={state.attempt ?? 0}
+      action={action}
+      className="grid min-w-0 gap-3"
+      aria-busy={pending}
+      aria-label={task ? `Edit ${task.title}` : "Add task"}
+    >
       <input type="hidden" name="operation" value={task ? "edit" : "create"} />
       {task && (
         <>
@@ -48,7 +68,7 @@ function TaskForm({
           name="title"
           required
           maxLength={200}
-          defaultValue={task?.title ?? ""}
+          defaultValue={values?.title ?? task?.title ?? ""}
         />
       </label>
       <label className="grid gap-1">
@@ -57,13 +77,17 @@ function TaskForm({
           className={control}
           name="description"
           maxLength={4000}
-          defaultValue={task?.description ?? ""}
+          defaultValue={values?.description ?? task?.description ?? ""}
         />
       </label>
       <div className="grid min-w-0 gap-3 sm:grid-cols-3">
         <label className="grid min-w-0 gap-1">
           Priority
-          <select className={control} name="priority" defaultValue={task?.priority ?? 2}>
+          <select
+            className={control}
+            name="priority"
+            defaultValue={values?.priority ?? task?.priority ?? 2}
+          >
             {[1, 2, 3].map((value) => (
               <option key={value} value={value}>
                 {priorityLabels[value]}
@@ -76,7 +100,7 @@ function TaskForm({
           <select
             className={control}
             name="subject_id"
-            defaultValue={task?.subject_id ?? ""}
+            defaultValue={values?.subject_id ?? task?.subject_id ?? ""}
           >
             <option value="">No subject</option>
             {subjects.map((subject) => (
@@ -93,7 +117,8 @@ function TaskForm({
             type="datetime-local"
             name="deadline"
             defaultValue={
-              task?.due_at ? localMinute(new Date(task.due_at), timezone) : ""
+              values?.deadline ??
+              (task?.due_at ? localMinute(new Date(task.due_at), timezone) : "")
             }
           />
         </label>
@@ -186,7 +211,10 @@ export function TaskWorkspace({
   const [status, setStatus] = useState("");
   const [priority, setPriority] = useState("");
   const [sort, setSort] = useState("deadline");
-  const visible = filterTasks(tasks, search, status, priority, sort);
+  const [subject, setSubject] = useState("");
+  const visible = filterTasks(tasks, search, status, priority, sort, subject);
+  const subjectName = (id: string | null) =>
+    subjects.find((entry) => entry.id === id)?.name;
   return (
     <div className="grid min-w-0 gap-4">
       <Card className="min-w-0 gap-3 p-4">
@@ -195,7 +223,7 @@ export function TaskWorkspace({
         </h2>
         <TaskForm timezone={timezone} subjects={subjects} />
       </Card>
-      <div className="grid min-w-0 gap-2 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid min-w-0 gap-2 sm:grid-cols-2 xl:grid-cols-5">
         <label className="grid gap-1">
           Search titles
           <input
@@ -235,6 +263,24 @@ export function TaskWorkspace({
             ))}
           </select>
         </label>
+        {subjects.length > 0 && (
+          <label className="grid gap-1">
+            Subject filter
+            <select
+              className={control}
+              value={subject}
+              onChange={(event) => setSubject(event.target.value)}
+            >
+              <option value="">All subjects</option>
+              <option value="none">No subject</option>
+              {subjects.map((entry) => (
+                <option key={entry.id} value={entry.id}>
+                  {entry.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         <label className="grid gap-1">
           Sort by
           <select
@@ -271,10 +317,8 @@ export function TaskWorkspace({
                     {priorityLabels[task.priority]} priority
                   </Badge>
                 </div>
-                {task.subject_id && (
-                  <p className="break-words">
-                    {subjects.find((subject) => subject.id === task.subject_id)?.name}
-                  </p>
+                {subjectName(task.subject_id) && (
+                  <p className="break-words">Subject: {subjectName(task.subject_id)}</p>
                 )}
                 {task.due_at ? (
                   <time dateTime={task.due_at}>

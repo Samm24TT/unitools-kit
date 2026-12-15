@@ -4,7 +4,12 @@ import { revalidatePath } from "next/cache";
 import { taskClient, taskTimezone } from "@/lib/task-data";
 import { statuses, taskInput, uuidPattern } from "@/lib/tasks";
 
-type TaskActionState = { message?: string; success?: boolean };
+export type TaskActionState = {
+  message?: string;
+  success?: boolean;
+  /** Set when the submitted values should stay in the form for correction. */
+  retain?: boolean;
+};
 
 export async function mutateTask(
   _: TaskActionState,
@@ -27,6 +32,7 @@ export async function mutateTask(
       const values = taskInput(form, await taskTimezone(session));
       if (!values)
         return {
+          retain: true,
           message:
             "Check the title, priority, subject and deadline. Choose an unambiguous local time.",
         };
@@ -73,6 +79,7 @@ export async function mutateTask(
       };
     if (code === "23503")
       return {
+        retain: true,
         message: "That subject is unavailable. Choose another subject or leave it blank.",
       };
     return code

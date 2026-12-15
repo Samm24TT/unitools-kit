@@ -82,7 +82,14 @@ SMTP, invitation and password recovery delivery, database migrations, RLS, and m
 
 ## Hosted task smoke test
 
-Use two owner-created, email-confirmed fictional accounts in separate private browser sessions. With A, create a task with a deadline, reload, edit it, complete and reopen it, and check the dashboard counts and local deadline. In B's session confirm A's task is absent. Create a task as B and confirm it is absent in A's session. In two tabs for A, change a task's status in one tab and submit the old revision in the other. Verify the stale message and refreshed status. Remove the task with confirmation and verify it disappears after reload. Delete both fictional accounts in the development Dashboard after review. Enter passwords privately and keep hosted checks separate from required CI.
+This check is separate from required CI and needs owner participation. It uses the already-migrated `unitools-kit-dev` project and applies no migration. Use two owner-created, email-confirmed fictional accounts, A and B, in separate private browser sessions. Enter passwords privately and keep them out of shell arguments, logs and artifacts.
+
+1. Persistence. As A, create a task with a description, high priority and a deadline within the next week. Reload and confirm every field, including the deadline shown in the profile timezone. Edit the title and deadline, then reload again.
+2. Lifecycle. Start, complete and reopen the task. Confirm the dashboard's active, in-progress, completed and overdue counts after each step, and confirm the task appears in upcoming deadlines only while it is not completed.
+3. Stale revisions. Open `/tasks` for A in two tabs. Complete the task in one tab, then select Start in the other. Confirm the stale message and the refreshed status.
+4. User isolation. In B's session, confirm A's task is absent from `/tasks` and the dashboard counts. Create a task as B and confirm it is absent for A.
+5. Removal. Remove A's and B's tasks with confirmation and confirm they stay absent after reload.
+6. Cleanup. Have the owner delete both fictional accounts in the development Dashboard. Record the date, commit and results in the pull request without credentials or account identifiers.
 
 ## Formatting and testing
 

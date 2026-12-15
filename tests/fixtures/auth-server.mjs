@@ -65,7 +65,12 @@ createServer(async (req, res) => {
         url.searchParams.get("revision") !== "eq." + task.revision
       )
         return reply(res, 200, []);
+      // Mirror the database trigger: tracked fields advance the revision.
+      const tracked = ["priority", "due_at", "subject_id"].some(
+        (field) => field in body && body[field] !== task[field],
+      );
       Object.assign(task, body);
+      if (tracked) task.revision++;
       return reply(res, 200, [{ id: task.id }]);
     }
     const target = tasks.get(body.task_id);
