@@ -63,6 +63,19 @@ The owner approved using the existing Supabase Free development project, `unitoo
 
 Hosted verification confirmed existing-user profile backfill, new-user trigger provisioning, two-user isolation and sequential deletion cascades. The public-schema types were generated from the verified development target after the migration. See the [hosted verification record](../supabase/README.md#m2-04c-execution-and-verification). The December Next.js security review and any required remediation remain mandatory before deployment or real-student onboarding.
 
+## M2-04B and M2-04C closure
+
+M2-04B, the four-table database foundation with RLS, same-owner constraints and append-only task history, and M2-04C, its hosted development apply and verification, passed engineering review. Both closed after the protected [PR #6](https://github.com/Samm24TT/unitools-kit/pull/6) squash merge at `74df305adaf497295ed3919da7abaf8cf90c4775` and successful post-merge CI. No further migration is applied by M3-01.
+
+## M3-01 task management
+
+- `/tasks` is a private, non-cacheable route. The page verifies identity with Auth claims before any output streams, so anonymous requests receive an HTTP redirect to `/login`. Each server action verifies claims again before touching data.
+- Creates and edits write only the granted columns: title, description, priority, subject and deadline. Edits match the verified owner, live row and expected revision. Status changes use `transition_task` with the expected revision, and removal uses `remove_task`. A stale revision or missing task produces a refresh message. A foreign or missing subject produces a generic subject message.
+- Priorities are low, medium (default) and high. Statuses are pending, in progress and completed. Completing and reopening go through pending, matching the database transition rules.
+- Deadlines are entered as local wall-clock minutes in the profile timezone and stored as UTC instants. Nonexistent or ambiguous local times around daylight-saving changes are rejected.
+- The upcoming-deadline window is today and the following six local calendar days in the profile timezone, excluding deadlines already passed. Overdue counts exclude completed tasks.
+- Search matches task titles. Filters cover status, priority and, when subjects exist, subject. Sorting supports deadline, priority and newest first. Subject management remains a later M3 task.
+
 ## Proposed engineering decisions
 
 | Proposal | Intended use |

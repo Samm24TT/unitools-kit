@@ -12,4 +12,4 @@ export async function proxy(request: NextRequest) {
   return response;
 }
 
-export const config = { matcher: ["/login", "/dashboard/:path*"] };
+export const config = { matcher: ["/login", "/dashboard/:path*", "/tasks/:path*"] };

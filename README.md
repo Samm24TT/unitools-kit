@@ -80,6 +80,31 @@ With hosted development configured, start the app on loopback and open `/login`.
 
 SMTP, invitation and password recovery delivery, database migrations, RLS, and manual accessibility evaluation remain outstanding.
 
+## Hosted task smoke test
+
+This check is separate from required CI and needs owner participation. It uses the already-migrated `unitools-kit-dev` project and applies no migration. Use two owner-created, email-confirmed fictional accounts, A and B, in separate private browser sessions. Enter passwords privately and keep them out of shell arguments, logs and artifacts.
+
+1. Persistence. As A, create a task with a description, high priority and a deadline within the next week. Reload and confirm every field, including the deadline shown in the profile timezone. Edit the title and deadline, then reload again.
+2. Lifecycle. Start, complete and reopen the task. Confirm the dashboard's active, in-progress, completed and overdue counts after each step, and confirm the task appears in upcoming deadlines only while it is not completed.
+3. Stale revisions. Open `/tasks` for A in two tabs. Complete the task in one tab, then select Start in the other. Confirm the stale message and the refreshed status.
+4. User isolation. In B's session, confirm A's task is absent from `/tasks` and the dashboard counts. Create a task as B and confirm it is absent for A.
+5. Removal. Remove A's and B's tasks with confirmation and confirm they stay absent after reload.
+6. Cleanup. Have the owner delete both fictional accounts in the development Dashboard. Record the date, commit and results in the pull request without credentials or account identifiers.
+
+### M3-01 execution and verification
+
+On December 15, 2026, the owner-assisted smoke test ran a loopback production build of `3b14b778c3ee224325e82e2ca7c4146983f47b58` against `unitools-kit-dev`. No migration, dependency, or infrastructure change was made. The owner created two email-confirmed fictional accounts and entered both passwords privately. The development project held only those two users.
+
+- Persistence and display. Account A created five tasks covering high and low priorities, a description, no deadline, an overdue deadline, and both edges of the upcoming window. All fields persisted after reload, and deadlines displayed at the entered Asia/Kuala_Lumpur wall-clock times. An edit to title, description, priority, and deadline persisted after reload.
+- Lifecycle and statistics. Start, complete, and reopen persisted. Dashboard counts matched the task list after each step. The upcoming list included 23:59 on the seventh local day, excluded 00:00 on the eighth day, and excluded overdue and completed tasks.
+- Workspace controls. Deadline, priority, and newest-first sorting, status and priority filters, case-insensitive title search, the no-match state, the loading state, and blank-title validation behaved as specified. The rejected form kept its input and wrote nothing. Confirmed removal persisted.
+- Stale revisions. In two tabs, repeating the same reopen from an outdated tab was accepted idempotently without a new revision. A stale completion and a stale deadline edit were rejected with the refresh message, and neither was written.
+- History. A read-only SQL Editor query confirmed the expected contract. The edited task recorded created, edited, and four status changes with no revision for the idempotent replay or the rejected requests. The removed task had cleared text and retained its created and removed revisions. Untouched tasks kept a single created revision.
+- Isolation. Account B saw none of A's tasks or counts, and B's task was absent for A. From B's session, completion, edit, and removal requests targeting one of A's task identifiers were all rejected as unavailable, and A's task was unchanged.
+- Cleanup. The owner deleted A first. Read-only counts showed only B's user, identity, profile, task, and creation revision. After deleting B, counts of users, identities, sessions, profiles, subjects, tasks, history rows, and stored objects were all zero.
+
+Subjects were not exercised because subject management is outside M3-01. The accepted title- and description-only last-write-wins limitation was not exercised. The December Next.js security review remains mandatory before deployment or real-student onboarding.
+
 ## Formatting and testing
 
 The required `pnpm verify` workflow runs with Supabase variables unset. It uses no Docker engine, Supabase credentials, or running database. Hosted development smoke checks are separate.
