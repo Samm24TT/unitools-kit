@@ -24,11 +24,11 @@ import { AccountSummary } from "./presentation";
 type ShellMode = "preview" | "authenticated";
 
 function shellDestinations(mode: ShellMode) {
-  return mode === "preview" ? destinations : destinations.slice(0, 1);
+  return mode === "preview" ? destinations : destinations.slice(0, 2);
 }
 
 function shellHref(mode: ShellMode, id: Destination["id"]) {
-  return mode === "preview" ? previewHref(id) : "/dashboard";
+  return mode === "preview" ? previewHref(id) : id === "tasks" ? "/tasks" : "/dashboard";
 }
 
 function DesktopSidebar({

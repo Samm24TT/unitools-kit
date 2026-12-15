@@ -80,6 +80,10 @@ With hosted development configured, start the app on loopback and open `/login`.
 
 SMTP, invitation and password recovery delivery, database migrations, RLS, and manual accessibility evaluation remain outstanding.
 
+## Hosted task smoke test
+
+Use two owner-created, email-confirmed fictional accounts in separate private browser sessions. With A, create a task with a deadline, reload, edit it, complete and reopen it, and check the dashboard counts and local deadline. In B's session confirm A's task is absent. Create a task as B and confirm it is absent in A's session. In two tabs for A, change a task's status in one tab and submit the old revision in the other. Verify the stale message and refreshed status. Remove the task with confirmation and verify it disappears after reload. Delete both fictional accounts in the development Dashboard after review. Enter passwords privately and keep hosted checks separate from required CI.
+
 ## Formatting and testing
 
 The required `pnpm verify` workflow runs with Supabase variables unset. It uses no Docker engine, Supabase credentials, or running database. Hosted development smoke checks are separate.
