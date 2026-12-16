@@ -252,11 +252,81 @@ export type Database = {
           },
         ];
       };
+      weekly_reports: {
+        Row: {
+          finalized_at: string;
+          id: string;
+          local_end_date: string;
+          local_start_date: string;
+          metrics: NonNullable<Json>;
+          metrics_version: number;
+          owner_id: string;
+          period_end: string;
+          period_start: string;
+          reporting_timezone: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          finalized_at?: string;
+          id?: string;
+          local_end_date: string;
+          local_start_date: string;
+          metrics: NonNullable<Json>;
+          metrics_version: number;
+          owner_id: string;
+          period_end: string;
+          period_start: string;
+          reporting_timezone: string;
+        };
+        Update: {
+          finalized_at?: string;
+          id?: string;
+          local_end_date?: string;
+          local_start_date?: string;
+          metrics?: NonNullable<Json>;
+          metrics_version?: number;
+          owner_id?: string;
+          period_end?: string;
+          period_start?: string;
+          reporting_timezone?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "weekly_reports_owner_id_fkey";
+            columns: ["owner_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["user_id"];
+          },
+        ];
+      };
     };
     Views: {
       [_ in never]: never;
     };
     Functions: {
+      get_my_report: { Args: { period_at: string }; Returns: Json };
+      list_my_reports: {
+        Args: { before_start?: string; max_count?: number };
+        Returns: {
+          finalized_at: string;
+          id: string;
+          local_end_date: string;
+          local_start_date: string;
+          metrics: NonNullable<Json>;
+          metrics_version: number;
+          owner_id: string;
+          period_end: string;
+          period_start: string;
+          reporting_timezone: string;
+        }[];
+        SetofOptions: {
+          from: "*";
+          to: "weekly_reports";
+          isOneToOne: false;
+          isSetofReturn: true;
+        };
+      };
       remove_subject: { Args: { subject_id: string }; Returns: undefined };
       remove_task: { Args: { task_id: string }; Returns: undefined };
       set_profile_timezone: {

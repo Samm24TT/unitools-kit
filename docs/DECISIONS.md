@@ -146,6 +146,10 @@ Finalization takes the owner's profile lock, the same lock every task history wr
 
 The migration `supabase/migrations/20261216200000_weekly_reports.sql` adds `weekly_reports`, the restricted reporting functions and the post-lock task insert timestamp. See the [Supabase notes](../supabase/README.md#m4-01b-weekly-reporting-database-foundation) for transaction assumptions, tests and retention limits.
 
+## M4-01C hosted reporting migration
+
+Engineering approved M4-01B at `cb93b9c631901c5b54b632b4eb4620c5f97543e9`. The owner authorized applying only `20261216200000_weekly_reports.sql` to the development project after a clean preflight. Hosted catalog and two-account verification of current-period reports passed, and the public-schema types were regenerated. Finalized snapshots were not exercised on the hosted project because fresh accounts have no completed period and history was not backdated. See the [hosted record](../supabase/README.md#m4-01c-hosted-reporting-migration). Production migrations still require separate authorization.
+
 ## Proposed engineering decisions
 
 | Proposal | Intended use |

@@ -56,6 +56,34 @@ Transaction assumptions:
 
 On December 16, 2026, the full runner passed on a disposable `public.ecr.aws/supabase/postgres:17.12.0.006` container with no published ports. A rolled-back negative control showed that without the new trigger a task inserted later in a transaction records history at the transaction start. A mutated expectation made the reports suite fail, confirming assertions run. The container was removed afterward.
 
+### M4-01C hosted reporting migration
+
+On December 16, 2026, engineering approved M4-01B at `cb93b9c631901c5b54b632b4eb4620c5f97543e9` and the owner authorized applying only `20261216200000_weekly_reports.sql` to `unitools-kit-dev`.
+
+Preflight confirmed the approved commit and a clean tree, a byte-identical migration file, the single `unitools-kit-dev` project in `ap-northeast-1` on PostgreSQL 17.12 whose reference matched the linked project and the application URL, hosted history containing only `20261215100000` and `20261216100000`, and zero Auth users, identities, sessions, profiles, subjects, tasks, history rows, planner events, storage objects and buckets. The read-only schema fingerprint matched the hosted fingerprint recorded after M3-03C in all nine components, so no drift was present. The dry run listed only the reporting migration.
+
+After `supabase db push`, history listed all three migrations. Read-only catalog checks confirmed that the hosted source of all eight new functions matches the migration file, RLS with only the active-owner select policy, all eleven constraints including the profile cascade, the three unique indexes, `select` as the only table privilege for `authenticated` and none for `anon` or `PUBLIC`, client execution of only `get_my_report` and `list_my_reports`, no access to the internal functions or private schema, an empty search path on every function, `security definer` only on `get_my_report`, the `stamp_task_insert` trigger on `tasks` and the `reject_report_update` trigger.
+
+The owner created two email-confirmed fictional accounts and entered their passwords privately into a temporary local script that used only the publishable key and ordinary sessions. All 59 checks passed:
+
+- Anonymous denial of both functions and the table.
+- An empty current Kuala Lumpur week: provisional status, a 168-hour period from a local Monday midnight containing the cutoff, local dates, seven daily buckets, zero counts and null rates.
+- Rejection of null, infinite, future and pre-account periods, of `max_count` 0 and 53 and of an infinite cursor.
+- Denial of direct report inserts, updates and deletes and of the internal functions and private schema.
+- Server-stamped, equal task insert timestamps.
+- Ten tasks created, completed, reopened, removed, re-dated and re-subjected through the ordinary API, giving the expected live metrics: 6 completions, a due cohort of 7 with 4 completed and 2 on time, rates 0.5714 and 0.2857, 2 overdue, all completions in today's bucket, subject activity by the subject at completion with a removed subject shown as unavailable without a name, and subject due progress by the subject before removal.
+- Live recalculation after a late completion and after reopening it.
+- No stored or listed reports after repeated current-period requests.
+- Cross-account isolation, invalid timezone rejection, and a timezone change and revert that left the current period unchanged.
+- After deactivation, B could not request a report or change timezone and read nothing, while A was unaffected.
+- After the owner deleted A, A's still-unexpired token could not request or list reports.
+
+After the owner deleted B, counts of users, identities, sessions, profiles, subjects, tasks, history rows, planner events, weekly reports, storage objects and buckets were all zero.
+
+Hosted coverage excludes finalized snapshots. Fresh accounts have no completed period, because every earlier period ends before the account was created and is rejected, and hosted history was not backdated or fabricated. Finalization, stored-snapshot reuse, immutability, pagination of stored reports and the cross-session finalization races are covered only by the local M4-01B suites.
+
+`src/lib/supabase/database.types.ts` was regenerated from the verified hosted schema. The change adds only `weekly_reports`, `get_my_report` and `list_my_reports`. Generated insert and update types exist for `weekly_reports`, but the database grants clients only `select`.
+
 ### M2-04C hosted review and apply
 
 1. In the Dashboard, confirm `unitools-kit-dev` in the approved Tokyo region (`ap-northeast-1`), its exact project reference, PostgreSQL version (`SHOW server_version_num`), and recovery options under **Database → Backups**. The M2-04C preflight verified PostgreSQL 17.12. Compare the reference privately against the application Project URL and the CLI project listing.
