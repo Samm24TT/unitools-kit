@@ -159,6 +159,37 @@ On December 16, 2026, the owner reviewed and ran the smoke test against a loopba
 
 The subject removal confirmation counts only tasks, so it reported "It has no tasks" for a subject linked to a planner event. The event was preserved as designed; the wording is recorded as technical debt.
 
+## Hosted reports smoke test
+
+This M4-02 check is separate from required CI and needs owner participation. It uses `unitools-kit-dev`, where the reporting migration is already applied, and applies no migration. Run a loopback production build of the reviewed commit. Use two owner-created, email-confirmed fictional accounts, A and B, and enter passwords privately in the browser. Do not backdate or fabricate history.
+
+1. Navigation. As A, open Reports from the desktop sidebar and from the mobile bar, and confirm the current period is marked Live with an as-of time, Current period is current and Next period is unavailable.
+2. Empty account. Before creating tasks, confirm zero completions, N/A completion and on-time rates with the explanation, zero overdue, seven daily rows and empty subject sections.
+3. First period. Confirm Previous period is unavailable and the first-period note appears, because the account has no earlier period.
+4. Live figures. Create subjects and tasks with deadlines earlier and later in the current period. Complete some before and after their deadlines, reopen one, remove a completed one, move a deadline out of the period, and remove a subject with a completed task. After each step, confirm completions, due progress, both rates, overdue count, the daily row for today, completions by subject at completion and due progress by subject, and that the removed subject shows as Removed subject without a name.
+5. Dashboard. Confirm the dashboard's This reporting period figures match the Reports summary after each change.
+6. Links. Open `/reports?period=last-week`, a future instant and an instant before the account was created, and confirm the accessible messages and the link back to the current report.
+7. Email. Confirm Email delivery reads Not configured and nothing implies automatic delivery.
+8. Layout. Review mobile and desktop widths in Light, Dark and System themes, and move between periods with the keyboard.
+9. Isolation and access. As B, confirm none of A's figures appear. Signed out, confirm `/reports` redirects to sign-in.
+10. Cleanup. Have the owner delete A and then B and confirm with read-only counts that no users, identities, sessions, profiles, subjects, tasks, history rows, planner events, weekly reports or stored objects remain. Record the date, commit and results without credentials or account identifiers.
+
+Fresh accounts cannot reach a finalized period. Naturally finalized hosted reports remain outstanding: keep a fictional development account through at least one complete period, then open the ended period and confirm the Final label, the finalized time, unchanged figures after later task edits, the Finalized reports list and Next period navigation, before deleting the account.
+
+### M4-02B execution and verification
+
+On December 17, 2026, the smoke test ran against a loopback production build of `80fa1c26ef34def4e78f447eddbc86cb4432de35` on `unitools-kit-dev`, after the required Verify application check passed on [PR #10](https://github.com/Samm24TT/unitools-kit/pull/10). No migration, dependency, email or infrastructure change was made. The owner created three email-confirmed fictional accounts, A, B and the retained account R, and entered every password privately. All data changes used ordinary signed-in sessions, either the owner in the browser or a temporary local script using only the publishable key, and nothing was backdated.
+
+- Visual acceptance. The product owner reviewed Reports and the dashboard at desktop and mobile widths in Light, Dark and System themes and explicitly accepted the visual design.
+- Navigation and empty account. Reports opened from the sidebar and the mobile bar. Before any tasks, A's current Kuala Lumpur week of 14–20 December was Live, with zero counts, N/A rates and their explanation, seven daily rows, empty subject sections, Previous and Next unavailable, the first-period note, and Email delivery reading Not configured.
+- Live figures. A late completion, an on-time completion, an overdue task, a completion then reopening, a removal after completion, a deadline moved out of the period and a subject removal each changed the live report as specified. The final figures were 5 completions, 3 of 5 due tasks completed and 2 on time, rates of 60% and 40%, 1 overdue, all 5 completions in Thursday's row, completions by subject Fictional Physics 2, Removed subject 2 and No subject 1, and due progress Fictional Physics 2 of 2 with 1 on time, No subject 0 of 2 and Removed subject 1 of 1 with 1 on time. The removed subject appeared without a name. No current report was stored.
+- Dashboard. The dashboard's This reporting period figures matched the Reports summary, and its overdue count matched the task statistics.
+- Links and keyboard. `?period=last-week` reported an invalid link, and a future instant and an instant before the account reported that no report exists, each with a link to the current report. Keyboard activation reached the current report, the loading status was announced and focus was visible.
+- Isolation and access. B's report, subjects and tasks contained nothing of A's. Signed-out requests were refused by the database, and `/reports` returned an HTTP redirect to sign-in with `private, no-store`.
+- Cleanup. After the owner deleted A and then B, read-only counts showed only R's user, identity, profile, subject, five tasks and their history, and no weekly reports, planner events or stored objects.
+
+The retained fictional account R exists only to verify a naturally finalized report after the 21 December 2026 boundary. It holds one subject and five tasks created on 17 December: a quiz completed on time and later assigned the subject, an essay completed and immediately reopened and still pending with a deadline on 19 December, an undated reading completed, a lab completed before its deadline, and a late lab completed after its deadline. Its expected finalized report for 14–20 December is 5 completions, 4 due tasks with 3 completed and 2 on time, rates of 75% and 50%, 1 overdue at the period end, completions by subject No subject 5, and due progress for the subject 1 of 1 with 1 on time and No subject 2 of 3 with 1 on time. After the boundary, open that period, confirm Final and these figures, change a task and confirm the snapshot is unchanged, then have the owner delete R and confirm with read-only counts that nothing remains. Its credentials and identifiers are not recorded here.
+
 ## Formatting and testing
 
 The required `pnpm verify` workflow runs with Supabase variables unset. It uses no Docker engine, Supabase credentials, or running database. Hosted development smoke checks are separate.

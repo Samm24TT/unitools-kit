@@ -123,6 +123,46 @@ Engineering accepted M3-03B at `17c29ac3acf2fdcf73230f57f5befdc045b9bac2` and M3
 
 On December 16, 2026, the product owner reviewed the planner at mobile and desktop sizes in Light, Dark and System themes, with weekly navigation and the add and edit sheets, and explicitly accepted its visual design. The [hosted planner verification](../README.md#m3-03e-execution-and-verification) passed the same day.
 
+M3-03 closed after engineering approval, the protected [PR #9](https://github.com/Samm24TT/unitools-kit/pull/9) squash merge at `12e6ea1a10368ed6148851725547048a6cc7a13a`, and successful post-merge CI.
+
+## M4-01A weekly reporting architecture
+
+Engineering approved a snapshot architecture with in-app reporting separate from email delivery.
+
+Metrics for a period [S, E) use each task's state at the cutoff, its highest-revision history row with `occurred_at` before the cutoff. A finalized period's cutoff is E. A current period's cutoff is the request instant, while deadline membership still uses the full period.
+
+- Completion activity counts unique tasks with at least one completion in the period, including tasks later reopened or removed.
+- Daily activity places each such task on the local day of its latest completion in the period.
+- The eligible due cohort holds tasks whose deadline at the cutoff falls in the period. Tasks removed while incomplete are cancelled and excluded. Tasks removed after completion remain and count as completed.
+- Completion rate is completed cohort tasks divided by the cohort. On-time rate is on-time cohort tasks divided by the same cohort, so unfinished tasks count against it.
+- A task is on time when it is completed at the cutoff and its latest completion is no later than both the deadline at the cutoff and the deadline in effect at that completion, if one existed. Early completions follow the same rule, so extending or shortening a deadline after completion cannot make a late completion on time.
+- Overdue at cutoff counts live, incomplete tasks whose deadline at the cutoff is before the cutoff.
+- Subject activity groups completion activity by the subject at each task's latest completion. Subject due progress groups the cohort by the subject at the cutoff, using the subject before removal for removed tasks. Names are frozen at finalization; unavailable subjects have no invented name.
+- Empty denominators return null and are displayed as N/A.
+
+Finalization takes the owner's profile lock, the same lock every task history write holds while its timestamp is assigned and until it commits, then captures the cutoff and reads history in later READ COMMITTED statements. Periods use canonical UTC start identifiers and are contiguous through timezone changes and daylight saving. Email delivery, scheduling and the `email_deliveries` table are deferred to M4-03. Resend is accepted provisionally with totals-only, opt-in emails, a 24-hour delivery window, immutable retry payloads, lease fencing, consent and recipient checks before each send, and no automatic resend outside the provider's idempotency window. No domain or external service is configured.
+
+## M4-01B weekly reporting database foundation
+
+The migration `supabase/migrations/20261216200000_weekly_reports.sql` adds `weekly_reports`, the restricted reporting functions and the post-lock task insert timestamp. See the [Supabase notes](../supabase/README.md#m4-01b-weekly-reporting-database-foundation) for transaction assumptions, tests and retention limits.
+
+## M4-01C hosted reporting migration
+
+Engineering approved M4-01B at `cb93b9c631901c5b54b632b4eb4620c5f97543e9`. The owner authorized applying only `20261216200000_weekly_reports.sql` to the development project after a clean preflight. Hosted catalog and two-account verification of current-period reports passed, and the public-schema types were regenerated. Finalized snapshots were not exercised on the hosted project because fresh accounts have no completed period and history was not backdated. See the [hosted record](../supabase/README.md#m4-01c-hosted-reporting-migration). Production migrations still require separate authorization.
+
+## M4-02 in-app weekly reports
+
+Engineering accepted M4-01B at `cb93b9c631901c5b54b632b4eb4620c5f97543e9` and M4-01C at `3a37836daffa8b30d4a184f5d70dac85d8c437ab`.
+
+- `/reports` verifies identity before streaming and reads only `get_my_report` and `list_my_reports` through the request-scoped publishable-key client. The database remains authoritative for periods, daily buckets and every metric. The application validates the version 1 contract, including bucket tiling, totals and rate consistency, and shows an error for anything else.
+- Periods are addressed by their canonical UTC start in `?period=`. Because periods are contiguous, the next period starts at the current period's end. The functions expose no period list and `list_my_reports` holds only periods already finalized, so the previous period is resolved by requesting the instant one millisecond before the canonical start. Its response supplies the canonical start, and a `22023` rejection marks the account's first period. Resolving an ended period finalizes it, which is deterministic because finalized metrics always use the period end as the cutoff.
+- The dashboard's weekly figures use the same current report and summary component as Reports.
+- Email delivery is shown as not configured. M4-03 owns email infrastructure.
+
+## M4-02B hosted reports verification
+
+Engineering conditionally accepted M4-02 at `ad40c58767557dba4e36c0fb0e6445abe4031027`. The boundary review found that requesting the current report one second early could show and store the ended period just after a boundary, and could fail for an account created just after one or when the application clock ran ahead. The fix at `80fa1c26ef34def4e78f447eddbc86cb4432de35` moves forward from any final report to its period end and falls back to an earlier instant and then the account's creation instant. It needs no database contract change. On December 17, 2026, the product owner accepted the reports and dashboard visual design and the [hosted reports smoke test](../README.md#m4-02b-execution-and-verification) passed. The owner approved retaining one fictional account until after the 21 December 2026 boundary to verify a naturally finalized report. That check and the account's deletion remain release verification requirements.
+
 ## Proposed engineering decisions
 
 | Proposal | Intended use |

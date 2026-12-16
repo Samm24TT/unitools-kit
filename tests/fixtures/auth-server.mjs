@@ -88,6 +88,195 @@ function filtered(rows, params) {
     }),
   );
 }
+// Weekly reports, scripted in the get_my_report contract (metrics version 1).
+// The database computes every period and metric; the fixture only returns
+// fixed fictional responses so the interface can be exercised without one.
+// Kuala Lumpur has a fixed UTC+8 offset, so local midnights are simple here.
+const hourMs = 3600000;
+const dayMs = 24 * hourMs;
+const klMondayStart = (ms) => {
+  const local = ms + 8 * hourMs;
+  const midnight = local - (local % dayMs);
+  return midnight - ((new Date(midnight).getUTCDay() + 6) % 7) * dayMs - 8 * hourMs;
+};
+const pgTime = (ms) => new Date(ms).toISOString().replace(".000Z", "+00:00");
+const klDate = (ms) => new Date(ms + 8 * hourMs).toISOString().slice(0, 10);
+const algebra = "5ab1ec70-0000-4000-8000-0000000000a1";
+const removedSubject = "5ab1ec70-0000-4000-8000-0000000000a2";
+const group = (kind, values) => ({
+  subject: kind,
+  subject_id:
+    kind === "available" ? algebra : kind === "unavailable" ? removedSubject : null,
+  name: kind === "available" ? "Fictional Algebra" : null,
+  ...values,
+});
+// Daily buckets are local days clipped to the period.
+function buckets(start, end, counts) {
+  const days = [];
+  for (let at = start, i = 0; at < end; i++) {
+    const nextMidnight = (Math.floor((at + 8 * hourMs) / dayMs) + 1) * dayMs - 8 * hourMs;
+    const next = Math.min(nextMidnight, end);
+    days.push({
+      date: klDate(at),
+      starts_at: pgTime(at),
+      ends_at: pgTime(next),
+      completed: counts[i] ?? 0,
+    });
+    at = next;
+  }
+  return days;
+}
+// The account's periods: an irregular 160-hour first period starting at a
+// Monday 08:00, a finalized week and the current week. Earlier instants
+// precede the account and later ones are in the future.
+// Simulated database clock for boundary tests: an offset from real time, an
+// optional fixed boundary for the current period, and an optional account
+// creation instant. The default is real time with Kuala Lumpur weeks.
+const reportClock = { offset: 0, boundary: null, createdAt: null };
+const databaseNow = () => Date.now() + reportClock.offset;
+function setReportClock(mode) {
+  const minute = 60000;
+  const boundary = Date.now() + 10 * minute;
+  const modes = {
+    normal: { offset: 0, boundary: null, createdAt: null },
+    // The database clock has passed a boundary the application has not.
+    "database-ahead": { offset: 30 * minute, boundary, createdAt: null },
+    // As above, for an account created one minute after the boundary.
+    "new-account": { offset: 30 * minute, boundary, createdAt: boundary + minute },
+    // The application clock is ahead of the database by more than a second.
+    "database-behind": { offset: -30000, boundary: null, createdAt: null },
+  };
+  if (!(mode in modes)) return false;
+  Object.assign(reportClock, modes[mode]);
+  storedReports.clear();
+  return true;
+}
+function reportPeriods(now = databaseNow()) {
+  const current = reportClock.boundary ?? klMondayStart(now);
+  const previous = current - 168 * hourMs;
+  const first = previous - 160 * hourMs;
+  return [
+    {
+      start: first,
+      end: previous,
+      metrics: {
+        completed_activity: 0,
+        due: 0,
+        due_completed: 0,
+        due_on_time: 0,
+        completion_rate: null,
+        on_time_rate: null,
+        overdue_at_cutoff: 0,
+        daily_activity: buckets(first, previous, []),
+        subject_activity: [],
+        subject_due_progress: [],
+      },
+    },
+    {
+      start: previous,
+      end: current,
+      metrics: {
+        completed_activity: 5,
+        due: 6,
+        due_completed: 4,
+        due_on_time: 3,
+        completion_rate: 0.6667,
+        on_time_rate: 0.5,
+        overdue_at_cutoff: 2,
+        daily_activity: buckets(previous, current, [1, 0, 2, 1, 0, 1, 0]),
+        subject_activity: [
+          group("available", { completed: 2 }),
+          group("unavailable", { completed: 1 }),
+          group("none", { completed: 2 }),
+        ],
+        subject_due_progress: [
+          group("available", { due: 3, completed: 3, on_time: 2 }),
+          group("unavailable", { due: 1, completed: 0, on_time: 0 }),
+          group("none", { due: 2, completed: 1, on_time: 1 }),
+        ],
+      },
+    },
+    {
+      start: current,
+      end: current + 168 * hourMs,
+      metrics: {
+        completed_activity: 3,
+        due: 4,
+        due_completed: 2,
+        due_on_time: 1,
+        completion_rate: 0.5,
+        on_time_rate: 0.25,
+        overdue_at_cutoff: 1,
+        daily_activity: buckets(current, current + 168 * hourMs, [3]),
+        subject_activity: [
+          group("available", { completed: 2 }),
+          group("none", { completed: 1 }),
+        ],
+        subject_due_progress: [
+          group("available", { due: 2, completed: 1, on_time: 1 }),
+          group("none", { due: 2, completed: 1, on_time: 0 }),
+        ],
+      },
+    },
+  ];
+}
+// Finalized snapshots, stored the first time an ended period is requested.
+const storedReports = new Map();
+function storedRow(period) {
+  return {
+    id: randomUUID(),
+    owner_id: user.id,
+    period_start: pgTime(period.start),
+    period_end: pgTime(period.end),
+    reporting_timezone: "Asia/Kuala_Lumpur",
+    local_start_date: klDate(period.start),
+    local_end_date: klDate(period.end - 1),
+    metrics: period.metrics,
+    metrics_version: 1,
+    finalized_at: pgTime(period.end + 9 * hourMs),
+  };
+}
+function accountCreatedAt() {
+  return reportClock.createdAt ?? reportPeriods()[0].start + hourMs;
+}
+function getMyReport(periodAt) {
+  // A fixed instant returns an off-contract response to exercise validation.
+  if (typeof periodAt === "string" && periodAt.startsWith("2001-"))
+    return [200, { status: "final", metrics_version: 2 }];
+  const now = databaseNow();
+  const at = Date.parse(periodAt);
+  const period = reportPeriods(now).find(({ start, end }) => start <= at && at < end);
+  if (!Number.isFinite(at) || at > now || !period || period.end <= accountCreatedAt())
+    return [400, { code: "22023", message: "Invalid report period" }];
+  const row = storedRow(period);
+  // Responses carry the report_json fields, not the table's id and owner.
+  const response = (fields) => {
+    const copy = { ...fields };
+    delete copy.id;
+    delete copy.owner_id;
+    return copy;
+  };
+  if (period.end > now) {
+    const live = response(row);
+    delete live.finalized_at;
+    return [200, { ...live, status: "provisional", cutoff: pgTime(now) }];
+  }
+  if (!storedReports.has(row.period_start)) storedReports.set(row.period_start, row);
+  return [200, { ...response(storedReports.get(row.period_start)), status: "final" }];
+}
+function listMyReports({ before_start, max_count = 12 }) {
+  if (!Number.isInteger(max_count) || max_count < 1 || max_count > 52)
+    return [400, { code: "22023", message: "max_count must be between 1 and 52" }];
+  const before = before_start === undefined ? Infinity : Date.parse(before_start);
+  return [
+    200,
+    [...storedReports.values()]
+      .filter((row) => Date.parse(row.period_start) < before)
+      .sort((a, b) => Date.parse(b.period_start) - Date.parse(a.period_start))
+      .slice(0, max_count),
+  ];
+}
+
 const reply = (res, status, value) => {
   res.writeHead(status, { "content-type": "application/json" });
   res.end(JSON.stringify(value));
@@ -95,11 +284,20 @@ const reply = (res, status, value) => {
 
 createServer(async (req, res) => {
   const url = new URL(req.url, "http://127.0.0.1");
+  // Test control for the simulated report clock. Loopback fixture only.
+  if (url.pathname === "/__fixture/report-clock" && req.method === "POST") {
+    let raw = "";
+    for await (const part of req) raw += part;
+    return reply(res, setReportClock(JSON.parse(raw).mode) ? 200 : 400, {});
+  }
   if (url.pathname.startsWith("/rest/v1/")) {
     if (req.headers.authorization !== "Bearer " + current()) return reply(res, 401, {});
     const resource = url.pathname.slice("/rest/v1/".length);
     if (resource === "profiles")
-      return reply(res, 200, { timezone: "Asia/Kuala_Lumpur" });
+      return reply(res, 200, {
+        timezone: "Asia/Kuala_Lumpur",
+        created_at: pgTime(accountCreatedAt()),
+      });
     if (resource === "subjects" && req.method === "GET")
       return reply(
         res,
@@ -182,6 +380,9 @@ createServer(async (req, res) => {
       events.set(row.id, next);
       return reply(res, 200, [{ id: row.id }]);
     }
+    if (resource === "rpc/get_my_report")
+      return reply(res, ...getMyReport(body.period_at));
+    if (resource === "rpc/list_my_reports") return reply(res, ...listMyReports(body));
     if (resource === "rpc/remove_subject") {
       if (!owned(body.subject_id)) return reply(res, 400, { code: "P0002" });
       for (const row of events.values())

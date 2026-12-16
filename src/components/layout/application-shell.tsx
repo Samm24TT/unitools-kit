@@ -29,6 +29,7 @@ const authenticatedRoutes: Partial<Record<Destination["id"], string>> = {
   tasks: "/tasks",
   planner: "/planner",
   subjects: "/subjects",
+  reports: "/reports",
 };
 
 function shellDestinations(mode: ShellMode) {

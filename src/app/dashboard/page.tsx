@@ -6,20 +6,51 @@ import { PageHeading } from "@/components/layout/presentation";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { verifiedUserId } from "@/lib/auth";
+import { loadCurrentReport } from "@/lib/report-data";
+import { periodTitle } from "@/lib/reports";
 import { loadTaskData } from "@/lib/task-data";
 import { subjectStatistics } from "@/lib/subjects";
 import { localMinute, taskSummary } from "@/lib/tasks";
+import { ReportStatus, ReportSummary } from "../reports/report-view";
 import { SubjectProgress } from "../subjects/workspace";
 import { signOut } from "./actions";
 
 export const dynamic = "force-dynamic";
+
+// Weekly figures come from the same report function and period as the reports
+// page, so the dashboard and the current report always agree.
+async function WeeklyProgress() {
+  const report = await loadCurrentReport().catch(() => null);
+  return (
+    <Card className="gap-3 p-5">
+      <h2 className="text-lg font-semibold">This reporting period</h2>
+      {report ? (
+        <>
+          <p>{periodTitle(report)}</p>
+          <ReportStatus report={report} />
+          <ReportSummary report={report} label="This reporting period" />
+          <Link className="w-fit underline" href="/reports">
+            View report
+          </Link>
+        </>
+      ) : (
+        <>
+          <p role="alert">Weekly progress is temporarily unavailable.</p>
+          <Link className="w-fit underline" href="/dashboard" prefetch={false}>
+            Retry
+          </Link>
+        </>
+      )}
+    </Card>
+  );
+}
 
 async function DashboardStatistics() {
   const data = await loadTaskData(true).catch(() => null);
   const summary = data && taskSummary(data.tasks, data.timezone);
   return summary && data ? (
     <>
-      <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4" aria-label="Task statistics">
         {Object.entries({
           "Active tasks": summary.active,
           "In progress": summary.inProgress,
@@ -121,9 +152,9 @@ export default async function Dashboard({
       <Suspense fallback={<p role="status">Loading task statistics…</p>}>
         <DashboardStatistics />
       </Suspense>
-      <p className="text-muted-foreground">
-        Planner and weekly reports are still in development.
-      </p>
+      <Suspense fallback={<p role="status">Loading weekly progress…</p>}>
+        <WeeklyProgress />
+      </Suspense>
     </ApplicationShell>
   );
 }
