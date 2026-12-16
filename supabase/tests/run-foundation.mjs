@@ -125,6 +125,33 @@ async function raced(holderSql, contenderSql) {
   }
 }
 
+// Hosted Supabase Auth records email confirmation in auth.users.email_confirmed_at.
+// The base Postgres image ships an older Auth table without that column, and
+// only its superuser may alter it, so add it to the disposable database.
+const authShim =
+  "alter table auth.users add column if not exists email_confirmed_at timestamptz;";
+if (container) {
+  const shim = spawnSync(
+    "docker",
+    [
+      "exec",
+      "-i",
+      container,
+      "psql",
+      "-U",
+      "supabase_admin",
+      "-d",
+      "postgres",
+      ...psqlArgs,
+    ],
+    { env, input: authShim, encoding: "utf8", timeout: 12000 },
+  );
+  if (shim.error) throw shim.error;
+  assert.equal(shim.status, 0, shim.stderr);
+} else {
+  query(authShim);
+}
+
 query(readFileSync(new URL("foundation.sql", import.meta.url), "utf8"));
 console.log("Foundation constraints, privileges, rollback and cascade checks passed.");
 
@@ -392,3 +419,108 @@ query(`do $$ begin
   assert not exists (select 1 from public.weekly_reports where owner_id = '${reporter}');
 end $$;`);
 console.log("Report account deletion cascade check passed.");
+
+query(readFileSync(new URL("email.sql", import.meta.url), "utf8"));
+console.log(
+  "Email consent, report parity, scheduling, retries, leases, permissions and retention checks passed.",
+);
+
+// Committed email fixtures for cross-session checks, using the week ending
+// Monday 2026-11-09 in Kuala Lumpur and explicit instants.
+const mailers = [randomUUID(), randomUUID()];
+const mailAt = `'2026-11-09 08:05+08'::timestamptz`;
+query(`begin;
+  insert into auth.users(id, email, email_confirmed_at) values
+    ('${mailers[0]}', '${mailers[0]}@example.com', now()),
+    ('${mailers[1]}', '${mailers[1]}@example.com', now());
+  update public.profiles set created_at = '2026-10-01 00:00+00', weekly_email_enabled = true
+    where user_id in ('${mailers[0]}', '${mailers[1]}');
+  select unitools_private.schedule_report_email(id, '2026-11-09 08:00+08')
+    from unnest(array['${mailers[0]}', '${mailers[1]}']::uuid[]) id;
+  commit;`);
+const runToken = () => value(`select unitools_private.issue_report_email_run(${mailAt})`);
+const lease = (owner) =>
+  value(
+    `select id || ',' || lease_token from public.email_deliveries where owner_id = '${owner}'`,
+  ).split(",");
+const prepare = (owner) => {
+  const [id, token] = lease(owner);
+  return `select unitools_private.prepare_report_email_at('${id}', '${token}',
+    sha256('request-${owner}'::bytea), sha256('unsubscribe-${owner}'::bytea), ${mailAt})`;
+};
+try {
+  // Two senders claim at once. Each gets a different email and neither waits.
+  const first = runToken();
+  const second = runToken();
+  const { holder, closed } = await startHolder(
+    `select delivery_id from unitools_private.claim_report_emails_at('${first}', 1, ${mailAt})`,
+  );
+  try {
+    const other = value(
+      `set lock_timeout = '2s'; select delivery_id from unitools_private.claim_report_emails_at('${second}', 1, ${mailAt})`,
+    );
+    assert.match(other, /^[0-9a-f-]{36}$/);
+    holder.stdin.end("commit;\n");
+    assert.equal(await closed, 0);
+  } finally {
+    holder.kill();
+    await closed;
+  }
+  query(`do $$ begin
+    assert (select count(distinct id) from public.email_deliveries
+      where owner_id in ('${mailers[0]}', '${mailers[1]}') and status = 'claimed' and attempts = 1) = 2;
+  end $$;`);
+
+  // An opt-out that commits first makes the pre-send check wait, then cancel.
+  const optOut = (owner) =>
+    `update public.profiles set weekly_email_enabled = false where user_id = '${owner}'`;
+  const prepareFirst = prepare(mailers[0]);
+  await concurrent(optOut(mailers[0]), prepareFirst);
+  assert.equal(value(prepareFirst), "f");
+  assert.equal(
+    value(
+      `select status || ':' || status_reason from public.email_deliveries where owner_id = '${mailers[0]}'`,
+    ),
+    "cancelled:consent_withdrawn",
+  );
+
+  // A pre-send check that passes first makes the opt-out wait. The opt-out then
+  // cannot recall the claimed email: the documented race once a send starts.
+  const prepareSecond = prepare(mailers[1]);
+  await concurrent(prepareSecond, optOut(mailers[1]));
+  query(optOut(mailers[1]));
+  const [secondId, secondLease] = lease(mailers[1]);
+  assert.equal(
+    value(
+      `select unitools_private.complete_report_email_at('${secondId}', '${secondLease}', 'accepted', 'msg-race', ${mailAt})`,
+    ),
+    "t",
+  );
+  assert.equal(
+    value(`select status from public.email_deliveries where owner_id = '${mailers[1]}'`),
+    "accepted",
+  );
+
+  // The scheduler's finalizer has the same isolation requirement.
+  query(
+    `begin isolation level repeatable read; select unitools_private.finalize_report_for('${mailers[1]}', '2026-11-05 12:00+08'); rollback;`,
+    "0A000",
+  );
+  // Unsubscribing changes data, so a read-only (GET) request cannot do it.
+  query(
+    `begin read only; select public.unsubscribe_report_emails(repeat('0', 64)); rollback;`,
+    "25006",
+  );
+  console.log(
+    "Email claim races, opt-out ordering and read-only unsubscribe checks passed.",
+  );
+} finally {
+  query(`delete from auth.users where id in ('${mailers[0]}', '${mailers[1]}');`);
+}
+query(`do $$ begin
+  assert not exists (select 1 from public.email_deliveries
+    where owner_id in ('${mailers[0]}', '${mailers[1]}'));
+  assert not exists (select 1 from unitools_private.email_unsubscribe_tokens
+    where owner_id in ('${mailers[0]}', '${mailers[1]}'));
+end $$;`);
+console.log("Email account deletion cascade check passed.");

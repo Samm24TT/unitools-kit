@@ -21,6 +21,8 @@ The planner page verifies identity before streaming. Its server action verifies 
 
 Weekly reports are readable only by their active owner and are never written by clients. Report generation runs in restricted security-definer functions that act only for the verified caller, take the owner's profile lock, and require READ COMMITTED isolation. Stored snapshots reject updates, and account deletion cascades them.
 
+Weekly report emails are opt-in, and the database records the consent instant. Only the planned sender may process the queue: it needs a single-use run token that the scheduler issues and that expires after five minutes, and it may call only four claim, prepare, complete and event functions granted to `service_role`, which has no direct access to delivery tables. The Supabase secret key is a privileged credential held only by the sender, never by the application or sent through `pg_net`. Each attempt rechecks the active account, consent and a confirmed address that matches the one recorded when the email was scheduled. Delivery records store hashes rather than addresses, request bodies or tokens. Unsubscribe tokens are stored as hashes for a year, independent of delivery records. Unsubscribing requires a write, so a read-only GET cannot do it. Once the sender passes the final pre-send check, an opt-out committed afterwards cannot recall that email; the database cancels everything still queued.
+
 ## Input, secrets, and abuse prevention
 
 - Validate inputs server-side, including identifiers, string lengths, priority values, IANA timezones, and date ranges. Use database constraints for invariants. Zod is proposed for input validation.

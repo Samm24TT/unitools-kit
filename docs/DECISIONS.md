@@ -163,6 +163,28 @@ Engineering accepted M4-01B at `cb93b9c631901c5b54b632b4eb4620c5f97543e9` and M4
 
 Engineering conditionally accepted M4-02 at `ad40c58767557dba4e36c0fb0e6445abe4031027`. The boundary review found that requesting the current report one second early could show and store the ended period just after a boundary, and could fail for an account created just after one or when the application clock ran ahead. The fix at `80fa1c26ef34def4e78f447eddbc86cb4432de35` moves forward from any final report to its period end and falls back to an earlier instant and then the account's creation instant. It needs no database contract change. On December 17, 2026, the product owner accepted the reports and dashboard visual design and the [hosted reports smoke test](../README.md#m4-02b-execution-and-verification) passed. The owner approved retaining one fictional account until after the 21 December 2026 boundary to verify a naturally finalized report. That check and the account's deletion remain release verification requirements.
 
+## M4-02 closure
+
+M4-02 closed after engineering accepted M4-02B, the protected [PR #10](https://github.com/Samm24TT/unitools-kit/pull/10) squash merge at `7d1f6f0938380b53a68404743fb4f9c4a39c4921` with a tree identical to the approved head `4af9ea7ba457c7b4703a775db47e80897cf0fa7e`, and successful post-merge CI. The naturally finalized report check for the retained fictional account after 21 December 2026 remains a release verification requirement.
+
+## M4-03A weekly email delivery architecture
+
+Engineering approved the email architecture with corrections.
+
+- Resend Free sends the emails. A sending domain is required before any real send. Supabase Cron schedules the work and a Supabase Edge Function is the planned sender.
+- Weekly email is opt-in and defaults to off. The database records consent.
+- Each email targets 08:00 on the Monday after the period ends, in the reporting timezone of the period that starts at that boundary, with a 24-hour delivery window.
+- Emails carry totals only, never task titles, subject names or other student-written text, and reuse the finalized report contract.
+- Delivery records are kept for 90 days, as proposed.
+- The queue is never processed without authorization. The scheduler issues a short-lived, single-use run token, and no long-lived secret is sent through `pg_net`. Supabase secret keys are privileged credentials kept only in the sender.
+- An uncertain send is never retried automatically outside the provider's 24-hour idempotency window. Concurrent idempotent requests are handled separately from mismatched payloads.
+- Every provider attempt rechecks the active account, consent and confirmed recipient, and a changed address is never sent the email.
+- Provider acceptance is recorded separately from confirmed delivery.
+
+## M4-03B weekly email database foundation
+
+`supabase/migrations/20261217100000_email_deliveries.sql` adds database-enforced consent, a shared report finalizer, `email_deliveries` and the private scheduling, sender and retention functions. No job is scheduled, no provider is configured and nothing is applied to the hosted project. See the [Supabase notes](../supabase/README.md#m4-03b-weekly-email-database-foundation).
+
 ## Proposed engineering decisions
 
 | Proposal | Intended use |
