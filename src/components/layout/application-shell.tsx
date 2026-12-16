@@ -23,12 +23,21 @@ import { AccountSummary } from "./presentation";
 
 type ShellMode = "preview" | "authenticated";
 
+// Routes that exist for signed-in students. Other destinations stay preview-only.
+const authenticatedRoutes: Partial<Record<Destination["id"], string>> = {
+  overview: "/dashboard",
+  tasks: "/tasks",
+  subjects: "/subjects",
+};
+
 function shellDestinations(mode: ShellMode) {
-  return mode === "preview" ? destinations : destinations.slice(0, 2);
+  return mode === "preview"
+    ? destinations
+    : destinations.filter(({ id }) => id in authenticatedRoutes);
 }
 
 function shellHref(mode: ShellMode, id: Destination["id"]) {
-  return mode === "preview" ? previewHref(id) : id === "tasks" ? "/tasks" : "/dashboard";
+  return mode === "preview" ? previewHref(id) : (authenticatedRoutes[id] ?? "/dashboard");
 }
 
 function DesktopSidebar({
@@ -162,24 +171,25 @@ function MobileMore({ active, mode }: { active: Destination; mode: ShellMode }) 
 }
 
 function MobileNavigation({ active, mode }: { active: Destination; mode: ShellMode }) {
+  const items = shellDestinations(mode).filter(({ mobile }) => mobile);
   return (
     <nav
       aria-label="Mobile navigation"
-      className={mode === "preview" ? "mobile-nav" : "mobile-nav !grid-cols-2"}
+      className="mobile-nav"
+      // One column per primary destination plus the More menu.
+      style={{ gridTemplateColumns: `repeat(${items.length + 1}, minmax(0, 1fr))` }}
     >
-      {shellDestinations(mode)
-        .filter(({ mobile }) => mobile)
-        .map(({ id, mobileLabel, icon: Icon }) => (
-          <Link
-            prefetch={false}
-            key={id}
-            href={shellHref(mode, id)}
-            aria-current={active.id === id ? "page" : undefined}
-          >
-            <Icon aria-hidden size={20} />
-            <span>{mobileLabel}</span>
-          </Link>
-        ))}
+      {items.map(({ id, mobileLabel, icon: Icon }) => (
+        <Link
+          prefetch={false}
+          key={id}
+          href={shellHref(mode, id)}
+          aria-current={active.id === id ? "page" : undefined}
+        >
+          <Icon aria-hidden size={20} />
+          <span>{mobileLabel}</span>
+        </Link>
+      ))}
       <MobileMore active={active} mode={mode} />
     </nav>
   );

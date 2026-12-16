@@ -229,3 +229,246 @@ test("task workspace reflows without horizontal scrolling", async ({ page }) => 
   await page.setViewportSize({ width: 1280, height: 800 });
   await removeTask(page, "Fictional responsive check");
 });
+
+function subjectCard(page: Page, name: string) {
+  return page
+    .getByRole("list", { name: "Subjects" })
+    .getByRole("listitem")
+    .filter({ has: page.getByRole("heading", { name, exact: true }) });
+}
+
+async function createSubject(page: Page, name: string) {
+  const form = page.getByRole("form", { name: "Add subject" });
+  await form.getByLabel("Subject name").fill(name);
+  await form.getByRole("button", { name: "Add subject" }).click();
+  await expect(subjectCard(page, name)).toBeVisible();
+}
+
+async function removeSubject(page: Page, name: string) {
+  const card = subjectCard(page, name);
+  await card.getByRole("button", { name: "Remove subject" }).click();
+  await card.getByRole("button", { name: "Confirm removal" }).click();
+  await expect(card).toHaveCount(0);
+}
+
+async function createSubjectTask(page: Page, title: string, subject: string) {
+  const form = page.getByRole("form", { name: "Add task" });
+  await form.getByLabel("Title", { exact: true }).fill(title);
+  await form.getByLabel("Subject (optional)").selectOption({ label: subject });
+  await form.getByRole("button", { name: "Create task" }).click();
+  await expect(taskItem(page, title)).toBeVisible();
+}
+
+function stat(card: ReturnType<typeof subjectCard>, label: string) {
+  return card.locator("dt", { hasText: label }).locator("xpath=following-sibling::dd");
+}
+
+test("subjects organize tasks with live progress and survive-safe removal", async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  await signIn(page);
+  await page.goto("/subjects");
+  await expect(
+    page.getByText("No subjects yet. Add one to organize your tasks."),
+  ).toBeVisible();
+
+  const add = page.getByRole("form", { name: "Add subject" });
+  await add.getByLabel("Subject name").fill("   ");
+  await add.getByRole("button", { name: "Add subject" }).click();
+  await expect(add.getByRole("alert")).toHaveText(
+    "Enter a subject name of 1 to 120 characters.",
+  );
+  await expect(add.getByLabel("Subject name")).toHaveAttribute("maxlength", "120");
+
+  await createSubject(page, "Fictional Physics");
+  await createSubject(page, "Fictional History");
+
+  await page.goto("/tasks");
+  await createSubjectTask(page, "Fictional lab report", "Fictional Physics");
+  await createSubjectTask(page, "Fictional essay outline", "Fictional Physics");
+  await createSubjectTask(page, "Fictional timeline", "Fictional History");
+  await createTask(page, "Fictional unsorted note");
+  await expect(taskItem(page, "Fictional lab report")).toContainText(
+    "Subject: Fictional Physics",
+  );
+  await taskItem(page, "Fictional lab report")
+    .getByRole("button", { name: "Complete", exact: true })
+    .click();
+  await expect(
+    taskItem(page, "Fictional lab report").getByRole("button", { name: "Reopen" }),
+  ).toBeVisible();
+
+  // Editing moves a task between subjects.
+  const outline = taskItem(page, "Fictional essay outline");
+  await outline.getByText("Edit task", { exact: true }).click();
+  await outline
+    .getByLabel("Subject (optional)")
+    .selectOption({ label: "Fictional History" });
+  await outline.getByRole("button", { name: "Save changes" }).click();
+  await expect(outline).toContainText("Subject: Fictional History");
+
+  const titles = page.getByRole("listitem").getByRole("heading");
+  await page.getByLabel("Subject filter").selectOption({ label: "Fictional Physics" });
+  await expect(titles).toHaveText(["Fictional lab report"]);
+  await page.getByLabel("Subject filter").selectOption({ label: "No subject" });
+  await expect(titles).toHaveText(["Fictional unsorted note"]);
+
+  await page.goto("/subjects");
+  const physics = subjectCard(page, "Fictional Physics");
+  await expect(stat(physics, "Total")).toHaveText("1");
+  await expect(stat(physics, "Open")).toHaveText("0");
+  await expect(stat(physics, "Completed")).toHaveText("1");
+  await expect(physics.getByRole("progressbar")).toHaveAttribute(
+    "aria-valuetext",
+    "1 of 1 task completed",
+  );
+  await expect(physics).toContainText("100% complete");
+  const history = subjectCard(page, "Fictional History");
+  await expect(stat(history, "Total")).toHaveText("2");
+  await expect(stat(history, "Open")).toHaveText("2");
+  await expect(history).toContainText("0% complete");
+
+  await history.getByText("Rename subject", { exact: true }).click();
+  await history.getByLabel("New name").fill("Fictional World History");
+  await history.getByRole("button", { name: "Save name" }).click();
+  const world = subjectCard(page, "Fictional World History");
+  await expect(world).toBeVisible();
+
+  await world
+    .getByRole("link", { name: "View tasks for Fictional World History" })
+    .click();
+  await expect(page).toHaveURL(/\/tasks\?subject=[0-9a-f-]{36}$/);
+  await expect(page.getByLabel("Subject filter")).toHaveValue(/[0-9a-f-]{36}/);
+  // Tasks without deadlines fall back to newest first.
+  await expect(titles).toHaveText(["Fictional timeline", "Fictional essay outline"]);
+
+  await page.goto("/dashboard");
+  const progress = page.getByRole("list", { name: "Subject progress" });
+  await expect(progress.getByRole("listitem")).toHaveCount(2);
+  await expect(progress).toContainText("100% complete");
+  await expect(progress).toContainText("2 open, 0 completed");
+
+  await page.goto("/subjects");
+  const removing = subjectCard(page, "Fictional World History");
+  await removing.getByRole("button", { name: "Remove subject" }).click();
+  await expect(removing).toContainText(
+    "Its 2 tasks will stay in your task list without a subject. Task history is kept.",
+  );
+  await removing.getByRole("button", { name: "Confirm removal" }).click();
+  await expect(removing).toHaveCount(0);
+
+  await page.goto("/tasks");
+  for (const title of ["Fictional essay outline", "Fictional timeline"]) {
+    await expect(taskItem(page, title)).toBeVisible();
+    await expect(taskItem(page, title)).not.toContainText("Subject:");
+  }
+  await page.goto("/tasks?subject=5ab1ec70-0000-4000-8000-0000000000f0");
+  await expect(page.getByLabel("Subject filter")).toHaveValue("");
+  for (const title of [
+    "Fictional lab report",
+    "Fictional essay outline",
+    "Fictional timeline",
+    "Fictional unsorted note",
+  ])
+    await removeTask(page, title);
+  await page.goto("/subjects");
+  await removeSubject(page, "Fictional Physics");
+  await expect(
+    page.getByText("No subjects yet. Add one to organize your tasks."),
+  ).toBeVisible();
+});
+
+test("subject operations reject another account's subject", async ({ page }) => {
+  const foreign = "5ab1ec70-0000-4000-8000-0000000000f0";
+  await signIn(page);
+  await page.goto("/subjects");
+  await expect(page.getByText("Fictional foreign subject")).toHaveCount(0);
+  await createSubject(page, "Fictional Geography");
+  const card = subjectCard(page, "Fictional Geography");
+
+  await card.getByText("Rename subject", { exact: true }).click();
+  const rename = card.getByRole("form", { name: "Rename Fictional Geography" });
+  await rename.locator("input[name=id]").evaluate((input, id) => {
+    (input as HTMLInputElement).value = id;
+  }, foreign);
+  await rename.getByLabel("New name").fill("Fictional takeover");
+  await rename.getByRole("button", { name: "Save name" }).click();
+  await expect(rename.getByRole("alert")).toContainText("unavailable");
+
+  await card.getByRole("button", { name: "Remove subject" }).click();
+  const confirm = card.getByRole("form", {
+    name: "Confirm removal of Fictional Geography",
+  });
+  await confirm.locator("input[name=id]").evaluate((input, id) => {
+    (input as HTMLInputElement).value = id;
+  }, foreign);
+  await confirm.getByRole("button", { name: "Confirm removal" }).click();
+  // Both the tampered rename and the tampered removal report the subject as unavailable.
+  await expect(card.getByRole("alert").filter({ hasText: "unavailable" })).toHaveCount(2);
+
+  await page.goto("/tasks");
+  const form = page.getByRole("form", { name: "Add task" });
+  await form.getByLabel("Title", { exact: true }).fill("Fictional borrowed subject");
+  await form.locator("select[name=subject_id]").evaluate((select, id) => {
+    const option = document.createElement("option");
+    option.value = id;
+    select.append(option);
+    (select as HTMLSelectElement).value = id;
+  }, foreign);
+  await form.getByRole("button", { name: "Create task" }).click();
+  await expect(form.getByRole("alert")).toHaveText(
+    "That subject is unavailable. Choose another subject or leave it blank.",
+  );
+  await expect(form.getByLabel("Title", { exact: true })).toHaveValue(
+    "Fictional borrowed subject",
+  );
+  await expect(page.getByText("No tasks yet.")).toBeVisible();
+
+  await page.goto("/subjects");
+  await expect(page.getByText("Fictional takeover")).toHaveCount(0);
+  await removeSubject(page, "Fictional Geography");
+});
+
+test("subjects navigation and layout work across widths and themes", async ({ page }) => {
+  await signIn(page);
+  await page.goto("/subjects");
+  await createSubject(page, "Fictional responsive subject with a deliberately long name");
+  await expect(
+    page.getByRole("navigation", { name: "Workspace navigation" }).getByRole("link", {
+      name: "Subjects",
+    }),
+  ).toHaveAttribute("aria-current", "page");
+  for (const colorScheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme });
+    await expect(page.locator(`html.${colorScheme}`)).toBeVisible();
+    for (const width of [320, 360, 375, 390, 768, 1024, 1280]) {
+      await page.setViewportSize({ width, height: 800 });
+      await expect(
+        page.getByRole("heading", { name: "Subjects", level: 1 }),
+      ).toBeVisible();
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth),
+      ).toBeLessThanOrEqual(width);
+    }
+  }
+
+  await page.setViewportSize({ width: 375, height: 800 });
+  await page.goto("/dashboard");
+  const mobile = page.getByRole("navigation", { name: "Mobile navigation" });
+  const tops = await mobile
+    .locator(":scope > a, :scope > button")
+    .evaluateAll((items) => items.map((item) => item.getBoundingClientRect().top));
+  expect(tops).toHaveLength(3);
+  expect(new Set(tops).size).toBe(1);
+  await mobile.getByRole("button", { name: "More" }).click();
+  await page.getByRole("dialog").getByRole("link", { name: "Subjects" }).click();
+  await expect(page).toHaveURL(/\/subjects$/);
+  await expect(mobile.getByRole("button", { name: "More" })).toHaveAttribute(
+    "data-current",
+    "true",
+  );
+
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await removeSubject(page, "Fictional responsive subject with a deliberately long name");
+});
