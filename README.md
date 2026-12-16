@@ -159,6 +159,23 @@ On December 16, 2026, the owner reviewed and ran the smoke test against a loopba
 
 The subject removal confirmation counts only tasks, so it reported "It has no tasks" for a subject linked to a planner event. The event was preserved as designed; the wording is recorded as technical debt.
 
+## Hosted reports smoke test
+
+This M4-02 check is separate from required CI and needs owner participation. It uses `unitools-kit-dev`, where the reporting migration is already applied, and applies no migration. Run a loopback production build of the reviewed commit. Use two owner-created, email-confirmed fictional accounts, A and B, and enter passwords privately in the browser. Do not backdate or fabricate history.
+
+1. Navigation. As A, open Reports from the desktop sidebar and from the mobile bar, and confirm the current period is marked Live with an as-of time, Current period is current and Next period is unavailable.
+2. Empty account. Before creating tasks, confirm zero completions, N/A completion and on-time rates with the explanation, zero overdue, seven daily rows and empty subject sections.
+3. First period. Confirm Previous period is unavailable and the first-period note appears, because the account has no earlier period.
+4. Live figures. Create subjects and tasks with deadlines earlier and later in the current period. Complete some before and after their deadlines, reopen one, remove a completed one, move a deadline out of the period, and remove a subject with a completed task. After each step, confirm completions, due progress, both rates, overdue count, the daily row for today, completions by subject at completion and due progress by subject, and that the removed subject shows as Removed subject without a name.
+5. Dashboard. Confirm the dashboard's This reporting period figures match the Reports summary after each change.
+6. Links. Open `/reports?period=last-week`, a future instant and an instant before the account was created, and confirm the accessible messages and the link back to the current report.
+7. Email. Confirm Email delivery reads Not configured and nothing implies automatic delivery.
+8. Layout. Review mobile and desktop widths in Light, Dark and System themes, and move between periods with the keyboard.
+9. Isolation and access. As B, confirm none of A's figures appear. Signed out, confirm `/reports` redirects to sign-in.
+10. Cleanup. Have the owner delete A and then B and confirm with read-only counts that no users, identities, sessions, profiles, subjects, tasks, history rows, planner events, weekly reports or stored objects remain. Record the date, commit and results without credentials or account identifiers.
+
+Fresh accounts cannot reach a finalized period. Naturally finalized hosted reports remain outstanding: keep a fictional development account through at least one complete period, then open the ended period and confirm the Final label, the finalized time, unchanged figures after later task edits, the Finalized reports list and Next period navigation, before deleting the account.
+
 ## Formatting and testing
 
 The required `pnpm verify` workflow runs with Supabase variables unset. It uses no Docker engine, Supabase credentials, or running database. Hosted development smoke checks are separate.

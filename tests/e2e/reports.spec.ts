@@ -1,0 +1,234 @@
+import { expect, test, type Page } from "@playwright/test";
+
+// The fixture scripts three Kuala Lumpur periods relative to the current time:
+// an irregular 160-hour first period, a finalized week and the live week.
+
+async function signIn(page: Page) {
+  await page.goto("/login");
+  await page.getByLabel("Email").fill("fictional@example.com");
+  await page.getByLabel("Password", { exact: true }).fill("fixture-password");
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page).toHaveURL(/\/dashboard$/);
+}
+
+async function figures(page: Page, label: string) {
+  const list = page.locator(`dl[aria-label="${label}"]`);
+  await expect(list.locator("dd")).toHaveCount(4);
+  return Object.fromEntries(
+    await list
+      .locator("[data-slot=card]")
+      .evaluateAll((cards) =>
+        cards.map((card) => [
+          card.querySelector("dt")!.textContent,
+          card.querySelector("dd")!.textContent,
+        ]),
+      ),
+  );
+}
+
+const periods = (page: Page) => page.getByRole("navigation", { name: "Report periods" });
+
+test("reports require a verified session and send private redirects", async ({
+  request,
+}) => {
+  for (const path of ["/reports", "/reports?period=2026-12-13T16:00:00.000Z"]) {
+    const response = await request.get(path, { maxRedirects: 0 });
+    expect(response.status()).toBe(307);
+    expect(response.headers().location).toBe("/login");
+    expect(response.headers()["cache-control"]).toContain("no-store");
+  }
+});
+
+test("reports show live and finalized periods with historical navigation", async ({
+  page,
+}) => {
+  await signIn(page);
+  await page.goto("/reports");
+  await expect(page.getByRole("heading", { name: "Reports", level: 1 })).toBeVisible();
+
+  // Live current week.
+  await expect(page.getByRole("heading", { name: /^Week of / })).toBeVisible();
+  await expect(page.getByText("Live", { exact: true })).toBeVisible();
+  await expect(page.getByText(/^In progress\. Figures update/)).toBeVisible();
+  expect(await figures(page, "Report summary")).toEqual({
+    "Tasks completed": "3",
+    "Completion rate": "50%",
+    "On-time rate": "25%",
+    "Overdue now": "1",
+  });
+  await expect(
+    page.getByText("2 of 4 tasks due in this period are completed, 1 on time."),
+  ).toBeVisible();
+  const daily = page
+    .getByRole("list", { name: "Daily completions" })
+    .getByRole("listitem");
+  await expect(daily).toHaveCount(7);
+  await expect(daily.first()).toContainText("3 completed");
+  const bySubject = page.getByRole("list", { name: "Completions by subject" });
+  await expect(bySubject.getByRole("listitem")).toHaveText([
+    /Fictional Algebra\s*2 completed/,
+    /No subject\s*1 completed/,
+  ]);
+  await expect(
+    periods(page).getByRole("link", { name: "Current period" }),
+  ).toHaveAttribute("aria-current", "page");
+  await expect(periods(page).getByText("Next period")).toHaveAttribute(
+    "aria-disabled",
+    "true",
+  );
+  const email = page
+    .locator("[data-slot=card]")
+    .filter({ has: page.getByRole("heading", { name: "Email delivery" }) });
+  await expect(email).toContainText("Not configured");
+  await expect(email).toContainText("no reports are sent");
+
+  // Previous finalized week, addressed by its canonical UTC start.
+  await periods(page).getByRole("link", { name: "Previous period" }).click();
+  await expect(page).toHaveURL(/\/reports\?period=\d{4}-\d{2}-\d{2}T16%3A00%3A00\.000Z$/);
+  await expect(page.getByText("Final", { exact: true })).toBeVisible();
+  await expect(page.getByText(/^Finalized snapshot\./)).toBeVisible();
+  expect(await figures(page, "Report summary")).toEqual({
+    "Tasks completed": "5",
+    "Completion rate": "66.7%",
+    "On-time rate": "50%",
+    "Overdue at period end": "2",
+  });
+  await expect(
+    page.getByText("4 of 6 tasks due in this period were completed, 3 on time."),
+  ).toBeVisible();
+  await expect(daily).toHaveCount(7);
+  const progress = page.getByRole("list", { name: "Due-task progress by subject" });
+  await expect(progress.getByRole("listitem")).toHaveText([
+    /Fictional Algebra\s*3 of 3 completed, 2 on time/,
+    /Removed subject \(no longer available, name not recorded\)\s*0 of 1 completed, 0 on time/,
+    /No subject\s*1 of 2 completed, 1 on time/,
+  ]);
+  const finalizedUrl = page.url();
+  const history = page.getByRole("list", { name: "Finalized reports" });
+  await expect(history.locator("a[aria-current=page]")).toHaveText(/^Week of /);
+
+  // The account's first period: irregular, partial first day and empty.
+  await periods(page).getByRole("link", { name: "Previous period" }).click();
+  await expect(page).toHaveURL(/\/reports\?period=\d{4}-\d{2}-\d{2}T00%3A00%3A00\.000Z$/);
+  await expect(page.getByRole("heading", { name: /^Period of / })).toBeVisible();
+  await expect(
+    page.getByText(/This period lasts 160 hours instead of a full week/),
+  ).toBeVisible();
+  expect(await figures(page, "Report summary")).toEqual({
+    "Tasks completed": "0",
+    "Completion rate": "N/A",
+    "On-time rate": "N/A",
+    "Overdue at period end": "0",
+  });
+  await expect(page.getByText("No tasks were completed in this period.")).toBeVisible();
+  await expect(
+    page.getByText(
+      "No tasks were due in this period, so the completion and on-time rates are N/A.",
+    ),
+  ).toBeVisible();
+  await expect(page.getByText("(16 hours, 08:00 to 00:00)")).toBeVisible();
+  await expect(page.getByText("No completions to group by subject.")).toBeVisible();
+  await expect(periods(page).getByText("Previous period")).toHaveAttribute(
+    "aria-disabled",
+    "true",
+  );
+  await expect(
+    page.getByText("This is the first period since your account was created."),
+  ).toBeVisible();
+  await expect(history.getByRole("link")).toHaveCount(2);
+
+  // Forward again through canonical identifiers.
+  await periods(page).getByRole("link", { name: "Next period" }).click();
+  await expect(page).toHaveURL(finalizedUrl);
+  await periods(page).getByRole("link", { name: "Next period" }).click();
+  await expect(page.getByText("Live", { exact: true })).toBeVisible();
+  await periods(page).getByRole("link", { name: "Current period" }).click();
+  await expect(page).toHaveURL(/\/reports$/);
+});
+
+test("dashboard weekly figures match the current report", async ({ page }) => {
+  await signIn(page);
+  const dashboard = await figures(page, "This reporting period");
+  await expect(page.getByText("Live", { exact: true })).toBeVisible();
+  await page.getByRole("link", { name: "View report" }).click();
+  await expect(page).toHaveURL(/\/reports$/);
+  expect(await figures(page, "Report summary")).toEqual(dashboard);
+});
+
+test("invalid, unavailable and off-contract periods show accessible errors", async ({
+  page,
+}) => {
+  await signIn(page);
+  await page.goto("/reports?period=last-week");
+  await expect(page.getByRole("main").getByRole("alert")).toHaveText(
+    "That report link is not valid.",
+  );
+  await page.goto("/reports?period=2099-01-05T00:00:00.000Z");
+  await expect(page.getByRole("main").getByRole("alert")).toHaveText(
+    "No report exists for that period. Reports cover the periods from your account's creation up to now.",
+  );
+  await page.getByRole("link", { name: "Go to the current report" }).click();
+  await expect(page.getByText("Live", { exact: true })).toBeVisible();
+  // The fixture answers this instant with an unsupported metrics version.
+  await page.goto("/reports?period=2001-01-01T00:00:00.000Z");
+  await expect(page.getByRole("main").getByRole("alert")).toHaveText(
+    "This report is temporarily unavailable.",
+  );
+  await expect(page.getByRole("link", { name: "Retry" })).toHaveAttribute(
+    "href",
+    "/reports?period=2001-01-01T00%3A00%3A00.000Z",
+  );
+});
+
+test("reports layout, navigation, keyboard and themes work across widths", async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  await signIn(page);
+  await page.goto("/reports");
+  await expect(
+    page
+      .getByRole("navigation", { name: "Workspace navigation" })
+      .getByRole("link", { name: "Reports" }),
+  ).toHaveAttribute("aria-current", "page");
+  for (const colorScheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme });
+    await expect(page.locator(`html.${colorScheme}`)).toBeVisible();
+    for (const width of [320, 360, 375, 390, 768, 1024, 1280]) {
+      await page.setViewportSize({ width, height: 900 });
+      await expect(
+        page.getByRole("heading", { name: "Daily completions" }),
+      ).toBeVisible();
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth),
+      ).toBeLessThanOrEqual(width);
+    }
+  }
+
+  await page.setViewportSize({ width: 375, height: 900 });
+  const mobile = page.getByRole("navigation", { name: "Mobile navigation" });
+  await expect(mobile.getByRole("link", { name: "Reports" })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  const tops = await mobile
+    .locator(":scope > a, :scope > button")
+    .evaluateAll((items) => items.map((item) => item.getBoundingClientRect().top));
+  // Home, Tasks, Planner, Reports and More.
+  expect(tops).toHaveLength(5);
+  expect(new Set(tops).size).toBe(1);
+
+  // Keyboard: move to the previous period and back to the current one.
+  await periods(page).getByRole("link", { name: "Previous period" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByText("Final", { exact: true })).toBeVisible();
+  await periods(page).getByRole("link", { name: "Current period" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/\/reports$/);
+  await expect(page.getByText("Live", { exact: true })).toBeVisible();
+
+  await page.goto("/dashboard");
+  await mobile.getByRole("link", { name: "Reports" }).click();
+  await expect(page).toHaveURL(/\/reports$/);
+  await page.setViewportSize({ width: 1280, height: 900 });
+});

@@ -150,6 +150,15 @@ The migration `supabase/migrations/20261216200000_weekly_reports.sql` adds `week
 
 Engineering approved M4-01B at `cb93b9c631901c5b54b632b4eb4620c5f97543e9`. The owner authorized applying only `20261216200000_weekly_reports.sql` to the development project after a clean preflight. Hosted catalog and two-account verification of current-period reports passed, and the public-schema types were regenerated. Finalized snapshots were not exercised on the hosted project because fresh accounts have no completed period and history was not backdated. See the [hosted record](../supabase/README.md#m4-01c-hosted-reporting-migration). Production migrations still require separate authorization.
 
+## M4-02 in-app weekly reports
+
+Engineering accepted M4-01B at `cb93b9c631901c5b54b632b4eb4620c5f97543e9` and M4-01C at `3a37836daffa8b30d4a184f5d70dac85d8c437ab`.
+
+- `/reports` verifies identity before streaming and reads only `get_my_report` and `list_my_reports` through the request-scoped publishable-key client. The database remains authoritative for periods, daily buckets and every metric. The application validates the version 1 contract, including bucket tiling, totals and rate consistency, and shows an error for anything else.
+- Periods are addressed by their canonical UTC start in `?period=`. Because periods are contiguous, the next period starts at the current period's end. The functions expose no period list and `list_my_reports` holds only periods already finalized, so the previous period is resolved by requesting the instant one millisecond before the canonical start. Its response supplies the canonical start, and a `22023` rejection marks the account's first period. Resolving an ended period finalizes it, which is deterministic because finalized metrics always use the period end as the cutoff.
+- The dashboard's weekly figures use the same current report and summary component as Reports.
+- Email delivery is shown as not configured. M4-03 owns email infrastructure.
+
 ## Proposed engineering decisions
 
 | Proposal | Intended use |

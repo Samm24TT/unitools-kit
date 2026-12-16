@@ -434,7 +434,8 @@ test("planner layout, navigation, keyboard and themes work across widths", async
   const barTops = await mobile
     .locator(":scope > a, :scope > button")
     .evaluateAll((items) => items.map((item) => item.getBoundingClientRect().top));
-  expect(barTops).toHaveLength(4);
+  // Home, Tasks, Planner, Reports and More.
+  expect(barTops).toHaveLength(5);
   expect(new Set(barTops).size).toBe(1);
 
   // Keyboard: open and close the add sheet, and move between weeks.

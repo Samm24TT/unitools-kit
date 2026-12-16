@@ -168,7 +168,9 @@ test("dashboard reports live task statistics and seven-day deadlines", async ({
 
   await page.goto("/dashboard");
   const stat = (label: string) =>
-    page.locator("dt", { hasText: label }).locator("xpath=following-sibling::dd");
+    page
+      .locator('dl[aria-label="Task statistics"] dt', { hasText: label })
+      .locator("xpath=following-sibling::dd");
   await expect(stat("Active tasks")).toHaveText("3");
   await expect(stat("In progress")).toHaveText("1");
   await expect(stat("Completed")).toHaveText("1");
@@ -459,8 +461,8 @@ test("subjects navigation and layout work across widths and themes", async ({ pa
   const tops = await mobile
     .locator(":scope > a, :scope > button")
     .evaluateAll((items) => items.map((item) => item.getBoundingClientRect().top));
-  // Home, Tasks, Planner and More.
-  expect(tops).toHaveLength(4);
+  // Home, Tasks, Planner, Reports and More.
+  expect(tops).toHaveLength(5);
   expect(new Set(tops).size).toBe(1);
   await mobile.getByRole("button", { name: "More" }).click();
   await page.getByRole("dialog").getByRole("link", { name: "Subjects" }).click();
