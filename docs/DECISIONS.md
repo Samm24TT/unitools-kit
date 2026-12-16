@@ -159,6 +159,10 @@ Engineering accepted M4-01B at `cb93b9c631901c5b54b632b4eb4620c5f97543e9` and M4
 - The dashboard's weekly figures use the same current report and summary component as Reports.
 - Email delivery is shown as not configured. M4-03 owns email infrastructure.
 
+## M4-02B hosted reports verification
+
+Engineering conditionally accepted M4-02 at `ad40c58767557dba4e36c0fb0e6445abe4031027`. The boundary review found that requesting the current report one second early could show and store the ended period just after a boundary, and could fail for an account created just after one or when the application clock ran ahead. The fix at `80fa1c26ef34def4e78f447eddbc86cb4432de35` moves forward from any final report to its period end and falls back to an earlier instant and then the account's creation instant. It needs no database contract change. On December 17, 2026, the product owner accepted the reports and dashboard visual design and the [hosted reports smoke test](../README.md#m4-02b-execution-and-verification) passed. The owner approved retaining one fictional account until after the 21 December 2026 boundary to verify a naturally finalized report. That check and the account's deletion remain release verification requirements.
+
 ## Proposed engineering decisions
 
 | Proposal | Intended use |
