@@ -103,6 +103,10 @@ M3-02 closed after engineering approval, the owner-assisted [hosted subject veri
 
 The migration `supabase/migrations/20261216100000_planner_events.sql` is additive and leaves existing objects unchanged. See the [Supabase notes](../supabase/README.md#m3-03b-planner-database-foundation) for its tests and deviations from the M3-03A proposal.
 
+## M3-03C hosted planner migration
+
+The owner authorized applying only `20261216100000_planner_events.sql` to the development project after a clean preflight. Hosted catalog and two-account verification passed, and the public-schema types were regenerated from the verified schema. See the [hosted record](../supabase/README.md#m3-03c-hosted-planner-migration). Production migrations still require separate authorization.
+
 ## Proposed engineering decisions
 
 | Proposal | Intended use |
