@@ -59,7 +59,7 @@ export default defineConfig({
     },
     {
       name: "chromium-auth",
-      testMatch: "auth-configured.spec.ts",
+      testMatch: ["auth-configured.spec.ts", "planner.spec.ts"],
       use: { baseURL: "http://127.0.0.1:41734" },
     },
   ],

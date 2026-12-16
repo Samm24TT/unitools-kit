@@ -27,6 +27,7 @@ type ShellMode = "preview" | "authenticated";
 const authenticatedRoutes: Partial<Record<Destination["id"], string>> = {
   overview: "/dashboard",
   tasks: "/tasks",
+  planner: "/planner",
   subjects: "/subjects",
 };
 

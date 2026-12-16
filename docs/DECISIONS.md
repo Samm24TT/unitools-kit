@@ -87,6 +87,42 @@ M3-01 closed after engineering approval, the owner-assisted [hosted task verific
 - The dashboard shows subject progress with links to filtered tasks. `/tasks?subject=<id>` preselects the subject filter only for an owned subject or `none`; other values are ignored.
 - Desktop navigation lists Subjects. On mobile, Subjects stays in the More sheet as in the approved layout, and the bottom bar sizes its columns to its items.
 
+M3-02 closed after engineering approval, the owner-assisted [hosted subject verification](../README.md#m3-02-execution-and-verification), the protected [PR #8](https://github.com/Samm24TT/unitools-kit/pull/8) squash merge at `c31b3fa40b6a1a1b4cdd382099900ecacaf01290`, and successful post-merge CI.
+
+## M3-03A weekly planner architecture
+
+- One `planner_events` table owned through `profiles`, with event kinds class, study and other, a trimmed title of 1 to 200 characters, an optional description of up to 4000 characters, an optional same-owner subject, and finite UTC start and end instants.
+- The end is strictly after the start, and an event lasts at most exactly 168 elapsed hours. Overlapping events are allowed. Weekly reads use `starts_at >= week_start - 168 hours and starts_at < week_end and ends_at > week_start`, which the duration limit makes complete.
+- Removal is a hard delete with no event history. Reports remain task-based.
+- Every meaningful change to an editable field advances the revision. Application edits and deletes match the verified owner, the id and the expected revision.
+- Removing a subject keeps its events and clears their subject through `on delete set null (subject_id)` on the composite foreign key. `remove_subject` is unchanged. Account deletion cascades events.
+- The planner page reads deadlines from live tasks rather than copying them. Week boundaries use the profile timezone and are resolved to UTC independently, so local weeks can be 167, 168 or 169 hours long.
+- Delivery stages are M3-03B database foundation, M3-03C hosted apply, M3-03D planner interface and M3-03E hosted verification.
+
+## M3-03B planner database foundation
+
+The migration `supabase/migrations/20261216100000_planner_events.sql` is additive and leaves existing objects unchanged. See the [Supabase notes](../supabase/README.md#m3-03b-planner-database-foundation) for its tests and deviations from the M3-03A proposal.
+
+## M3-03C hosted planner migration
+
+The owner authorized applying only `20261216100000_planner_events.sql` to the development project after a clean preflight. Hosted catalog and two-account verification passed, and the public-schema types were regenerated from the verified schema. See the [hosted record](../supabase/README.md#m3-03c-hosted-planner-migration). Production migrations still require separate authorization.
+
+Engineering accepted M3-03B at `17c29ac3acf2fdcf73230f57f5befdc045b9bac2` and M3-03C at `2b917d9a074bc6e70121a0c1f21513a5f36c698f`.
+
+## M3-03D weekly planner interface
+
+- `/planner` is private and non-cacheable, verifies identity before streaming, and is covered by the session-refreshing proxy. Planner appears in the desktop sidebar and the mobile bottom bar, which now shows Home, Tasks, Planner and More.
+- `?week=YYYY-MM-DD` accepts real dates whose Monday falls from 2000-01-03 through 2100-12-27 and normalizes them to that Monday. Missing values show the current local week; invalid values show the current week with a notice. Previous and next links stop at the supported range.
+- Local days are resolved to UTC independently with half-open bounds, so weeks can be 167, 168 or 169 hours and a skipped or repeated local midnight is handled. Events appear on every day they overlap, with continuation labels, and deadlines appear on the day that contains them.
+- Below 1280 px the week is a vertical agenda; at 1280 px and wider it is seven columns. Adding and editing use side sheets so forms never squeeze into a day column. The edit sheet stays open when a save moves an event to another day and returns focus to that event's Edit button.
+- Deadlines are read from live tasks and link to task management. Completed deadlines are struck through and labelled.
+- Event times are entered in the profile timezone. Skipped and repeated local times are rejected with a specific message. Stored instants are UTC, so changing the profile timezone keeps each event's instant and changes only its displayed local time.
+- The server action writes only kind, title, description, subject, start and end, and scopes edits and removals to the verified owner, id and expected revision. A stale or foreign target produces a refresh message and changes nothing.
+
+## M3-03E planner visual acceptance
+
+On December 16, 2026, the product owner reviewed the planner at mobile and desktop sizes in Light, Dark and System themes, with weekly navigation and the add and edit sheets, and explicitly accepted its visual design. The [hosted planner verification](../README.md#m3-03e-execution-and-verification) passed the same day.
+
 ## Proposed engineering decisions
 
 | Proposal | Intended use |

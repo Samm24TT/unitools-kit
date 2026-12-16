@@ -9,6 +9,64 @@ export type Database = {
   };
   public: {
     Tables: {
+      planner_events: {
+        Row: {
+          created_at: string;
+          description: string | null;
+          ends_at: string;
+          id: string;
+          kind: string;
+          owner_id: string;
+          revision: number;
+          starts_at: string;
+          subject_id: string | null;
+          title: string;
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          description?: string | null;
+          ends_at: string;
+          id?: string;
+          kind?: string;
+          owner_id?: string;
+          revision?: number;
+          starts_at: string;
+          subject_id?: string | null;
+          title: string;
+          updated_at?: string;
+        };
+        Update: {
+          created_at?: string;
+          description?: string | null;
+          ends_at?: string;
+          id?: string;
+          kind?: string;
+          owner_id?: string;
+          revision?: number;
+          starts_at?: string;
+          subject_id?: string | null;
+          title?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "planner_events_owner_id_fkey";
+            columns: ["owner_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["user_id"];
+          },
+          {
+            foreignKeyName: "planner_events_subject_fk";
+            columns: ["owner_id", "subject_id"];
+            isOneToOne: false;
+            referencedRelation: "subjects";
+            referencedColumns: ["owner_id", "id"];
+          },
+        ];
+      };
       profiles: {
         Row: {
           created_at: string;
