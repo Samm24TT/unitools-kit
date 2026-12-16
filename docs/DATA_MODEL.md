@@ -12,14 +12,18 @@ Removing a subject detaches its tasks in the same transaction. Removing a task c
 
 `planner_events` stores owner-scoped class, study and other events with a trimmed title, optional description, optional same-owner subject, and finite UTC start and end instants. An event ends after it starts and lasts at most 168 elapsed hours. Every meaningful edit advances its revision. Removing a subject keeps its events and clears their subject. Deleting an event removes it without history. Account deletion cascades events. Planner deadlines are read from live tasks rather than copied.
 
+## M4-01B weekly reports
+
+`weekly_reports` stores one immutable snapshot per owner and ended reporting period. Snapshots are computed from `task_history` by restricted database functions and frozen with the subject names available at finalization. The current period is computed on request and never stored. Task inserts now stamp `created_at` from the clock after the owner's profile lock, so every history timestamp is assigned under that lock. Account deletion cascades reports.
+
 | Entity | Ownership and proposed data |
 | --- | --- |
 | `profiles` | One profile per Supabase Auth user, keyed by that user's ID. Stores profile settings, IANA timezone, and weekly email preference. |
 | `subjects` | Owned by one user. Stores the subject name and timestamps. Tasks may reference a subject owned by the same user. |
 | `tasks` | Owned by one user, with an optional same-owner subject. Stores task details, priority, current completion state, optional deadline, and timestamps. Historical lifecycle facts require durable storage. |
 | `planner_events` | Owned by one user. Stores event title, start and end instants, and timestamps. The weekly planner also reads deadlines from tasks. |
-| `weekly_reports` | Owned by one user. Stores the local week start date, reporting timezone, resolved UTC bounds, calculation timestamp, and finalized metrics. Enforce one report per owner and local week start date. |
-| `email_deliveries` | Associated with a weekly report and its owner. Stores delivery state and attempt timestamps, and a provider reference when available. Enforce a single logical email delivery per report with retries tied to that record. |
+| `weekly_reports` | Owned by one user. Stores the period's canonical UTC start and end, reporting timezone, first and last local dates, finalization timestamp, metrics version, and immutable metrics. Enforce one report per owner and period start. Local dates are not unique across timezone changes. |
+| `email_deliveries` | Deferred to M4-03. Associated with a weekly report and its owner. Stores an immutable payload, delivery state, attempt timestamps, a lease token, and a provider reference when available. Enforce a single logical email delivery per report with retries tied to that record. |
 
 ## Ownership and time
 

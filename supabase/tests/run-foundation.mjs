@@ -261,3 +261,134 @@ query(`do $$ begin
   assert not exists (select 1 from public.subjects where owner_id = '${plannerOwner}');
 end $$;`);
 console.log("Planner account deletion cascade check passed.");
+
+query(readFileSync(new URL("reports.sql", import.meta.url), "utf8"));
+console.log(
+  "Report metrics, periods, isolation, immutability and cascade checks passed.",
+);
+
+function value(sql) {
+  const result = spawnSync(command, args, {
+    env,
+    input: sql,
+    encoding: "utf8",
+    timeout: 12000,
+  });
+  if (result.error) throw result.error;
+  assert.equal(result.status, 0, result.stderr);
+  return result.stdout.trim();
+}
+const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+const reporter = randomUUID();
+const reportTask = randomUUID();
+const asReporter = `set local role authenticated; set local request.jwt.claim.sub = '${reporter}';`;
+// Schedule entries clip periods, so a change a few seconds ahead creates a
+// period boundary at a precise instant.
+const cutoff = new Date(Date.now() + 3000).toISOString();
+const laterCutoff = new Date(Date.now() + 12000).toISOString();
+query(`begin;
+  insert into auth.users(id, email) values ('${reporter}', '${reporter}@example.com');
+  update public.profiles set created_at = now() - interval '30 days',
+    reporting_timezone_schedule = jsonb_build_array(
+      jsonb_build_object('timezone', 'Asia/Kuala_Lumpur', 'effective_at', '-infinity'),
+      jsonb_build_object('timezone', 'UTC', 'effective_at', '${cutoff}'),
+      jsonb_build_object('timezone', 'Asia/Tokyo', 'effective_at', '${laterCutoff}'))
+    where user_id = '${reporter}';
+  insert into public.tasks(id, owner_id, title) values ('${reportTask}', '${reporter}', 'Report fixture');
+  commit;`);
+// The report for the period ending at a schedule boundary.
+const reportAt = (instant) =>
+  `public.get_my_report('${instant}'::timestamptz - interval '1 microsecond')`;
+
+try {
+  // A writer takes its history timestamp before the cutoff and commits after
+  // it. Finalization waits for the writer's profile lock and includes it.
+  const finalized = await raced(
+    asReporter +
+      `select public.transition_task('${reportTask}', 1, 'completed'); select pg_sleep(4)`,
+    asReporter + `select ${reportAt(cutoff)}->'metrics'->>'completed_activity'`,
+  );
+  assert.equal(finalized, "1");
+  // The writer's completion was timestamped before the cutoff it waited across.
+  query(`do $$ begin
+    assert (select occurred_at < '${cutoff}' from public.task_history
+      where task_id = '${reportTask}' and revision = 2);
+  end $$;`);
+  assert.equal(
+    value(`select metrics->>'completed_activity' from public.weekly_reports
+      where owner_id = '${reporter}' and period_end = '${cutoff}'`),
+    "1",
+  );
+
+  // A transaction that began before finalization inserts a task due inside the
+  // finalized period afterwards. Its history is stamped after the cutoff, so a
+  // recomputation still matches the stored snapshot.
+  const { holder: early, closed: earlyClosed } = await startHolder("select now()");
+  try {
+    while (Date.now() < Date.parse(laterCutoff) + 500) await pause(200);
+    value(`begin; ${asReporter} select ${reportAt(laterCutoff)}; commit;`);
+    early.stdin.end(
+      `${asReporter} insert into public.tasks(title, due_at) values ('Late insert', '${laterCutoff}'::timestamptz - interval '1 second'); commit;\n`,
+    );
+    assert.equal(await earlyClosed, 0);
+  } finally {
+    early.kill();
+    await earlyClosed;
+  }
+  query(`do $$
+  declare
+    stored jsonb := (select metrics from public.weekly_reports
+      where owner_id = '${reporter}' and period_end = '${laterCutoff}');
+  begin
+    assert (select h.occurred_at >= '${laterCutoff}' from public.task_history h
+      join public.tasks t on t.id = h.task_id where t.title = 'Late insert' and h.revision = 1);
+    assert unitools_private.period_metrics('${reporter}', '${cutoff}', '${laterCutoff}', '${laterCutoff}', 'UTC') = stored;
+    assert (stored->>'due')::int = 0;
+  end $$;`);
+
+  // Finalization and timezone scheduling serialize on the profile lock in both
+  // orders, and scheduling never reaches back into a finalized period.
+  const pastInstant = `now() - interval '20 days'`;
+  await concurrent(
+    asReporter + `select public.set_profile_timezone('Europe/London')`,
+    asReporter + `select public.get_my_report(${pastInstant})`,
+  );
+  await concurrent(
+    asReporter + `select public.get_my_report(${pastInstant})`,
+    asReporter + `select public.set_profile_timezone('Asia/Kuala_Lumpur')`,
+  );
+  query(`do $$ begin
+    assert (select min((e->>'effective_at')::timestamptz) from public.profiles p
+        cross join lateral jsonb_array_elements(p.reporting_timezone_schedule) e
+        where p.user_id = '${reporter}' and (e->>'effective_at')::timestamptz > now())
+      > (select max(period_end) from public.weekly_reports where owner_id = '${reporter}');
+  end $$;`);
+
+  // Two finalizations of one period store a single snapshot.
+  const racedInstant = `now() - interval '13 days'`;
+  const second = await raced(
+    asReporter + `select public.get_my_report(${racedInstant})`,
+    asReporter + `select public.get_my_report(${racedInstant})->>'status'`,
+  );
+  assert.equal(second, "final");
+  query(`do $$ begin
+    assert (select count(*) from public.weekly_reports r where r.owner_id = '${reporter}'
+      and r.period_start = (select p.period_start from unitools_private.reporting_period('${reporter}', ${racedInstant}) p)) = 1;
+  end $$;`);
+
+  // Finalization refuses snapshots that would predate the profile lock.
+  query(
+    `begin isolation level repeatable read; ${asReporter} select public.get_my_report(now() - interval '6 days'); rollback;`,
+    "0A000",
+  );
+  console.log(
+    "Report finalization ordering, late inserts, scheduling, races and isolation checks passed.",
+  );
+} finally {
+  query(`delete from auth.users where id = '${reporter}';`);
+}
+query(`do $$ begin
+  assert not exists (select 1 from public.weekly_reports where owner_id = '${reporter}');
+end $$;`);
+console.log("Report account deletion cascade check passed.");

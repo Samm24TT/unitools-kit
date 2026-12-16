@@ -40,6 +40,22 @@ A short follow-up reactivated B and, in B's ordinary session, created a task and
 
 `src/lib/supabase/database.types.ts` was regenerated from the verified hosted schema. The change adds only `planner_events`. Generated insert and update types list every column, but the database rejects writes to the managed columns.
 
+### M4-01B weekly reporting database foundation
+
+`migrations/20261216200000_weekly_reports.sql` adds `weekly_reports`, `public.get_my_report(timestamptz)`, `public.list_my_reports(timestamptz, integer)` and internal reporting functions. It also adds a `BEFORE INSERT` trigger on `tasks` that stamps `created_at` and `updated_at` from `clock_timestamp()`. Previously inserts used `now()`, the transaction start, which could precede the profile lock. No other existing object changes.
+
+Transaction assumptions:
+
+- Every task history timestamp is assigned while the owner's profile row lock is held, and the lock is held until commit. Statement triggers take the lock before row triggers stamp inserts and updates, and the lifecycle functions take it first.
+- `get_my_report` requires READ COMMITTED. It takes the profile lock, captures the cutoff with `clock_timestamp()`, and reads history in later statements, each with a fresh snapshot. Any writer with an earlier timestamp has committed, and any later writer is stamped after the finalizer commits.
+- Each task's state is its highest revision with `occurred_at` before the cutoff. Revisions and timestamps advance together under the row and profile locks.
+- `set_profile_timezone` takes the same lock and only schedules changes after the request, so it cannot alter a finalized period.
+- Periods are clipped to schedule entries. A transition period after a change runs to the first Monday midnight in the new timezone at least 84 hours later, or to the next change if sooner. No duration or bucket-count constraint is imposed. Daily buckets are local days clipped to the period.
+
+`tests/reports.sql` scripts exact history for a Kuala Lumpur week and checks every metric: reopening, repeated completion, removal after completion, cancellation, early and late completion, deadlines extended and shortened after completion, deadlines moved in and out, overdue carry-over, undated tasks, changes after the cutoff, another account, subject attribution before removal and an unavailable subject. It also checks provisional reports with future deadlines, request validation, bounded pagination, snapshot immutability after later history and renames, authorization, deactivation, cascades, `local_day_start` parity with the application, 167- and 169-hour weeks, skipped and repeated midnights, 8-, 159-, 160- and 176-hour transition periods, partial first days, and a year of contiguous periods. The runner adds cross-session checks for a writer committing across the cutoff, an insert from a transaction started before finalization, finalization and scheduling in both orders, concurrent finalization, REPEATABLE READ rejection and account deletion.
+
+On December 16, 2026, the full runner passed on a disposable `public.ecr.aws/supabase/postgres:17.12.0.006` container with no published ports. A rolled-back negative control showed that without the new trigger a task inserted later in a transaction records history at the transaction start. A mutated expectation made the reports suite fail, confirming assertions run. The container was removed afterward.
+
 ### M2-04C hosted review and apply
 
 1. In the Dashboard, confirm `unitools-kit-dev` in the approved Tokyo region (`ap-northeast-1`), its exact project reference, PostgreSQL version (`SHOW server_version_num`), and recovery options under **Database → Backups**. The M2-04C preflight verified PostgreSQL 17.12. Compare the reference privately against the application Project URL and the CLI project listing.
