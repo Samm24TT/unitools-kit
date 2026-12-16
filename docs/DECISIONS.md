@@ -107,6 +107,18 @@ The migration `supabase/migrations/20261216100000_planner_events.sql` is additiv
 
 The owner authorized applying only `20261216100000_planner_events.sql` to the development project after a clean preflight. Hosted catalog and two-account verification passed, and the public-schema types were regenerated from the verified schema. See the [hosted record](../supabase/README.md#m3-03c-hosted-planner-migration). Production migrations still require separate authorization.
 
+Engineering accepted M3-03B at `17c29ac3acf2fdcf73230f57f5befdc045b9bac2` and M3-03C at `2b917d9a074bc6e70121a0c1f21513a5f36c698f`.
+
+## M3-03D weekly planner interface
+
+- `/planner` is private and non-cacheable, verifies identity before streaming, and is covered by the session-refreshing proxy. Planner appears in the desktop sidebar and the mobile bottom bar, which now shows Home, Tasks, Planner and More.
+- `?week=YYYY-MM-DD` accepts real dates whose Monday falls from 2000-01-03 through 2100-12-27 and normalizes them to that Monday. Missing values show the current local week; invalid values show the current week with a notice. Previous and next links stop at the supported range.
+- Local days are resolved to UTC independently with half-open bounds, so weeks can be 167, 168 or 169 hours and a skipped or repeated local midnight is handled. Events appear on every day they overlap, with continuation labels, and deadlines appear on the day that contains them.
+- Below 1280 px the week is a vertical agenda; at 1280 px and wider it is seven columns. Adding and editing use side sheets so forms never squeeze into a day column. The edit sheet stays open when a save moves an event to another day and returns focus to that event's Edit button.
+- Deadlines are read from live tasks and link to task management. Completed deadlines are struck through and labelled.
+- Event times are entered in the profile timezone. Skipped and repeated local times are rejected with a specific message. Stored instants are UTC, so changing the profile timezone keeps each event's instant and changes only its displayed local time.
+- The server action writes only kind, title, description, subject, start and end, and scopes edits and removals to the verified owner, id and expected revision. A stale or foreign target produces a refresh message and changes nothing.
+
 ## Proposed engineering decisions
 
 | Proposal | Intended use |

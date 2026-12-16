@@ -13,7 +13,7 @@ test("preview and its nested pages return 404 on the default server", async ({
   await page.goto("/tasks");
   await expect(page).toHaveURL(/\/login$/);
   await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
-  for (const path of ["/planner", "/reports", "/settings"]) {
+  for (const path of ["/reports", "/settings"]) {
     expect((await request.get(path)).status()).toBe(404);
   }
 });
@@ -23,4 +23,13 @@ test("subjects require a verified session on the default server", async ({ reque
   expect(response.status()).toBe(307);
   expect(response.headers().location).toBe("/login");
   expect(response.headers()["cache-control"]).toContain("no-store");
+});
+
+test("planner requires a verified session on the default server", async ({ request }) => {
+  for (const path of ["/planner", "/planner?week=2026-12-14"]) {
+    const response = await request.get(path, { maxRedirects: 0 });
+    expect(response.status()).toBe(307);
+    expect(response.headers().location).toBe("/login");
+    expect(response.headers()["cache-control"]).toContain("no-store");
+  }
 });

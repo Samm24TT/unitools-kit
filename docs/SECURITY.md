@@ -17,6 +17,8 @@ The login and logout actions use fixed internal destinations. The dashboard veri
 
 Planner events grant authenticated users select and delete, and insert and update only on subject, kind, title, description, start and end. Owner, revision and timestamps are managed. Active-profile RLS and a same-owner subject foreign key match tasks and subjects. Planner writes take the owner's profile lock first. Internal trigger functions are not executable by client roles.
 
+The planner page verifies identity before streaming. Its server action verifies Auth claims on every call, sends an explicit allowlist of editable fields, and scopes edits and removals to the verified owner, event id and expected revision.
+
 ## Input, secrets, and abuse prevention
 
 - Validate inputs server-side, including identifiers, string lengths, priority values, IANA timezones, and date ranges. Use database constraints for invariants. Zod is proposed for input validation.

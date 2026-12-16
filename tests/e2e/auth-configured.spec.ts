@@ -459,7 +459,8 @@ test("subjects navigation and layout work across widths and themes", async ({ pa
   const tops = await mobile
     .locator(":scope > a, :scope > button")
     .evaluateAll((items) => items.map((item) => item.getBoundingClientRect().top));
-  expect(tops).toHaveLength(3);
+  // Home, Tasks, Planner and More.
+  expect(tops).toHaveLength(4);
   expect(new Set(tops).size).toBe(1);
   await mobile.getByRole("button", { name: "More" }).click();
   await page.getByRole("dialog").getByRole("link", { name: "Subjects" }).click();

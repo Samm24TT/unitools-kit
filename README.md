@@ -128,6 +128,20 @@ On December 16, 2026, the owner-assisted smoke test ran a loopback production bu
 
 Duplicate subject names and last-write-wins concurrent renames are accepted for the MVP and were not exercised. The December Next.js security review remains mandatory before deployment or real-student onboarding.
 
+## Hosted planner smoke test
+
+This M3-03E check is separate from required CI and needs owner participation. It uses `unitools-kit-dev`, where the planner migration is already applied, and applies no migration. Run a loopback production build of the reviewed commit. Use two owner-created, email-confirmed fictional accounts, A and B, and enter passwords privately in the browser.
+
+1. Week view. As A, open Planner from the sidebar and from the mobile bar. Confirm the current week, Previous week, Next week and This week, and that `?week=2026-02-30` falls back with a notice.
+2. Events. Create a class, a study session and an overlapping event, an overnight event, and a multi-day event. Try an end before the start and a duration over 168 hours, and confirm the messages keep the input. Reload and confirm placement and local times.
+3. Edit and remove. Move an event to another day and confirm the sheet reports the save, then remove an event with confirmation and reload.
+4. Deadlines. Create tasks with deadlines in the week, complete one, and confirm both appear on the planner, the completed one struck through, and that a deadline opens Tasks.
+5. Subjects. Associate an event with a subject, remove the subject, and confirm the event remains without a subject.
+6. Stale changes. Open the same event in two tabs, save in one, then save and remove in the other, and confirm both are rejected with the refresh message.
+7. Isolation. As B, confirm A's events and deadlines are absent, and that B's event is absent for A.
+8. Timezone. If the owner changes A's profile timezone with `set_profile_timezone`, confirm events keep their instants and show new local times.
+9. Cleanup. Have the owner delete A and then B and confirm with read-only counts that no users, identities, sessions, profiles, subjects, tasks, history rows, planner events or stored objects remain. Record the date, commit and results without credentials or account identifiers.
+
 ## Formatting and testing
 
 The required `pnpm verify` workflow runs with Supabase variables unset. It uses no Docker engine, Supabase credentials, or running database. Hosted development smoke checks are separate.
