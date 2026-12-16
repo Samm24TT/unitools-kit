@@ -10,6 +10,7 @@ import {
   reportHref,
   reportSummary,
   requestedInstant,
+  resolveCurrentReport,
   subjectLabel,
   type Report,
 } from "@/lib/reports";
@@ -403,5 +404,113 @@ describe("period navigation identifiers", () => {
     expect(reportHref("2026-12-13T16:00:00.000Z")).toBe(
       "/reports?period=2026-12-13T16%3A00%3A00.000Z",
     );
+  });
+});
+
+describe("current report resolution at boundaries", () => {
+  const week = 168 * hour;
+  // A boundary between two Kuala Lumpur weeks.
+  const boundary = klStart + week;
+
+  /**
+   * Simulates get_my_report: weekly periods anchored at the boundary, 22023
+   * for instants after the database clock or periods ending by account
+   * creation, final for ended periods and provisional otherwise.
+   */
+  function database(databaseNow: number, createdAt: number) {
+    const requests: string[] = [];
+    const fetch = async (instant: string) => {
+      requests.push(instant);
+      const at = Date.parse(instant);
+      const start = boundary + Math.floor((at - boundary) / week) * week;
+      const end = start + week;
+      if (at > databaseNow || end <= createdAt) return "unavailable" as const;
+      return {
+        status: end <= databaseNow ? "final" : "provisional",
+        periodStart: new Date(start).toISOString(),
+        periodEnd: new Date(end).toISOString(),
+      } as Report;
+    };
+    return { fetch, requests, created: async () => new Date(createdAt).toISOString() };
+  }
+  const longAgo = boundary - 30 * week;
+
+  it("uses one request away from boundaries", async () => {
+    const db = database(boundary + 3 * hour, longAgo);
+    const report = await resolveCurrentReport(db.fetch, db.created, boundary + 3 * hour);
+    expect(report).toMatchObject({
+      status: "provisional",
+      periodStart: pg(boundary).replace("+00:00", ".000Z"),
+    });
+    expect(db.requests).toHaveLength(1);
+  });
+
+  it("moves past a period that ended within the clock allowance", async () => {
+    // 400 ms after the boundary, now − 1 s still falls in the ended week.
+    const now = boundary + 400;
+    const db = database(now, longAgo);
+    const report = await resolveCurrentReport(db.fetch, db.created, now);
+    expect(report.status).toBe("provisional");
+    expect(Date.parse(report.periodStart)).toBe(boundary);
+    expect(db.requests).toEqual([
+      new Date(now - 1000).toISOString(),
+      new Date(boundary).toISOString(),
+    ]);
+  });
+
+  it("moves forward when the database clock has passed a boundary the application has not", async () => {
+    const now = boundary - 500;
+    const db = database(boundary + 2000, longAgo);
+    const report = await resolveCurrentReport(db.fetch, db.created, now);
+    expect(report.status).toBe("provisional");
+    expect(Date.parse(report.periodStart)).toBe(boundary);
+  });
+
+  it("falls back to an earlier instant when the application clock runs ahead", async () => {
+    const now = boundary + 3 * hour;
+    const db = database(now - 5000, longAgo);
+    const report = await resolveCurrentReport(db.fetch, db.created, now);
+    expect(report.status).toBe("provisional");
+    expect(db.requests).toEqual([
+      new Date(now - 1000).toISOString(),
+      new Date(now - 60000).toISOString(),
+    ]);
+  });
+
+  it("serves an account created just after a boundary", async () => {
+    const created = boundary + 300;
+    const now = boundary + 500;
+    const db = database(now, created);
+    const report = await resolveCurrentReport(db.fetch, db.created, now);
+    expect(report.status).toBe("provisional");
+    expect(Date.parse(report.periodStart)).toBe(boundary);
+    // Both early instants precede the account; its creation instant does not.
+    expect(db.requests.at(-1)).toBe(new Date(created).toISOString());
+  });
+
+  it("serves a brand-new account whose clock runs well ahead of the database", async () => {
+    const created = boundary + 3 * hour;
+    const now = created + 2 * 60000;
+    const db = database(created + 1000, created);
+    const report = await resolveCurrentReport(db.fetch, db.created, now);
+    expect(report.status).toBe("provisional");
+  });
+
+  it("fails rather than presenting an ended period as current", async () => {
+    const ended = { status: "final", periodEnd: pg(boundary) } as unknown as Report;
+    await expect(
+      resolveCurrentReport(
+        async () => ended,
+        async () => pg(longAgo),
+        boundary + hour,
+      ),
+    ).rejects.toThrow("Current report unavailable");
+    await expect(
+      resolveCurrentReport(
+        async () => "unavailable",
+        async () => pg(longAgo),
+        boundary + hour,
+      ),
+    ).rejects.toThrow("Current report unavailable");
   });
 });

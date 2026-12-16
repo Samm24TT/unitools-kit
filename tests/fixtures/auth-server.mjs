@@ -129,8 +129,30 @@ function buckets(start, end, counts) {
 // The account's periods: an irregular 160-hour first period starting at a
 // Monday 08:00, a finalized week and the current week. Earlier instants
 // precede the account and later ones are in the future.
-function reportPeriods(now = Date.now()) {
-  const current = klMondayStart(now);
+// Simulated database clock for boundary tests: an offset from real time, an
+// optional fixed boundary for the current period, and an optional account
+// creation instant. The default is real time with Kuala Lumpur weeks.
+const reportClock = { offset: 0, boundary: null, createdAt: null };
+const databaseNow = () => Date.now() + reportClock.offset;
+function setReportClock(mode) {
+  const minute = 60000;
+  const boundary = Date.now() + 10 * minute;
+  const modes = {
+    normal: { offset: 0, boundary: null, createdAt: null },
+    // The database clock has passed a boundary the application has not.
+    "database-ahead": { offset: 30 * minute, boundary, createdAt: null },
+    // As above, for an account created one minute after the boundary.
+    "new-account": { offset: 30 * minute, boundary, createdAt: boundary + minute },
+    // The application clock is ahead of the database by more than a second.
+    "database-behind": { offset: -30000, boundary: null, createdAt: null },
+  };
+  if (!(mode in modes)) return false;
+  Object.assign(reportClock, modes[mode]);
+  storedReports.clear();
+  return true;
+}
+function reportPeriods(now = databaseNow()) {
+  const current = reportClock.boundary ?? klMondayStart(now);
   const previous = current - 168 * hourMs;
   const first = previous - 160 * hourMs;
   return [
@@ -214,14 +236,17 @@ function storedRow(period) {
     finalized_at: pgTime(period.end + 9 * hourMs),
   };
 }
+function accountCreatedAt() {
+  return reportClock.createdAt ?? reportPeriods()[0].start + hourMs;
+}
 function getMyReport(periodAt) {
   // A fixed instant returns an off-contract response to exercise validation.
   if (typeof periodAt === "string" && periodAt.startsWith("2001-"))
     return [200, { status: "final", metrics_version: 2 }];
-  const now = Date.now();
+  const now = databaseNow();
   const at = Date.parse(periodAt);
   const period = reportPeriods(now).find(({ start, end }) => start <= at && at < end);
-  if (!Number.isFinite(at) || at > now || !period)
+  if (!Number.isFinite(at) || at > now || !period || period.end <= accountCreatedAt())
     return [400, { code: "22023", message: "Invalid report period" }];
   const row = storedRow(period);
   // Responses carry the report_json fields, not the table's id and owner.
@@ -259,11 +284,20 @@ const reply = (res, status, value) => {
 
 createServer(async (req, res) => {
   const url = new URL(req.url, "http://127.0.0.1");
+  // Test control for the simulated report clock. Loopback fixture only.
+  if (url.pathname === "/__fixture/report-clock" && req.method === "POST") {
+    let raw = "";
+    for await (const part of req) raw += part;
+    return reply(res, setReportClock(JSON.parse(raw).mode) ? 200 : 400, {});
+  }
   if (url.pathname.startsWith("/rest/v1/")) {
     if (req.headers.authorization !== "Bearer " + current()) return reply(res, 401, {});
     const resource = url.pathname.slice("/rest/v1/".length);
     if (resource === "profiles")
-      return reply(res, 200, { timezone: "Asia/Kuala_Lumpur" });
+      return reply(res, 200, {
+        timezone: "Asia/Kuala_Lumpur",
+        created_at: pgTime(accountCreatedAt()),
+      });
     if (resource === "subjects" && req.method === "GET")
       return reply(
         res,

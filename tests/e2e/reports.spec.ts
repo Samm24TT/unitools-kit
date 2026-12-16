@@ -232,3 +232,44 @@ test("reports layout, navigation, keyboard and themes work across widths", async
   await expect(page).toHaveURL(/\/reports$/);
   await page.setViewportSize({ width: 1280, height: 900 });
 });
+
+test("the current report stays live across clock skew, boundaries and new accounts", async ({
+  page,
+}) => {
+  // The fixture simulates the database clock; always restore real time.
+  const clock = (mode: string) =>
+    page.request.post("http://127.0.0.1:41733/__fixture/report-clock", {
+      data: { mode },
+    });
+  await signIn(page);
+  try {
+    for (const mode of ["database-ahead", "new-account", "database-behind"]) {
+      expect((await clock(mode)).ok()).toBe(true);
+      await page.goto("/reports");
+      await expect(page.getByText("Live", { exact: true })).toBeVisible();
+      expect(await figures(page, "Report summary")).toEqual({
+        "Tasks completed": "3",
+        "Completion rate": "50%",
+        "On-time rate": "25%",
+        "Overdue now": "1",
+      });
+      await expect(periods(page).getByText("Next period")).toHaveAttribute(
+        "aria-disabled",
+        "true",
+      );
+      if (mode === "new-account")
+        await expect(
+          page.getByText("This is the first period since your account was created."),
+        ).toBeVisible();
+      await page.goto("/dashboard");
+      await expect(
+        page
+          .locator("[data-slot=card]")
+          .filter({ has: page.getByRole("heading", { name: "This reporting period" }) })
+          .getByText("Live", { exact: true }),
+      ).toBeVisible();
+    }
+  } finally {
+    expect((await clock("normal")).ok()).toBe(true);
+  }
+});

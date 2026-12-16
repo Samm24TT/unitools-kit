@@ -3,6 +3,7 @@ import {
   parseReport,
   parseStoredReports,
   previousInstant,
+  resolveCurrentReport,
   type Report,
   type StoredReport,
 } from "./reports";
@@ -13,13 +14,6 @@ type Session = NonNullable<Awaited<ReturnType<typeof taskClient>>>;
 /** `get_my_report` rejects null, infinite, future and pre-account instants with 22023. */
 const unavailablePeriod = "22023";
 const historyPageSize = 12;
-
-/**
- * The current instant for report requests. The function rejects instants after
- * its own clock, so a second of tolerance absorbs skew between the application
- * and database clocks.
- */
-const currentInstant = () => new Date(Date.now() - 1000).toISOString();
 
 async function fetchReport(session: Session, instant: string) {
   const { data, error } = await session.client.rpc("get_my_report", {
@@ -38,11 +32,25 @@ async function session() {
   return verified;
 }
 
-/** The provisional report for the current period, as shown on the dashboard. */
+async function accountCreatedAt(session: Session) {
+  const { data, error } = await session.client
+    .from("profiles")
+    .select("created_at")
+    .eq("user_id", session.owner)
+    .single();
+  if (error || !data) throw new Error("Profile unavailable");
+  return data.created_at;
+}
+
+const currentReport = (verified: Session) =>
+  resolveCurrentReport(
+    (instant) => fetchReport(verified, instant),
+    () => accountCreatedAt(verified),
+  );
+
+/** The live report for the current period, as shown on the dashboard. */
 export async function loadCurrentReport(): Promise<Report> {
-  const report = await fetchReport(await session(), currentInstant());
-  if (report === "unavailable") throw new Error("Report unavailable");
-  return report;
+  return currentReport(await session());
 }
 
 export type ReportPage =
@@ -74,7 +82,9 @@ export async function loadReportPage(
   historyBefore: string | undefined,
 ): Promise<ReportPage> {
   const verified = await session();
-  const report = await fetchReport(verified, instant ?? currentInstant());
+  const report = instant
+    ? await fetchReport(verified, instant)
+    : await currentReport(verified);
   if (report === "unavailable") return { kind: "unavailable" };
 
   const [previous, stored] = await Promise.all([

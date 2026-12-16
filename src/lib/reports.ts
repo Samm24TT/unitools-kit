@@ -364,3 +364,43 @@ export function reportSummary(report: Report) {
     },
   ];
 }
+
+type ReportFetch = (instant: string) => Promise<Report | "unavailable">;
+
+/**
+ * Resolves the live report for the current period without a database "now".
+ *
+ * `get_my_report` takes an instant, rejects instants after its own clock and
+ * rejects periods that ended before the account existed, both with 22023. The
+ * request starts a second early to tolerate clock skew, which can land in the
+ * previous period just after a boundary (a final report) or, for an account
+ * created just after a boundary, in a period before the account (a rejection).
+ *
+ * A final report proves the database clock has reached its period end, so the
+ * period starting there is always valid to request. A rejection falls back to
+ * an earlier instant for larger skew, then to the account's creation instant,
+ * which is never in the future and always inside the first period.
+ */
+export async function resolveCurrentReport(
+  fetchReport: ReportFetch,
+  accountCreatedAt: () => Promise<string>,
+  now = Date.now(),
+): Promise<Report> {
+  let report: Report | "unavailable" = "unavailable";
+  for (const instant of [
+    () => new Date(now - 1000).toISOString(),
+    () => new Date(now - 60000).toISOString(),
+    accountCreatedAt,
+  ]) {
+    report = await fetchReport(await instant());
+    if (report !== "unavailable") break;
+  }
+  // Each final report moves one period forward; a few steps cover any skew
+  // and the creation fallback for a recently created account.
+  for (let step = 0; report !== "unavailable" && report.status === "final"; step++) {
+    if (step === 4) throw new Error("Current report unavailable");
+    report = await fetchReport(report.periodEnd);
+  }
+  if (report === "unavailable") throw new Error("Current report unavailable");
+  return report;
+}
