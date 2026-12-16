@@ -142,6 +142,23 @@ This M3-03E check is separate from required CI and needs owner participation. It
 8. Timezone. If the owner changes A's profile timezone with `set_profile_timezone`, confirm events keep their instants and show new local times.
 9. Cleanup. Have the owner delete A and then B and confirm with read-only counts that no users, identities, sessions, profiles, subjects, tasks, history rows, planner events or stored objects remain. Record the date, commit and results without credentials or account identifiers.
 
+### M3-03E execution and verification
+
+On December 16, 2026, the owner reviewed and ran the smoke test against a loopback production build of `c73b035ca38aa9db537211421a240b4dc8b22bcc` on `unitools-kit-dev`, after the required Verify application check passed on [PR #9](https://github.com/Samm24TT/unitools-kit/pull/9). No migration, dependency, or infrastructure change was made. The owner created two email-confirmed fictional accounts, A first and B second, and entered both passwords privately. All application operations used ordinary signed-in sessions.
+
+- Visual acceptance. The product owner reviewed the planner at mobile and desktop sizes in Light, Dark and System themes, including the agenda, the seven-column week, week navigation and the add and edit sheets, and explicitly accepted the visual design.
+- Week view. Planner opened from the desktop sidebar and the mobile bar with the current week, today marked, and This week current. Previous and Next moved one week, and `?week=2026-02-30` fell back to the current week with a notice.
+- Events. An end before the start and a duration over 168 hours were rejected with specific messages that kept the title, type and start. A class with a subject and description, an overlapping study session, an overnight event and a three-day event persisted after reload on the correct local days with continuation labels.
+- Edit and remove. Moving an event to another day kept the edit sheet open with the saved status and returned focus to the event's Edit button. A confirmed removal persisted after reload.
+- Deadlines. A pending and a completed task deadline appeared on their local days from tasks, the completed one struck through and labelled, and a deadline opened Tasks.
+- Subjects. Removing a subject kept its associated event with the subject cleared.
+- Stale changes. In two tabs, a removal and an edit based on an older revision were rejected with the refresh message, and the latest values remained.
+- Timezone. Changing A's profile to Europe/London through `set_profile_timezone` kept every event's instant and moved displayed times eight hours earlier, including the overnight event becoming a single-day event.
+- Isolation. B saw none of A's events, deadlines or timezone. B's edit and removal requests targeting A's events through tampered forms were rejected, and A's events were unchanged. B's event was absent for A.
+- Cleanup. A read-only snapshot showed A's four events at the expected revisions and B's single event. After the owner deleted A, only B's user, identity, profile and event remained. After deleting B, counts of users, identities, sessions, profiles, subjects, tasks, history rows, planner events and stored objects were all zero.
+
+The subject removal confirmation counts only tasks, so it reported "It has no tasks" for a subject linked to a planner event. The event was preserved as designed; the wording is recorded as technical debt.
+
 ## Formatting and testing
 
 The required `pnpm verify` workflow runs with Supabase variables unset. It uses no Docker engine, Supabase credentials, or running database. Hosted development smoke checks are separate.

@@ -119,6 +119,10 @@ Engineering accepted M3-03B at `17c29ac3acf2fdcf73230f57f5befdc045b9bac2` and M3
 - Event times are entered in the profile timezone. Skipped and repeated local times are rejected with a specific message. Stored instants are UTC, so changing the profile timezone keeps each event's instant and changes only its displayed local time.
 - The server action writes only kind, title, description, subject, start and end, and scopes edits and removals to the verified owner, id and expected revision. A stale or foreign target produces a refresh message and changes nothing.
 
+## M3-03E planner visual acceptance
+
+On December 16, 2026, the product owner reviewed the planner at mobile and desktop sizes in Light, Dark and System themes, with weekly navigation and the add and edit sheets, and explicitly accepted its visual design. The [hosted planner verification](../README.md#m3-03e-execution-and-verification) passed the same day.
+
 ## Proposed engineering decisions
 
 | Proposal | Intended use |
