@@ -8,6 +8,10 @@ The migration defines profiles, subjects, tasks and append-only task history. Pr
 
 Removing a subject detaches its tasks in the same transaction. Removing a task clears its title, description and live subject reference, preserving the minimal task row and report history. Auth account deletion cascades through owned records. History retention and reporting boundary rules remain open, including how to allocate events when reporting timezones change. The profile stores timezone schedule changes for the following reporting week and defaults email delivery to disabled. Planner, reporting and email tables remain deferred.
 
+## M3-03B planner events
+
+`planner_events` stores owner-scoped class, study and other events with a trimmed title, optional description, optional same-owner subject, and finite UTC start and end instants. An event ends after it starts and lasts at most 168 elapsed hours. Every meaningful edit advances its revision. Removing a subject keeps its events and clears their subject. Deleting an event removes it without history. Account deletion cascades events. Planner deadlines are read from live tasks rather than copied.
+
 | Entity | Ownership and proposed data |
 | --- | --- |
 | `profiles` | One profile per Supabase Auth user, keyed by that user's ID. Stores profile settings, IANA timezone, and weekly email preference. |

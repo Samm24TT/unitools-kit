@@ -10,6 +10,22 @@ Run `supabase --help` to see what the CLI can do, or read the [local development
 
 The local test runner requires `psql` and a disposable PostgreSQL database with Supabase Auth schemas, roles, and the foundation migration applied. It connects to TCP loopback only, using port 54322 by default or `UNITOOLS_TEST_DB_PORT`. Use private local client configuration for authentication. Run `pnpm exec node supabase/tests/run-foundation.mjs`. The first suite rolls back its fixtures. The concurrency suite uses separate sessions with committed fictional fixtures and deletes those fixtures afterward. Never forward a hosted database through this test port.
 
+### M3-03B planner database foundation
+
+`migrations/20261216100000_planner_events.sql` adds `public.planner_events`. It is additive: existing tables, policies, triggers and functions, including `remove_subject`, are unchanged. The runner now also runs `tests/planner.sql`, which rolls back, and planner concurrency checks with committed fictional fixtures that it deletes afterward.
+
+The suites cover anonymous denial, owner create, read, update and delete, cross-account isolation, foreign subject rejection, managed columns, title and description limits, infinite, impossible, reversed, zero-length and over-limit timestamps, exactly 168 hours across a daylight-saving change, revision advancement and stale writes, overlap, multi-row rollback, weekly boundaries, 167- and 169-hour local weeks, subject removal with a task and an event, a forced failure that rolls back the whole removal, deactivation, and account deletion. Concurrency checks cover update, delete and assignment waiting on the profile lock, stale delete and update races without timeouts, subject removal against assignment, the foreign key action taking the profile lock, and deactivation.
+
+Deviations from the M3-03A proposal:
+
+- Planner writes use a new `lock_planner_owner` statement trigger instead of reusing `lock_owner_before_write`. When an account is deleted inside a request that carries that user's identity, the profile row is deleted before the cascades reach `planner_events`, and the existing function would raise `42501` and abort the deletion. The new function skips the lock only when the caller's profile no longer exists. RLS rejects every direct write in that state.
+- The title check rejects any leading or trailing whitespace, including tabs and newlines, which is stricter than the space-only trimming checks on tasks and subjects.
+- The update trigger also preserves `created_at` and keeps `revision` and `updated_at` unchanged on no-op updates, including privileged writes.
+
+On December 16, 2026, the full runner passed on a disposable `public.ecr.aws/supabase/postgres:17.12.0.006` container that published no ports, after both migrations were applied in order. Set `UNITOOLS_TEST_DB_CONTAINER` to a running local container name to send `psql` through `docker exec` on machines without a host `psql`. Without it the runner still uses TCP loopback. A rolled-back negative control confirmed that reusing `lock_owner_before_write` for planner events makes account deletion fail with `42501` when the request carries the deleted user's identity. The container and its volume were removed afterward.
+
+Optimistic concurrency is enforced by the application, which filters edits and deletes on the expected revision. The database advances the revision on every meaningful change but does not require clients to supply one, so a client calling the Data API directly can overwrite or delete its own newer change. RLS confines any such effect to that account. Requiring revisions in the database would mean replacing direct update and delete grants with revision-checked functions.
+
 ### M2-04C hosted review and apply
 
 1. In the Dashboard, confirm `unitools-kit-dev` in the approved Tokyo region (`ap-northeast-1`), its exact project reference, PostgreSQL version (`SHOW server_version_num`), and recovery options under **Database → Backups**. The M2-04C preflight verified PostgreSQL 17.12. Compare the reference privately against the application Project URL and the CLI project listing.
