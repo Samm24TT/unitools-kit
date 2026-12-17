@@ -225,8 +225,10 @@ Sender decisions:
 - Each call is authorized only by the database's single-use run token, so the function's gateway JWT check is off. Callers can send nothing but the token.
 - Dry run is the default and never calls the database or a network provider. Live mode needs `EMAIL_SENDER_MODE=live`, `EMAIL_PROVIDER=resend` and every live secret, or it refuses to run.
 - The delivery id is the idempotency key, request bodies are byte-identical across retries, and Resend outcomes map onto the database's outcomes, keeping its two 409 categories apart. Rate limits, provider configuration errors and possible outages stop the run, and the remaining claims are recorded as not sent.
-- Unsubscribe tokens follow the approved HMAC derivation. Opening the emailed link shows a confirmation page; only its button or the RFC 8058 one-click POST unsubscribes. The page reuses the sign-in page's layout and components and awaits product-owner visual acceptance.
+- Unsubscribe tokens follow the approved HMAC derivation. Opening the emailed link shows a confirmation page; only its button or the RFC 8058 one-click POST unsubscribes. The page reuses the sign-in page's layout and components.
 - Scheduling is proposed, not built: Supabase Cron every 15 minutes runs a dispatcher that posts a run token through `pg_net` only when work is due. It requires a new migration after approval.
+
+On December 17, 2026, the product owner reviewed the unsubscribe confirmation page, its confirmed and invalid-link states and the resulting Settings preference, using a local loopback build with the credential-free fixture and a fictional token, and explicitly accepted the visual design.
 
 Nothing is deployed, no secret, provider or domain is configured, and no hosted data or setting changed. See the [sender record](../supabase/README.md#m4-03e1-weekly-email-sender) for verification and the proposed M4-03E2 procedure.
 
