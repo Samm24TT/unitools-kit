@@ -32,6 +32,11 @@ test("opening an unsubscribe link changes nothing until the student confirms", a
   const response = await page.goto(`/unsubscribe?token=${token}`);
   expect(response?.status()).toBe(200);
   expect(response?.headers()["cache-control"]).toContain("no-store");
+  // The token in the URL is withheld from every request the page makes.
+  expect(response?.headers()["referrer-policy"]).toBe("no-referrer");
+  expect(response?.headers()["x-robots-tag"]).toBe("noindex");
+  const requests: string[] = [];
+  page.on("request", (request) => requests.push(request.url()));
   await expect(
     page.getByRole("heading", {
       name: "Unsubscribe from weekly report emails",
@@ -55,6 +60,13 @@ test("opening an unsubscribe link changes nothing until the student confirms", a
   await expect(
     page.getByRole("link", { name: "Manage email preferences in Settings" }),
   ).toHaveAttribute("href", "/settings");
+  // Nothing left the application's origin, and no request carried the token
+  // anywhere but the page's own action.
+  for (const url of requests)
+    expect(new URL(url).origin).toBe(new URL(page.url()).origin);
+  await page.getByRole("link", { name: "Manage email preferences in Settings" }).click();
+  await expect(page).toHaveURL(/\/login$/);
+  expect(await page.evaluate(() => document.referrer)).toBe("");
 });
 
 test("a malformed link offers no action and calls nothing", async ({ page, request }) => {

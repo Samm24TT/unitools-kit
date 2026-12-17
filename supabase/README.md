@@ -160,7 +160,7 @@ Live run:
 4. Send, pacing calls at least 250 ms apart, which is within Resend's default 10 requests per second.
 5. Record the outcome with `complete_report_email`. The database owns backoff, attempt limits, deadlines and the idempotency window.
 
-After a rate limit, a provider outage or misconfiguration, or 90 seconds, the run stops starting sends. It records the rest as not sent (`rate_limited`), so they retry with backoff rather than waiting for their leases to expire, which the database would treat as uncertain.
+After a rate limit, a provider outage or misconfiguration, or 90 seconds, the run stops starting sends. It records the rest as not sent (`rate_limited`), so they retry with backoff rather than waiting for their leases to expire, which the database would treat as uncertain. Because the database counts each claim as an attempt, each deferred email uses one of its five attempts; see the technical debt record. If the database itself becomes unreachable mid-run, leases expire after five minutes and the next claim retries those emails as uncertain, so no lease is held indefinitely.
 
 | Resend response | Recorded outcome | Run continues |
 | --- | --- | --- |
@@ -176,7 +176,7 @@ Duplicate prevention. The idempotency key is the delivery id, which never change
 
 Dry run. Unless `EMAIL_SENDER_MODE=live`, the function checks only the token's shape and renders two fictional emails through the full pipeline into the dry-run provider, which has no network access. It never calls the database, so it cannot claim, prepare or complete a genuine delivery, consume an attempt or a run token, or affect any account, including retained account R. It reads no Supabase or Resend secret. Live mode fails closed unless `EMAIL_PROVIDER=resend` and every live setting is valid; there is no default provider.
 
-Unsubscribe. Each token is the unpadded base64url HMAC-SHA-256 of the delivery id under `EMAIL_UNSUBSCRIBE_SECRET`, at least 32 random bytes, giving a stable 43-character token. Only its SHA-256 is stored, by `prepare_report_email`. The email links to `/unsubscribe?token=…`, a page that changes nothing when opened and offers an Unsubscribe button that submits a POST. The `List-Unsubscribe` header names `/unsubscribe/one-click?token=…`, which accepts only RFC 8058 POSTs and answers GET with 405. Both call `unsubscribe_report_emails` with the publishable key and no session, never say whether a token matched, and send no-store, no-referrer and noindex headers. The token is never logged or stored by the sender or the application. Because the database ties a token to its owner, unsubscribing turns off that owner's emails and cancels everything still queued; consent, active account and recipient are rechecked before every send.
+Unsubscribe. Each token is the unpadded base64url HMAC-SHA-256 of the delivery id under `EMAIL_UNSUBSCRIBE_SECRET`, at least 32 random bytes, giving a stable 43-character token. Only its SHA-256 is stored, by `prepare_report_email`. The email links to `/unsubscribe?token=…`, a page that changes nothing when opened and offers an Unsubscribe button that submits a POST. The `List-Unsubscribe` header names `/unsubscribe/one-click?token=…`, which accepts only RFC 8058 POSTs and answers GET with 405. Both call `unsubscribe_report_emails` with the publishable key and no session, never say whether a token matched, and send no-store, `Referrer-Policy: no-referrer` and noindex headers; the page also sets a no-referrer meta tag and loads nothing from another origin, so neither its requests nor the redirect from its Settings link to sign-in carry the token. The token is never logged or stored by the sender or the application. Because the database ties a token to its owner, unsubscribing turns off that owner's emails and cancels everything still queued; consent, active account and recipient are rechecked before every send.
 
 Logs. The function logs one JSON line per run with counts, the provider name, a fixed halt label and the elapsed time, plus fixed labels for refused tokens, invalid settings (the setting's name only) and database failures (a SQLSTATE or HTTP status). It never logs addresses, tokens, keys, delivery or owner ids, request bodies or provider messages.
 
@@ -208,7 +208,9 @@ On December 17, 2026:
   - uncertain, rate-limited and expired-lease attempts converging on one accepted email with identical requests;
   - an uncertain email closing as `unconfirmed` instead of a late resend;
   - consent withdrawal and address changes before and after the claim, all without a send;
-  - a changed request refused before the provider.
+  - a changed request refused before the provider;
+  - refused tokens leaving every delivery and unsubscribe record unchanged;
+  - a rate limit releasing the run's unsent emails at once for retry, not uncertain and without recorded requests, each then sent once.
 - `tests/run-sender-runtime.mjs` ran the function in `public.ecr.aws/supabase/edge-runtime:v1.81.0` (Deno 2.1.4), the image pinned by the project's Supabase CLI. The function ran in a user worker limited to 2 s CPU and 256 MB, with PostgREST `v16.7` and the proposed dispatcher applied to the same disposable database. All containers shared a Docker network created with `--internal`, which has no internet route, so Resend was unreachable. It checks:
   - the module graph loads;
   - a dry run changes no delivery or token;

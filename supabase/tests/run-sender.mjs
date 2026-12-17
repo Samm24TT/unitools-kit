@@ -137,7 +137,7 @@ assert.equal(
   "Run on a database without delivery records",
 );
 
-const owners = Array.from({ length: 11 }, () => randomUUID());
+const owners = Array.from({ length: 14 }, () => randomUUID());
 const address = (n) => `sender-${n}-${owners[n].slice(0, 8)}@example.test`;
 await sql(`begin;
   insert into auth.users (id, email, email_confirmed_at) values
@@ -209,6 +209,12 @@ try {
   console.log("Concurrent senders claimed disjoint emails and each was accepted once.");
 
   // Run tokens are single use, expire after five minutes and must be issued.
+  // A refused token does no queue work at all.
+  const queue = () =>
+    sql(`select md5(coalesce(string_agg(d::text, '|' order by d.id), ''))
+      || ',' || (select count(*) from unitools_private.email_unsubscribe_tokens)
+      from public.email_deliveries d;`);
+  const queueBefore = await queue();
   for (const token of [tokenA, await issue("2026-11-16 07:55+08"), "ab".repeat(32)])
     await assert.rejects(
       runLiveSender({
@@ -220,7 +226,8 @@ try {
       }),
       SenderAuthorizationError,
     );
-  console.log("Used, expired and unknown run tokens were refused.");
+  assert.equal(await queue(), queueBefore, "refused tokens changed no delivery");
+  console.log("Used, expired and unknown run tokens were refused without queue work.");
 
   // One-click unsubscribe with the token the sender put in the email.
   const sent = provider.calls.find((call) => JSON.parse(call.body).to[0] === address(0));
@@ -397,6 +404,58 @@ try {
   assert.equal(await row(owners[9]), "cancelled:recipient_changed");
   console.log(
     "Consent withdrawal and address changes before and after the claim prevented sending.",
+  );
+
+  // -------------------------------------------------------------------------
+  // A rate limit stops the run; the unsent rest stay recoverable.
+  // -------------------------------------------------------------------------
+  for (const n of [11, 12, 13]) await schedule(n, "2026-12-14");
+  const weekF = { at: "2026-12-14 08:05+08" };
+  const later = createFictionalProvider((_, call) =>
+    call === 1
+      ? { outcome: "rate_limited", category: "rate_limit_exceeded", halt: true }
+      : undefined,
+  );
+  const runF = async () =>
+    runLiveSender({
+      runToken: await issue(weekF.at),
+      database: database(weekF),
+      provider: later,
+      settings: { ...settings, batchSize: 10 },
+      clock: noWait,
+    });
+  const halted = await runF();
+  assert.deepEqual(
+    [halted.claimed, halted.retrying, halted.deferred, halted.leaseLost, halted.halted],
+    [3, 1, 2, 0, true],
+  );
+  assert.equal(later.calls.length, 1, "only the first email reached the provider");
+  const weekFOwners = [11, 12, 13].map((n) => lit(owners[n], uuid)).join(", ");
+  // Every email is released at once, certainly not sent, with one claim
+  // counted and a short backoff: none waits for a lease to expire, none is
+  // marked uncertain, and the two never attempted have no request recorded.
+  assert.equal(
+    await sql(`select count(*) filter (where status = 'retry_wait' and attempts = 1 and not uncertain
+        and lease_token is null and next_attempt_at = '2026-12-14 08:10+08')
+      || ',' || count(*) filter (where request_sha256 is null)
+      from public.email_deliveries where owner_id in (${weekFOwners});`),
+    "3,2",
+  );
+  weekF.at = "2026-12-14 08:11+08";
+  assert.equal((await runF()).accepted, 3);
+  assert.equal(later.sent, 3);
+  assert.equal(
+    later.calls[1].body,
+    later.calls[0].body,
+    "the limited email was retried unchanged",
+  );
+  assert.equal(
+    await sql(`select string_agg(distinct status || ',' || attempts, ' ')
+      from public.email_deliveries where owner_id in (${weekFOwners});`),
+    "accepted,2",
+  );
+  console.log(
+    "After a rate limit, deferred emails were released for retry and each sent once.",
   );
 
   // -------------------------------------------------------------------------
