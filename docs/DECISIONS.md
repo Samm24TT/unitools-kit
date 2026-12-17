@@ -185,6 +185,10 @@ Engineering approved the email architecture with corrections.
 
 `supabase/migrations/20261217100000_email_deliveries.sql` adds database-enforced consent, a shared report finalizer, `email_deliveries` and the private scheduling, sender and retention functions. No job is scheduled, no provider is configured and nothing is applied to the hosted project. See the [Supabase notes](../supabase/README.md#m4-03b-weekly-email-database-foundation).
 
+## M4-03C hosted email migration
+
+Engineering accepted M4-03B at `f4dda8191a0b94de09e434d08e4686f7d42eda60` for preflight. The owner authorized applying only `20261217100000_email_deliveries.sql` to the development project after a clean preflight. Hosted catalog verification and a full schema fingerprint passed, retained account R was unchanged, and the public-schema types were regenerated. The scheduler's consent-before-lock behavior needs no forward migration, because consent is rechecked before every send. See the [hosted record](../supabase/README.md#m4-03c-hosted-email-migration). No job, sender, provider or domain is configured, and production migrations still require separate authorization.
+
 ## Proposed engineering decisions
 
 | Proposal | Intended use |

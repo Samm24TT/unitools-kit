@@ -105,9 +105,38 @@ Race assumptions:
 
 `tests/email.sql` covers database consent and its column protection, parity between scheduler and student finalization for identical history, scheduling windows in Kuala Lumpur, New York on both sides of daylight saving, Kolkata's half-hour offset and a change from Kuala Lumpur to London, run token expiry and reuse, the happy path through acceptance, delivery and bounce, every provider outcome, the idempotency window, certain-failure retries up to the deadline, stale leases, a changed address, bounded attempts, consent withdrawal before and after claim, deactivation, an unconfirmed address, changed requests, student-readable columns, permissions and search paths, unsubscribe after purge, retention without requeue, and account deletion. The runner adds concurrent claims, both orders of an opt-out against the pre-send check, the isolation requirement of the scheduler's finalizer, read-only unsubscribe refusal and a deletion cascade.
 
-The base database image has an older Auth table without `email_confirmed_at`, which hosted Supabase Auth provides. In container mode the runner adds that column to the disposable database as the image's local superuser before the suites run.
+The base database image has an older Auth table without `email_confirmed_at`, which hosted Supabase Auth and current local Supabase stacks provide. `tests/auth-shim.mjs` decides what the runner may do: it leaves any database that already has the column untouched, refuses to alter a database reached over TCP, and adds the column only inside a container that publishes no ports, as the image's local superuser. A container whose port listing cannot be read counts as publishing ports.
 
 On December 17, 2026, the full runner passed on a fresh disposable `public.ecr.aws/supabase/postgres:17.12.0.006` container with no published ports, after all four migrations were applied in order. Earlier runs caught two defects that are fixed: the opt-out trigger lacked the rights to cancel queued emails when a student opted out, and a locking loop prefetched rows so one sender could lock emails it did not claim. A negative control that removed the idempotency-window cutoff made the uncertain-send scenario fail. The containers were removed afterward.
+
+### M4-03C hosted email migration
+
+On December 17, 2026, engineering accepted M4-03B at `f4dda8191a0b94de09e434d08e4686f7d42eda60` for preflight, and the owner authorized applying only `20261217100000_email_deliveries.sql` (SHA-256 `738c68cc8ebf3f7b9395ccdd24c79b1eecc78d978ad945e5bcb82977d626bf5b`) to `unitools-kit-dev`.
+
+Preflight confirmed the reviewed commit and a clean tree, the single `unitools-kit-dev` project in `ap-northeast-1` on PostgreSQL 17.12 matching the linked project and the application URL, hosted history containing exactly the three approved migrations, and no existing object with any of the new names. `pg_cron` and `pg_net` were not installed. The function owner, `postgres`, can read `auth.users.email` and `email_confirmed_at`. A read-only fingerprint of columns, constraints, policies, triggers, indexes, table and column privileges, function bodies and client function execution matched a fresh local database with the three approved migrations, so no drift was present. The dry run listed only the email migration.
+
+After `supabase db push`, history listed all four migrations. Read-only catalog checks confirmed that all 29 new or replaced function bodies match the file and have an empty search path; that only the five entry points, the opt-out trigger and the unchanged `get_my_report` run with the owner's rights; that only `service_role` may call the four sender functions and anyone may call unsubscribe; RLS with the single select policy on `email_deliveries`, select on its eight status columns as the only student access and no other role's table access; no client access to the private schema or its three tables; the consent column readable but not writable by students and its check constraint; 20 constraints, 6 indexes and 3 triggers; and no delivery, token or tombstone rows. The complete hosted fingerprint then matched a fresh local database with all four migrations.
+
+Retained account R was checked read-only before and after the apply, without exposing personal information. Before: one fictional account with one identity, a confirmed address and an active profile, one subject, five tasks, twelve history rows, no planner events, no stored reports and weekly email off. After: counts, settings and content fingerprints of the account, profile, subject, tasks and history, covering every original timestamp, were identical, and its new consent instant is empty. No report function was invoked for R. Its naturally finalized report check after 21 December 2026 remains open.
+
+`src/lib/supabase/database.types.ts` was regenerated from the verified hosted schema. The change adds only `email_deliveries`, `profiles.weekly_email_consented_at` and the five public entry points, and contains no credentials. Generated insert and update types list every column, but the database grants students only select on the status columns and no other table access.
+
+Review findings resolved in this stage:
+
+- The scheduler reads consent before it takes the profile lock. An opt-out that commits while the scheduler waits for the lock runs before the email exists, so the email is queued. Consent is rechecked at claim and immediately before sending, so the email follows the student's choice at send time: cancelled if they stay opted out, sent if they opt back in before the sender runs. No email can reach a student who is opted out when it would be sent, and a deactivated account fails the lock and is never queued. No forward migration is needed. The runner reproduces both outcomes.
+- `get_my_report` is executable only by `authenticated` on the hosted project. Local images also grant it to `service_role`, because their default privileges grant every new public function to `anon`, `authenticated` and `service_role`, whereas hosted defaults grant new functions only to `postgres`. `service_role` belongs to no user role, and `get_my_report` refuses callers without a user identity.
+- The runner's plain TCP mode failed against a standard local Supabase stack, where `postgres` does not own `auth.users`. It now skips the shim when the column exists.
+
+Unsubscribe token requirements for the sender:
+
+- Each token must carry at least 256 bits of unpredictability from a cryptographically secure random source.
+- Every retry of one email must send an identical request, and the database keeps only hashes, so the sender cannot recover a random token later. Derive each token as the unpadded base64url encoding of HMAC-SHA-256 over the delivery id with a 256-bit key generated by a cryptographically secure random generator and held only as a sender secret. This gives a stable 43-character token per email.
+- The database stores only the SHA-256 hash of the token text, for a year, independent of delivery records. The raw token appears only in the email's unsubscribe link and `List-Unsubscribe` header. It must never be logged, stored, or sent as provider metadata.
+- The database accepts tokens of 32 to 128 characters and cannot verify their randomness, so the sender is responsible for strength.
+- Only a POST may unsubscribe. A page reached by GET must not call the function.
+- Rotating the key does not affect links already sent, but a retry of an email prepared under the old key would fail as `request_changed`, so rotate it outside delivery windows.
+
+On December 17, 2026, the full runner passed twice on one fresh disposable container with no published ports after all four migrations were applied: the first run added the Auth column and the second left it untouched. Pointing the runner at a missing container failed before any change. The container was removed afterward.
 
 ### M2-04C hosted review and apply
 

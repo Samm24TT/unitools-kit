@@ -6,6 +6,7 @@ import { readFileSync } from "node:fs";
 import process from "node:process";
 import { clearTimeout, setTimeout } from "node:timers";
 import { URL } from "node:url";
+import { authColumnSql, authShimAction, authShimSql } from "./auth-shim.mjs";
 
 const env = { ...process.env };
 // Force TCP loopback and ignore any inherited remote connection service.
@@ -126,11 +127,41 @@ async function raced(holderSql, contenderSql) {
 }
 
 // Hosted Supabase Auth records email confirmation in auth.users.email_confirmed_at.
-// The base Postgres image ships an older Auth table without that column, and
-// only its superuser may alter it, so add it to the disposable database.
-const authShim =
-  "alter table auth.users add column if not exists email_confirmed_at timestamptz;";
-if (container) {
+// The bare base image used for disposable containers lacks that column. Add it
+// only to a disposable container that publishes no ports; never alter a
+// database reached over TCP or one that already has the column.
+function hasConfirmationColumn() {
+  const result = spawnSync(command, args, {
+    env,
+    input: authColumnSql,
+    encoding: "utf8",
+    timeout: 12000,
+  });
+  if (result.error) throw result.error;
+  assert.equal(result.status, 0, result.stderr);
+  return result.stdout.trim() === "t";
+}
+// A port listing that cannot be read is treated as published.
+function publishedPorts() {
+  if (!container) return "";
+  const ports = spawnSync("docker", ["port", container], {
+    encoding: "utf8",
+    timeout: 12000,
+  });
+  return ports.error || ports.status !== 0 ? "?" : ports.stdout;
+}
+const shimAction = authShimAction({
+  hasColumn: hasConfirmationColumn(),
+  container,
+  publishedPorts: publishedPorts(),
+});
+if (shimAction === "refuse") {
+  throw new Error(
+    "auth.users lacks email_confirmed_at. Run against a disposable container that publishes no ports (UNITOOLS_TEST_DB_CONTAINER) instead of altering this database.",
+  );
+}
+if (shimAction === "add") {
+  // Only the image's local superuser may alter Auth tables.
   const shim = spawnSync(
     "docker",
     [
@@ -144,12 +175,11 @@ if (container) {
       "postgres",
       ...psqlArgs,
     ],
-    { env, input: authShim, encoding: "utf8", timeout: 12000 },
+    { env, input: authShimSql, encoding: "utf8", timeout: 12000 },
   );
   if (shim.error) throw shim.error;
   assert.equal(shim.status, 0, shim.stderr);
-} else {
-  query(authShim);
+  assert.ok(hasConfirmationColumn(), "The Auth test column was not added");
 }
 
 query(readFileSync(new URL("foundation.sql", import.meta.url), "utf8"));
@@ -427,7 +457,7 @@ console.log(
 
 // Committed email fixtures for cross-session checks, using the week ending
 // Monday 2026-11-09 in Kuala Lumpur and explicit instants.
-const mailers = [randomUUID(), randomUUID()];
+const mailers = [randomUUID(), randomUUID(), randomUUID(), randomUUID()];
 const mailAt = `'2026-11-09 08:05+08'::timestamptz`;
 query(`begin;
   insert into auth.users(id, email, email_confirmed_at) values
@@ -514,13 +544,50 @@ try {
   console.log(
     "Email claim races, opt-out ordering and read-only unsubscribe checks passed.",
   );
+
+  // The scheduler reads consent before it takes the profile lock. An opt-out
+  // that commits while the scheduler waits for that lock still leaves a queued
+  // email, because the opt-out ran before the email existed. Consent is
+  // rechecked at claim and before sending, so the email follows the student's
+  // choice at send time: cancelled if they stay out, sent if they opt back in.
+  for (const owner of [mailers[2], mailers[3]]) {
+    query(`begin;
+      insert into auth.users(id, email, email_confirmed_at) values ('${owner}', '${owner}@example.com', now());
+      update public.profiles set created_at = '2026-10-01 00:00+00', weekly_email_enabled = true
+        where user_id = '${owner}';
+      commit;`);
+    const queued = await raced(
+      `update public.profiles set weekly_email_enabled = false where user_id = '${owner}'`,
+      `select unitools_private.schedule_report_email('${owner}', '2026-11-09 08:00+08') is not null`,
+    );
+    assert.equal(queued, "t");
+    assert.equal(
+      value(`select status from public.email_deliveries where owner_id = '${owner}'`),
+      "scheduled",
+    );
+  }
+  // mailers[3] opts back in before the sender runs.
+  query(
+    `update public.profiles set weekly_email_enabled = true where user_id = '${mailers[3]}'`,
+  );
+  const resumed = value(
+    `select string_agg(recipient, ',') from unitools_private.claim_report_emails_at('${runToken()}', 25, ${mailAt})`,
+  );
+  assert.equal(resumed, `${mailers[3]}@example.com`);
+  assert.equal(
+    value(
+      `select status || ':' || status_reason from public.email_deliveries where owner_id = '${mailers[2]}'`,
+    ),
+    "cancelled:consent_withdrawn",
+  );
+  console.log("Scheduler consent-before-lock opt-out and re-opt-in checks passed.");
 } finally {
-  query(`delete from auth.users where id in ('${mailers[0]}', '${mailers[1]}');`);
+  query(`delete from auth.users where id in ('${mailers.join("', '")}');`);
 }
 query(`do $$ begin
   assert not exists (select 1 from public.email_deliveries
-    where owner_id in ('${mailers[0]}', '${mailers[1]}'));
+    where owner_id in ('${mailers.join("', '")}'));
   assert not exists (select 1 from unitools_private.email_unsubscribe_tokens
-    where owner_id in ('${mailers[0]}', '${mailers[1]}'));
+    where owner_id in ('${mailers.join("', '")}'));
 end $$;`);
 console.log("Email account deletion cascade check passed.");
