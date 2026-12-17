@@ -211,6 +211,8 @@ Template contract:
 - Output depends only on its inputs, so retries are identical. `REPORT_EMAIL_TEMPLATE_VERSION` names the exact output and is sent as `X-UniTools-Template`. Any change to the rendered output must increment it and be deployed outside Monday delivery windows, because the database refuses a retry whose request differs from the first.
 - A server-gated preview at `/preview/email` renders fictional payloads.
 
+On December 17, 2026, the product owner reviewed Settings and the rendered weekly email, including the N/A and plain-text versions, at desktop and mobile widths in Light, Dark and System themes, using a local loopback build with the credential-free fixture and simulated enrollment, and explicitly accepted the visual design.
+
 No email is sent, no token is issued and no provider is configured. Before any future change to the test-only Auth shim, the runner must identify its disposable container explicitly rather than relying only on the absence of published ports.
 
 ## Proposed engineering decisions

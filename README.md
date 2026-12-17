@@ -194,17 +194,27 @@ The retained fictional account R exists only to verify a naturally finalized rep
 
 Settings lives at `/settings` and needs a signed-in student. Weekly email enrollment stays disabled unless the server sets `WEEKLY_EMAIL_DELIVERY=enabled`, which must wait until the email sender is configured and approved. Students who already opted in can always opt out.
 
-To preview locally without credentials, build once with `pnpm build`, then start the fictional Supabase fixture and the app on loopback in two terminals:
+To preview locally without credentials, use two terminals. `NEXT_PUBLIC_` values are embedded during `pnpm build`, and variables set in the process take precedence over `.env.local`, so set the fictional values in the same terminal before building and keep them for `pnpm start`. In the first terminal, start the fictional Supabase fixture:
 
 ```powershell
 node tests/fixtures/auth-server.mjs
 ```
 
+In the second terminal, set the fictional environment, build, then start the app on loopback:
+
 ```powershell
-$env:NEXT_PUBLIC_SUPABASE_URL = 'http://127.0.0.1:41733'; $env:NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_localFictionalFixtureKey'; $env:ENABLE_UI_PREVIEW = 'true'; pnpm start --hostname 127.0.0.1 --port 3000
+$env:NEXT_PUBLIC_SUPABASE_URL = 'http://127.0.0.1:41733'; $env:NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_localFictionalFixtureKey'; $env:ENABLE_UI_PREVIEW = 'true'; $env:NEXT_TELEMETRY_DISABLED = '1'
 ```
 
-Sign in at `http://127.0.0.1:3000/login` with the fixture's fictional account `fictional@example.com` and password `fixture-password`, then open Settings from the sidebar or the mobile More sheet. To see enrollment open, restart the app with `$env:WEEKLY_EMAIL_DELIVERY = 'enabled'` as well. The rendered email is at `http://127.0.0.1:3000/preview/email`, with `?sample=empty` for a period with N/A rates and `?format=text` for the plain-text part. Both use fictional data only, and the preview returns 404 unless `ENABLE_UI_PREVIEW=true`. Never set `ENABLE_UI_PREVIEW` or use the fixture account on a deployment.
+```powershell
+pnpm build
+```
+
+```powershell
+pnpm start --hostname 127.0.0.1 --port 3000
+```
+
+Sign in at `http://127.0.0.1:3000/login` with the fixture's fictional account `fictional@example.com` and password `fixture-password`, then open Settings from the sidebar or the mobile More sheet. To see enrollment open, also set `$env:WEEKLY_EMAIL_DELIVERY = 'enabled'` before `pnpm start`; it is read at run time, so it needs a restart but not a rebuild. The rendered email is at `http://127.0.0.1:3000/preview/email`, with `?sample=empty` for a period with N/A rates and `?format=text` for the plain-text part. Both use fictional data only, and the preview returns 404 unless `ENABLE_UI_PREVIEW=true`. Never set `ENABLE_UI_PREVIEW` or use the fixture account on a deployment. Rebuild in a fresh terminal before using the hosted settings in `.env.local` again.
 
 ## Formatting and testing
 
