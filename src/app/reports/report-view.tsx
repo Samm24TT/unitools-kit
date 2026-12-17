@@ -2,7 +2,8 @@ import { ChevronLeft, ChevronRight, History, Mail } from "lucide-react";
 import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
-import type { ReportPage } from "@/lib/report-data";
+import { deliveryStatusView } from "@/lib/email-delivery";
+import type { ReportEmailState, ReportPage } from "@/lib/report-data";
 import {
   dayBucketLabel,
   formatInstant,
@@ -300,19 +301,52 @@ function FinalizedHistory({ page }: { page: Extract<ReportPage, { kind: "report"
   );
 }
 
-export function EmailDelivery() {
+export function EmailDelivery({
+  email,
+  report,
+}: {
+  email: ReportEmailState;
+  report: Report;
+}) {
+  const view =
+    email.delivery && email.delivery !== "unavailable"
+      ? deliveryStatusView(email.delivery, report.reportingTimezone)
+      : null;
   return (
     <Card className="min-w-0 gap-2 p-5">
       <h2 className="flex items-center gap-2 text-lg font-semibold">
         <Mail aria-hidden size={18} /> Email delivery
       </h2>
-      <p>
-        <Badge variant="outline">Not configured</Badge>
+      <p className="flex flex-wrap items-center gap-2">
+        <Badge variant="outline">{email.configured ? "Set up" : "Not configured"}</Badge>
+        <span>
+          Weekly emails:{" "}
+          {email.enabled === null ? "status unavailable" : email.enabled ? "on" : "off"}
+        </span>
       </p>
       <p>
-        Report emails are not set up yet, so no reports are sent. Your reports are
-        available only on this page.
+        {email.configured
+          ? email.enabled
+            ? "A summary of each finished week is emailed on Monday at about 8 AM in your reporting timezone."
+            : "Weekly emails are off, so no report emails are sent."
+          : "Email delivery is not set up yet, so no report emails are sent. Your reports are available on this page."}
       </p>
+      {report.status === "final" &&
+        (email.delivery === "unavailable" ? (
+          <p>This report&apos;s email status is temporarily unavailable.</p>
+        ) : view ? (
+          <p>
+            <span className="font-medium">This report&apos;s email: {view.label}.</span>{" "}
+            {view.detail}
+          </p>
+        ) : null)}
+      <Link
+        className="w-fit underline underline-offset-4"
+        href="/settings"
+        prefetch={false}
+      >
+        Manage email preferences
+      </Link>
     </Card>
   );
 }
@@ -341,7 +375,7 @@ export function ReportView({ page }: { page: Extract<ReportPage, { kind: "report
       <DailyActivity report={report} />
       <SubjectSections report={report} />
       <FinalizedHistory page={page} />
-      <EmailDelivery />
+      <EmailDelivery email={page.email} report={report} />
     </div>
   );
 }

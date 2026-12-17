@@ -189,6 +189,30 @@ Engineering approved the email architecture with corrections.
 
 Engineering accepted M4-03B at `f4dda8191a0b94de09e434d08e4686f7d42eda60` for preflight. The owner authorized applying only `20261217100000_email_deliveries.sql` to the development project after a clean preflight. Hosted catalog verification and a full schema fingerprint passed, retained account R was unchanged, and the public-schema types were regenerated. The scheduler's consent-before-lock behavior needs no forward migration, because consent is rechecked before every send. See the [hosted record](../supabase/README.md#m4-03c-hosted-email-migration). No job, sender, provider or domain is configured, and production migrations still require separate authorization.
 
+## M4-03D settings and weekly email template
+
+Engineering accepted M4-03B at `f4dda8191a0b94de09e434d08e4686f7d42eda60` and M4-03C at `bca72b9155635a4ed0e1d59e7019e3ef43ae62a2`.
+
+Settings contract:
+
+- `/settings` verifies identity before streaming, is covered by the session-refreshing proxy with private, no-store responses, and appears in the authenticated sidebar and the mobile More sheet.
+- It shows the verified Auth email and the current report's reporting timezone read-only, the existing Light, Dark and System controls, and the weekly email preference. There is no other account management.
+- The preference reuses `profiles.weekly_email_enabled`, which defaults to off. The database records the consent instant. The server action reads only the requested on or off value, takes identity from verified Auth claims, and updates only that column for the verified owner.
+- Opting in requires the server setting `WEEKLY_EMAIL_DELIVERY=enabled`, checked on the server for every request. Opting out is always allowed. Until delivery is configured, Settings and Reports state that no emails will be sent.
+- Before consent, Settings explains Monday delivery at about 08:00 in the reporting timezone, totals-only content, and processing by Resend, a third-party provider in the United States that keeps delivery records for up to 30 days.
+
+Reports show whether delivery is set up, the student's preference, and, for finalized reports, that report's email status from the granted status fields only. Provider acceptance is shown as sent to the email provider, never as delivered, and no identifier, hash, reason or provider error is shown.
+
+Template contract:
+
+- `renderReportEmail` renders the stored version 1 payload into a subject, HTML, plain text and headers, reusing the reporting labels and rate formatting without recalculating any metric. It refuses payloads with any other keys, so student-entered text cannot be included.
+- Links are the signed-in report and Settings on a trusted application origin, and an optional one-click unsubscribe URL, which also sets the `List-Unsubscribe` headers. Only HTTPS, or loopback HTTP for previews, without credentials, is accepted. Every dynamic value in HTML is escaped.
+- The email uses no images, scripts, remote styles or tracking, a fluid single column of at most 560 px, the monochrome light palette with AA contrast, and Poppins with email-safe fallbacks.
+- Output depends only on its inputs, so retries are identical. `REPORT_EMAIL_TEMPLATE_VERSION` names the exact output and is sent as `X-UniTools-Template`. Any change to the rendered output must increment it and be deployed outside Monday delivery windows, because the database refuses a retry whose request differs from the first.
+- A server-gated preview at `/preview/email` renders fictional payloads.
+
+No email is sent, no token is issued and no provider is configured. Before any future change to the test-only Auth shim, the runner must identify its disposable container explicitly rather than relying only on the absence of published ports.
+
 ## Proposed engineering decisions
 
 | Proposal | Intended use |

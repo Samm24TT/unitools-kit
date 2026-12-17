@@ -303,7 +303,13 @@ export const hoursBetween = (start: string, end: string) =>
 
 const week = 168;
 
-export function periodTitle(report: ReportPeriod) {
+/** The labels a period title needs; reports and emails share it. */
+export type PeriodLabels = Pick<
+  ReportPeriod,
+  "periodStart" | "periodEnd" | "localStartDate" | "localEndDate"
+>;
+
+export function periodTitle(report: PeriodLabels) {
   const range = `${dayLabel(report.localStartDate, { day: "numeric", month: "short" })} – ${dayLabel(
     report.localEndDate,
     { day: "numeric", month: "short", year: "numeric" },
@@ -314,7 +320,7 @@ export function periodTitle(report: ReportPeriod) {
 }
 
 /** Describes a period that is not a regular 168-hour week, or null. */
-export function irregularPeriodNote(report: ReportPeriod) {
+export function irregularPeriodNote(report: PeriodLabels) {
   const hours = hoursBetween(report.periodStart, report.periodEnd);
   return hours === week
     ? null

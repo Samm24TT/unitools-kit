@@ -4,7 +4,7 @@ const host = "127.0.0.1";
 const defaultPort = 41731;
 const previewPort = 41732;
 
-function server(port: number, preview: boolean, auth = false) {
+function server(port: number, preview: boolean, auth = false, emailDelivery = false) {
   return {
     command: `pnpm start --hostname ${host} --port ${port}`,
     port,
@@ -16,6 +16,7 @@ function server(port: number, preview: boolean, auth = false) {
         : "",
       NEXT_TELEMETRY_DISABLED: "1",
       ENABLE_UI_PREVIEW: preview ? "true" : "false",
+      WEEKLY_EMAIL_DELIVERY: emailDelivery ? "enabled" : "",
     },
   };
 }
@@ -59,7 +60,12 @@ export default defineConfig({
     },
     {
       name: "chromium-auth",
-      testMatch: ["auth-configured.spec.ts", "planner.spec.ts", "reports.spec.ts"],
+      testMatch: [
+        "auth-configured.spec.ts",
+        "planner.spec.ts",
+        "reports.spec.ts",
+        "settings.spec.ts",
+      ],
       use: { baseURL: "http://127.0.0.1:41734" },
     },
   ],
@@ -72,5 +78,7 @@ export default defineConfig({
       reuseExistingServer: false,
     },
     server(41734, false, true),
+    // The same fixture with weekly email delivery configured.
+    server(41735, false, true, true),
   ],
 });

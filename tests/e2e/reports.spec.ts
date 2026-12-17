@@ -80,7 +80,7 @@ test("reports show live and finalized periods with historical navigation", async
     .locator("[data-slot=card]")
     .filter({ has: page.getByRole("heading", { name: "Email delivery" }) });
   await expect(email).toContainText("Not configured");
-  await expect(email).toContainText("no reports are sent");
+  await expect(email).toContainText("no report emails are sent");
 
   // Previous finalized week, addressed by its canonical UTC start.
   await periods(page).getByRole("link", { name: "Previous period" }).click();

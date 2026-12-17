@@ -282,6 +282,32 @@ const reply = (res, status, value) => {
   res.end(JSON.stringify(value));
 };
 
+// The signed-in student's email preference. Mirrors the database: only
+// weekly_email_enabled is writable, and the consent instant is recorded or
+// cleared whenever it changes.
+const profile = { weekly_email_enabled: false, weekly_email_consented_at: null };
+let failProfileUpdates = false;
+// Student-readable status of the email for the most recently ended period's
+// report, or null for none. Only the granted status columns are ever returned.
+let previousDelivery = { status: "accepted", delivered_at: null };
+function deliveryFor(reportId) {
+  const row = [...storedReports.values()].find((stored) => stored.id === reportId);
+  const previous = reportPeriods()[1];
+  if (!row || !previousDelivery || row.period_start !== pgTime(previous.start)) return [];
+  const accepted = previous.end + 8 * hourMs + 60000;
+  return [
+    {
+      status: previousDelivery.status,
+      scheduled_for: pgTime(previous.end + 8 * hourMs),
+      accepted_at: ["accepted", "delivered", "bounced"].includes(previousDelivery.status)
+        ? pgTime(accepted)
+        : null,
+      delivered_at:
+        previousDelivery.status === "delivered" ? pgTime(accepted + 60000) : null,
+    },
+  ];
+}
+
 createServer(async (req, res) => {
   const url = new URL(req.url, "http://127.0.0.1");
   // Test control for the simulated report clock. Loopback fixture only.
@@ -290,14 +316,60 @@ createServer(async (req, res) => {
     for await (const part of req) raw += part;
     return reply(res, setReportClock(JSON.parse(raw).mode) ? 200 : 400, {});
   }
+  // Test controls for email preference failures and delivery status.
+  if (url.pathname === "/__fixture/email" && req.method === "POST") {
+    let raw = "";
+    for await (const part of req) raw += part;
+    const body = JSON.parse(raw);
+    if ("failProfileUpdates" in body)
+      failProfileUpdates = body.failProfileUpdates === true;
+    if ("delivery" in body) previousDelivery = body.delivery;
+    if ("enabled" in body) {
+      profile.weekly_email_enabled = body.enabled === true;
+      profile.weekly_email_consented_at = profile.weekly_email_enabled
+        ? new Date().toISOString()
+        : null;
+    }
+    return reply(res, 200, {});
+  }
   if (url.pathname.startsWith("/rest/v1/")) {
     if (req.headers.authorization !== "Bearer " + current()) return reply(res, 401, {});
     const resource = url.pathname.slice("/rest/v1/".length);
-    if (resource === "profiles")
+    if (resource === "profiles" && req.method === "GET")
       return reply(res, 200, {
         timezone: "Asia/Kuala_Lumpur",
         created_at: pgTime(accountCreatedAt()),
+        ...profile,
       });
+    // Row-level security: a student reads only their own report ids.
+    if (resource === "weekly_reports" && req.method === "GET") {
+      const start = Date.parse(url.searchParams.get("period_start")?.slice(3) ?? "");
+      return reply(
+        res,
+        200,
+        url.searchParams.get("owner_id") === "eq." + user.id
+          ? [...storedReports.values()]
+              .filter((row) => Date.parse(row.period_start) === start)
+              .map(({ id }) => ({ id }))
+          : [],
+      );
+    }
+    if (resource === "email_deliveries" && req.method === "GET") {
+      const select = (url.searchParams.get("select") ?? "").split(",");
+      const granted = [
+        "id",
+        "owner_id",
+        "report_id",
+        "status",
+        "scheduled_for",
+        "accepted_at",
+        "delivered_at",
+        "created_at",
+      ];
+      if (select.some((column) => !granted.includes(column)))
+        return reply(res, 401, { code: "42501", message: "permission denied" });
+      return reply(res, 200, deliveryFor(url.searchParams.get("report_id")?.slice(3)));
+    }
     if (resource === "subjects" && req.method === "GET")
       return reply(
         res,
@@ -333,6 +405,22 @@ createServer(async (req, res) => {
     let raw = "";
     for await (const part of req) raw += part;
     const body = raw ? JSON.parse(raw) : {};
+    if (resource === "profiles" && req.method === "PATCH") {
+      // Column grants: students may update only the preference.
+      if (Object.keys(body).some((key) => key !== "weekly_email_enabled"))
+        return reply(res, 401, { code: "42501", message: "permission denied" });
+      if (failProfileUpdates)
+        return reply(res, 503, { code: "XX000", message: "unavailable" });
+      if (url.searchParams.get("user_id") !== "eq." + user.id) return reply(res, 200, []);
+      if (typeof body.weekly_email_enabled !== "boolean")
+        return reply(res, 400, { code: "22P02" });
+      if (body.weekly_email_enabled !== profile.weekly_email_enabled)
+        profile.weekly_email_consented_at = body.weekly_email_enabled
+          ? new Date().toISOString()
+          : null;
+      profile.weekly_email_enabled = body.weekly_email_enabled;
+      return reply(res, 200, [{ weekly_email_enabled: profile.weekly_email_enabled }]);
+    }
     if (resource === "subjects" && req.method === "POST") {
       if (!validName(body.name)) return reply(res, 400, { code: "23514" });
       const id = randomUUID();
