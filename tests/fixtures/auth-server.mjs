@@ -287,6 +287,10 @@ const reply = (res, status, value) => {
 // cleared whenever it changes.
 const profile = { weekly_email_enabled: false, weekly_email_consented_at: null };
 let failProfileUpdates = false;
+// One-click unsubscribe: the fictional token that belongs to the student, and
+// how many unsubscribe calls reached the "database".
+let unsubscribeToken = null;
+let unsubscribeCalls = 0;
 // Student-readable status of the email for the most recently ended period's
 // report, or null for none. Only the granted status columns are ever returned.
 let previousDelivery = { status: "accepted", delivered_at: null };
@@ -324,6 +328,10 @@ createServer(async (req, res) => {
     if ("failProfileUpdates" in body)
       failProfileUpdates = body.failProfileUpdates === true;
     if ("delivery" in body) previousDelivery = body.delivery;
+    if ("unsubscribeToken" in body) {
+      unsubscribeToken = body.unsubscribeToken;
+      unsubscribeCalls = 0;
+    }
     if ("enabled" in body) {
       profile.weekly_email_enabled = body.enabled === true;
       profile.weekly_email_consented_at = profile.weekly_email_enabled
@@ -331,6 +339,27 @@ createServer(async (req, res) => {
         : null;
     }
     return reply(res, 200, {});
+  }
+  if (url.pathname === "/__fixture/email" && req.method === "GET")
+    return reply(res, 200, { enabled: profile.weekly_email_enabled, unsubscribeCalls });
+  // unsubscribe_report_emails needs no session and returns nothing. Like the
+  // Data API, it refuses GET, which runs read-only.
+  if (url.pathname === "/rest/v1/rpc/unsubscribe_report_emails") {
+    if (req.method !== "POST") return reply(res, 405, { code: "25006" });
+    if (!req.headers.apikey) return reply(res, 401, {});
+    let raw = "";
+    for await (const part of req) raw += part;
+    const { token } = JSON.parse(raw);
+    unsubscribeCalls += 1;
+    if (
+      unsubscribeToken !== null &&
+      token === unsubscribeToken &&
+      profile.weekly_email_enabled
+    ) {
+      profile.weekly_email_enabled = false;
+      profile.weekly_email_consented_at = null;
+    }
+    return reply(res, 200, null);
   }
   if (url.pathname.startsWith("/rest/v1/")) {
     if (req.headers.authorization !== "Bearer " + current()) return reply(res, 401, {});

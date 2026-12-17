@@ -65,6 +65,7 @@ export default defineConfig({
         "planner.spec.ts",
         "reports.spec.ts",
         "settings.spec.ts",
+        "unsubscribe.spec.ts",
       ],
       use: { baseURL: "http://127.0.0.1:41734" },
     },

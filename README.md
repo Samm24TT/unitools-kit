@@ -241,6 +241,15 @@ Vitest discovers Node.js tests in `tests/unit`. Playwright discovers browser spe
 | `pnpm test:e2e:ui` | Build and open Playwright UI mode. |
 | `pnpm verify` | Check formatting, lint, types, unit tests, production build, and browser tests. |
 
+Database and Edge runtime checks are separate and need Docker. Apply all migrations in order to a disposable `public.ecr.aws/supabase/postgres:17.12.0.006` container that publishes no ports, then run the suites with its name, in this order. The last one also uses `public.ecr.aws/supabase/edge-runtime:v1.81.0` and `ghcr.io/supabase/postgrest:v16.7` on a temporary internal network without internet access. See the [Supabase notes](supabase/README.md#m4-03e1-weekly-email-sender).
+
+```powershell
+$env:UNITOOLS_TEST_DB_CONTAINER = "<disposable-container>"
+node supabase/tests/run-foundation.mjs
+node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON supabase/tests/run-sender.mjs
+node supabase/tests/run-sender-runtime.mjs
+```
+
 ## Continuous integration
 
 The [Verify workflow](.github/workflows/verify.yml) runs on pull requests to `main`, pushes to `main`, and manual dispatch from GitHub Actions. It uses a standard Linux runner, checks the frozen pnpm lockfile, installs Chromium with its system dependencies, and runs `pnpm verify`. Browser failure reports use fictional data and are retained for five days.

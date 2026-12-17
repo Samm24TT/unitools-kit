@@ -138,6 +138,99 @@ Unsubscribe token requirements for the sender:
 
 On December 17, 2026, the full runner passed twice on one fresh disposable container with no published ports after all four migrations were applied: the first run added the Auth column and the second left it untouched. Pointing the runner at a missing container failed before any change. The container was removed afterward.
 
+### M4-03E1 weekly email sender
+
+M4-03E1 adds the sender's code only. Nothing was deployed, no secret or provider was configured, no hosted setting or data changed and no email was sent. Dry run is the default.
+
+Layout:
+
+- `functions/send-report-emails/index.ts` is the Edge Function entry point. It only passes requests and environment to the shared handler.
+- `src/lib/email-sender/` holds the runtime-neutral sender: `handler.ts` (request contract and configuration), `sender.ts` (live and dry runs), `database.ts` (the three sender functions over the Data API), `providers.ts` (Resend adapter, dry-run provider and outcome mapping), `unsubscribe.ts` and `encoding.ts`. They use only Web-standard APIs and reuse the versioned renderer in `src/lib/report-email.ts`. Every relative import in that graph names its `.ts` file, which the Edge runtime requires and `allowImportingTsExtensions` permits in the application.
+- `config.jsonc` declares the function with `verify_jwt` off, because each call is authorized by the database through its single-use run token.
+- `functions/.env.example` lists the placeholder secrets.
+- `proposals/report_email_dispatch.sql` is the proposed cron dispatcher. It is not a migration.
+
+Request contract. The function accepts only a POST whose JSON body is exactly `{"run_token": "<64 hex characters>"}`. Any other method, media type, field or token shape is refused before any database or provider call. Callers cannot name recipients, accounts, reports, content, batch sizes or modes. In live mode `claim_report_emails` consumes the token, and an unknown, expired or used token returns 401. Responses carry counts only and are not cached.
+
+Live run:
+
+1. Claim up to `EMAIL_BATCH_SIZE` (default 10, at most 25) due emails under five-minute leases. Each claim returns the current confirmed address for that attempt only.
+2. For each email, render the stored totals-only payload with the versioned template, derive the unsubscribe token and build the exact Resend request: the body in a fixed key order and the delivery id as `Idempotency-Key`. An email whose payload the template refuses or whose address cannot be sent to is recorded as a definitive rejection (`provider_rejected`) without contacting the provider.
+3. Call `prepare_report_email` with the request and unsubscribe hashes. Only `true` lets the request reach the provider. The database rechecks the lease, active account, consent and recipient, and refuses a retry whose request changed.
+4. Send, pacing calls at least 250 ms apart, which is within Resend's default 10 requests per second.
+5. Record the outcome with `complete_report_email`. The database owns backoff, attempt limits, deadlines and the idempotency window.
+
+After a rate limit, a provider outage or misconfiguration, or 90 seconds, the run stops starting sends. It records the rest as not sent (`rate_limited`), so they retry with backoff rather than waiting for their leases to expire, which the database would treat as uncertain.
+
+| Resend response | Recorded outcome | Run continues |
+| --- | --- | --- |
+| 2xx with a message id | `accepted` (not delivery) | Yes |
+| 409 `invalid_idempotent_request` | `idempotency_mismatch`, never retried | Yes |
+| 409 `concurrent_idempotent_requests` | `concurrent_request`, retried after a minute inside the window | Yes |
+| 429 (rate or quota limit) | `rate_limited`, certainly not sent | No |
+| 401, 403, 404, 405 (key, domain, quota or endpoint) | `rate_limited`, certainly not sent | No |
+| Other 4xx | `rejected`, never retried | Yes |
+| 5xx, another 409, 2xx without an id, timeout (10 s) or network failure | `uncertain`, retried only inside the idempotency window | No |
+
+Duplicate prevention. The idempotency key is the delivery id, which never changes. Every retry renders byte-identical content, because the template output depends only on the payload, the application URL and the derived unsubscribe link. The database records the first request's SHA-256 and refuses any different retry, and Resend refuses a different body under the same key. Uncertain sends are retried only until 23 hours after the first attempt, inside Resend's 24-hour key retention, and then close as `unconfirmed`. Acceptance is never recorded as delivery. The delivery webhook that records `delivered` and `bounced` is not built yet.
+
+Dry run. Unless `EMAIL_SENDER_MODE=live`, the function checks only the token's shape and renders two fictional emails through the full pipeline into the dry-run provider, which has no network access. It never calls the database, so it cannot claim, prepare or complete a genuine delivery, consume an attempt or a run token, or affect any account, including retained account R. It reads no Supabase or Resend secret. Live mode fails closed unless `EMAIL_PROVIDER=resend` and every live setting is valid; there is no default provider.
+
+Unsubscribe. Each token is the unpadded base64url HMAC-SHA-256 of the delivery id under `EMAIL_UNSUBSCRIBE_SECRET`, at least 32 random bytes, giving a stable 43-character token. Only its SHA-256 is stored, by `prepare_report_email`. The email links to `/unsubscribe?token=…`, a page that changes nothing when opened and offers an Unsubscribe button that submits a POST. The `List-Unsubscribe` header names `/unsubscribe/one-click?token=…`, which accepts only RFC 8058 POSTs and answers GET with 405. Both call `unsubscribe_report_emails` with the publishable key and no session, never say whether a token matched, and send no-store, no-referrer and noindex headers. The token is never logged or stored by the sender or the application. Because the database ties a token to its owner, unsubscribing turns off that owner's emails and cancels everything still queued; consent, active account and recipient are rechecked before every send.
+
+Logs. The function logs one JSON line per run with counts, the provider name, a fixed halt label and the elapsed time, plus fixed labels for refused tokens, invalid settings (the setting's name only) and database failures (a SQLSTATE or HTTP status). It never logs addresses, tokens, keys, delivery or owner ids, request bodies or provider messages.
+
+Configuration. `EMAIL_SENDER_MODE`, `EMAIL_PROVIDER`, `RESEND_API_KEY`, `EMAIL_FROM`, `APP_URL`, `EMAIL_UNSUBSCRIBE_SECRET` and `EMAIL_BATCH_SIZE` are Edge Function secrets; the platform provides `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`. The service role key exists only in the function and reaches only the Data API; the Resend key reaches only Resend. Neither is sent through `pg_net` or used by the application, which keeps only its publishable key.
+
+#### Proposed scheduling
+
+`proposals/report_email_dispatch.sql` would become a new migration after approval. It enables `pg_net` and `pg_cron`, adds a one-row private `email_dispatch_settings` table holding the function URL so the project reference stays out of the repository, and adds `unitools_private.dispatch_report_emails`, callable only by the database owner. Activation and rollback are separate owner steps listed at the end of the file.
+
+- Interval. A cron job runs the dispatcher every 15 minutes (`*/15 * * * *`). Each pass runs the scheduler (finalize and queue due reports, close expired deliveries), purges records past retention and, only when work is due, issues one run token and posts it to the function through `pg_net` with a 150-second timeout.
+- Authorization. The run token is the only credential that travels. It is valid once for five minutes and stored only as a hash. `pg_net` keeps the request body, including the token, in its queue only until the request is sent.
+- Timezones. Targets are computed per owner in the database: the first 08:00 local time after the period boundary, in the timezone of the period starting there, with a 24-hour window. Every offset in use is a multiple of 15 minutes, so a pass runs within 15 minutes of each target, and daylight-saving changes and timezone moves are covered by the existing scheduling tests.
+- Failure recovery. A failed pass, dispatch or function call leaves due emails queued for the next pass. A crashed sender's lease expires after five minutes and the email is retried as uncertain under the same key. Certain failures retry with backoff until the deadline, and uncertain ones only inside the idempotency window. Five attempts at most.
+- Secrets. Set with `supabase secrets set` from the owner's own terminal, never in the repository, `pg_net`, cron commands or logs. Rotate the unsubscribe secret and template outside Monday delivery windows. Rotate the Resend key at any time; a run with a revoked key records `rate_limited` and stops.
+- Safe activation. Deploy in dry run, invoke it once by hand with a run token, enable live mode only after the sending domain is verified, then schedule the job. Students cannot opt in until the application's `WEEKLY_EMAIL_DELIVERY=enabled`, so no email can be queued before that switch.
+- Rollback. `cron.unschedule('report-email-dispatch')` stops new passes. Setting `EMAIL_SENDER_MODE=dry-run` stops sending immediately without losing queue state, and clearing `WEEKLY_EMAIL_DELIVERY` closes enrollment. Queued emails then close as expired at their deadline.
+
+No other database change is required for live sending. Two optional forward migrations are worth considering: a `service_role` function that consumes a run token and reports due counts without claiming, so a dry run could verify authorization end to end, and raising the unsubscribe token minimum to 43 characters.
+
+#### Verification
+
+On December 17, 2026:
+
+- Unit tests cover the request contract, configuration, Resend outcome mapping including both 409 categories, timeouts, the dry-run provider's lack of network access, HMAC derivation against Node's implementation, byte-identical retries, the pre-send gate, rejection without provider contact, halting and deferral, pacing, the time budget, lost leases and log content. The fictional provider keeps idempotency keys as Resend does, so tests count actual sends.
+- `tests/run-sender.mjs` ran the TypeScript sender unchanged against the real delivery functions on a fresh disposable `public.ecr.aws/supabase/postgres:17.12.0.006` container with no published ports, at controlled instants. It checks:
+  - two concurrent senders claiming disjoint emails, each accepted once with the hash of the exact bytes sent;
+  - used, expired and unknown tokens refused;
+  - the sender's unsubscribe link turning off only its owner;
+  - uncertain, rate-limited and expired-lease attempts converging on one accepted email with identical requests;
+  - an uncertain email closing as `unconfirmed` instead of a late resend;
+  - consent withdrawal and address changes before and after the claim, all without a send;
+  - a changed request refused before the provider.
+- `tests/run-sender-runtime.mjs` ran the function in `public.ecr.aws/supabase/edge-runtime:v1.81.0` (Deno 2.1.4), the image pinned by the project's Supabase CLI. The function ran in a user worker limited to 2 s CPU and 256 MB, with PostgREST `v16.7` and the proposed dispatcher applied to the same disposable database. All containers shared a Docker network created with `--internal`, which has no internet route, so Resend was unreachable. It checks:
+  - the module graph loads;
+  - a dry run changes no delivery or token;
+  - malformed and foreign-field requests are refused;
+  - one dispatcher pass issued a token that `pg_net` delivered, and the function claimed, prepared and completed two emails through the Data API (the unreachable provider made the first uncertain and deferred the second);
+  - a replayed token returns 401;
+  - container logs hold no address, token, key or id.
+- The existing database suites passed on the same container.
+
+#### Proposed M4-03E2 deployment procedure
+
+Each hosted step needs owner authorization, and real sending also needs a privacy notice, a verified sending domain and the December Next.js security review.
+
+1. Confirm a clean, reviewed commit; in the owner's terminal set `$devRef`; run `pnpm exec supabase migration list "--remote=$devRef"`.
+2. Deploy `send-report-emails` with no secrets, so it runs in dry run. Confirm that the CLI bundles the shared modules under `src/lib`; if it does not, bundle them into the function directory in a reviewed build step. Confirm `verify_jwt` is off and the platform's wall-clock and CPU limits.
+3. Invoke it once with a hand-issued token and confirm the dry-run response and logs. Confirm with a read-only check that no delivery or account changed, including account R.
+4. Review and apply the dispatcher as a migration with `db push`, then verify grants and that `pg_net` and `pg_cron` are installed. Insert the function URL. Do not schedule yet.
+5. Verify the sending domain in Resend, create a sending-only key and set the live secrets from the owner's terminal: `RESEND_API_KEY`, `EMAIL_FROM`, `APP_URL` and a fresh `EMAIL_UNSUBSCRIBE_SECRET`.
+6. Build the Resend delivery webhook that calls `record_report_email_event` with a verified signature, reviewed separately.
+7. With approval, opt in one owner-controlled fictional account on the deployed application with `WEEKLY_EMAIL_DELIVERY=enabled`, set `EMAIL_SENDER_MODE=live`, run one dispatcher pass by hand in the delivery window, and confirm one accepted email, the unsubscribe link and the status in Reports.
+8. Schedule `report-email-dispatch` every 15 minutes and monitor the first Monday window. Roll back as described above.
+
 ### M2-04C hosted review and apply
 
 1. In the Dashboard, confirm `unitools-kit-dev` in the approved Tokyo region (`ap-northeast-1`), its exact project reference, PostgreSQL version (`SHOW server_version_num`), and recovery options under **Database → Backups**. The M2-04C preflight verified PostgreSQL 17.12. Compare the reference privately against the application Project URL and the CLI project listing.

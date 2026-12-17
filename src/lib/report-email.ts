@@ -1,6 +1,6 @@
-import { isCalendarDate } from "./planner";
-import { product } from "./product";
-import { formatRate, irregularPeriodNote, periodTitle, reportHref } from "./reports";
+import { isCalendarDate } from "./planner.ts";
+import { product } from "./product.ts";
+import { formatRate, irregularPeriodNote, periodTitle, reportHref } from "./reports.ts";
 
 /**
  * Weekly report email renderer.
@@ -178,13 +178,15 @@ const fonts = "Poppins, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif";
 /**
  * Renders a weekly report email. Throws for an invalid payload or untrusted
  * URL rather than sending a partial email. appUrl is the application origin;
- * unsubscribeUrl is the one-click unsubscribe endpoint for this email, when
- * the sender has issued one.
+ * unsubscribeUrl is the unsubscribe link shown in the email, when the sender
+ * has issued one. oneClickUnsubscribeUrl is the RFC 8058 endpoint named in
+ * the List-Unsubscribe header; it defaults to unsubscribeUrl and requires it.
  */
 export function renderReportEmail(input: {
   payload: unknown;
   appUrl: string;
   unsubscribeUrl?: string;
+  oneClickUnsubscribeUrl?: string;
 }): RenderedReportEmail {
   const payload = parseReportEmailPayload(input.payload);
   if (!payload) throw new Error("Report email payload failed validation");
@@ -195,6 +197,14 @@ export function renderReportEmail(input: {
     input.unsubscribeUrl === undefined ? null : trustedUrl(input.unsubscribeUrl);
   if (input.unsubscribeUrl !== undefined && !unsubscribe)
     throw new Error("The unsubscribe URL must be trusted");
+  const oneClick =
+    input.oneClickUnsubscribeUrl === undefined
+      ? unsubscribe
+      : trustedUrl(input.oneClickUnsubscribeUrl);
+  if (input.oneClickUnsubscribeUrl !== undefined && (!oneClick || !unsubscribe))
+    throw new Error(
+      "The one-click unsubscribe URL must be trusted and needs an unsubscribe link",
+    );
 
   const reportUrl = new URL(reportHref(payload.periodStart), app.origin).href;
   const settingsUrl = new URL("/settings", app.origin).href;
@@ -284,8 +294,8 @@ ${notes.map((note) => `<p style="margin:12px 0 0;font-size:13px;line-height:20px
   const headers: Record<string, string> = {
     "X-UniTools-Template": `report-email-${REPORT_EMAIL_TEMPLATE_VERSION}`,
   };
-  if (unsubscribe) {
-    headers["List-Unsubscribe"] = `<${unsubscribe.href}>`;
+  if (oneClick) {
+    headers["List-Unsubscribe"] = `<${oneClick.href}>`;
     headers["List-Unsubscribe-Post"] = "List-Unsubscribe=One-Click";
   }
   return { templateVersion: REPORT_EMAIL_TEMPLATE_VERSION, subject, html, text, headers };

@@ -465,6 +465,16 @@
     // },
   },
 
+  // The weekly report sender authorizes each call with a single-use run token
+  // checked by the database, not a JWT. Its shared modules live in src/lib.
+  // Not deployed: see supabase/README.md for the M4-03E2 procedure.
+  "functions": {
+    "send-report-emails": {
+      "verify_jwt": false,
+      "entrypoint": "./functions/send-report-emails/index.ts",
+    },
+  },
+
   "analytics": {
     "enabled": false,
     "port": 54327,

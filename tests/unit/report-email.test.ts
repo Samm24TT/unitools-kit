@@ -139,6 +139,37 @@ describe("links and escaping", () => {
     ).toThrow();
   });
 
+  it("names a separate one-click endpoint only in the List-Unsubscribe header", () => {
+    const page = "https://app.example.test/unsubscribe?token=abc";
+    const oneClick = "https://app.example.test/unsubscribe/one-click?token=abc";
+    const email = renderReportEmail({
+      payload: week,
+      appUrl,
+      unsubscribeUrl: page,
+      oneClickUnsubscribeUrl: oneClick,
+    });
+    expect(email.headers["List-Unsubscribe"]).toBe(`<${oneClick}>`);
+    expect(email.headers["List-Unsubscribe-Post"]).toBe("List-Unsubscribe=One-Click");
+    expect(email.text).toContain(`Unsubscribe: ${page}`);
+    expect(email.text).not.toContain(oneClick);
+    expect(email.html).not.toContain("one-click");
+    // The visible email is identical to one rendered with only the page link.
+    const pageOnly = renderReportEmail({ payload: week, appUrl, unsubscribeUrl: page });
+    expect(email.html).toBe(pageOnly.html);
+    expect(email.text).toBe(pageOnly.text);
+    expect(() =>
+      renderReportEmail({ payload: week, appUrl, oneClickUnsubscribeUrl: oneClick }),
+    ).toThrow();
+    expect(() =>
+      renderReportEmail({
+        payload: week,
+        appUrl,
+        unsubscribeUrl: page,
+        oneClickUnsubscribeUrl: "http://evil.example.test/u",
+      }),
+    ).toThrow();
+  });
+
   it("escapes every dynamic value placed in HTML", () => {
     expect(escapeHtml(`<a href="x">'&'</a>`)).toBe(
       "&lt;a href=&quot;x&quot;&gt;&#39;&amp;&#39;&lt;/a&gt;",

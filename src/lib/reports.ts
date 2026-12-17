@@ -1,4 +1,4 @@
-import { dayLabel, isCalendarDate, localTime } from "./planner";
+import { dayLabel, isCalendarDate, localTime } from "./planner.ts";
 
 /**
  * The weekly report contract returned by `get_my_report` (metrics version 1).
