@@ -13,13 +13,67 @@ const user = {
   created_at: "2026-01-01T00:00:00Z",
 };
 const encode = (value) => Buffer.from(JSON.stringify(value)).toString("base64url");
-const token = (exp) =>
+const token = (exp, claims = {}) =>
   [
     encode({ alg: "HS256", typ: "JWT" }),
-    encode({ sub: user.id, exp, aud: "authenticated" }),
+    encode({ sub: user.id, exp, aud: "authenticated", ...claims }),
     "ZmljdGlvbmFs",
   ].join(".");
-const current = () => token(4102444800);
+const current = () =>
+  token(4102444800, { session_id: "fixture-session-main", email: user.email });
+
+// Accounts and sessions for invitation and recovery. The data accounts above
+// belong to the main student, whose token alone reaches the Data API; the other
+// accounts only exercise the Auth endpoints.
+const mainPassword = "fixture-password";
+const accounts = new Map();
+const sessions = new Map();
+const links = new Map();
+const authState = {};
+const resetAuth = () => {
+  accounts.clear();
+  accounts.set(user.email, { user, password: mainPassword });
+  for (const [email, id, password] of [
+    ["invitee@example.com", "0000b001-0000-4000-8000-000000000001", null],
+    [
+      "member@example.com",
+      "0000b001-0000-4000-8000-000000000002",
+      "old-fixture-password",
+    ],
+  ])
+    accounts.set(email, { user: { ...user, id, email }, password });
+  sessions.clear();
+  sessions.set(current(), accounts.get(user.email));
+  links.clear();
+  Object.assign(authState, {
+    verifyCalls: 0,
+    recoverRequests: [],
+    passwordChanges: [],
+    signOutOthers: 0,
+    recoverMode: "ok",
+  });
+};
+resetAuth();
+// A session for an account, as the Auth service issues one after sign-in or a
+// verified email link. The main student keeps one fixed token.
+function issueSession(account) {
+  const accessToken =
+    account.user.id === user.id
+      ? current()
+      : token(4102444800, {
+          sub: account.user.id,
+          session_id: randomUUID(),
+          email: account.user.email,
+        });
+  sessions.set(accessToken, account);
+  return {
+    access_token: accessToken,
+    expires_in: 3600,
+    refresh_token: "fixture-refresh",
+    token_type: "bearer",
+    user: account.user,
+  };
+}
 const tasks = new Map();
 // A subject owned by another fictional account. Row-level security hides it,
 // and same-owner foreign keys reject task references to it.
@@ -314,6 +368,25 @@ function deliveryFor(reportId) {
 
 createServer(async (req, res) => {
   const url = new URL(req.url, "http://127.0.0.1");
+  // Test controls for invitation and recovery. Loopback fixture only. Passwords
+  // are never reported; only whether a password change reached an account.
+  if (url.pathname === "/__fixture/auth" && req.method === "POST") {
+    let raw = "";
+    for await (const part of req) raw += part;
+    const body = JSON.parse(raw);
+    if (body.reset) resetAuth();
+    if (body.recoverMode) authState.recoverMode = body.recoverMode;
+    for (const link of body.links ?? [])
+      links.set(link.tokenHash, {
+        type: link.type,
+        email: link.email,
+        used: false,
+        expired: link.expired === true,
+      });
+    return reply(res, 200, {});
+  }
+  if (url.pathname === "/__fixture/auth" && req.method === "GET")
+    return reply(res, 200, authState);
   // Test control for the simulated report clock. Loopback fixture only.
   if (url.pathname === "/__fixture/report-clock" && req.method === "POST") {
     let raw = "";
@@ -567,30 +640,75 @@ createServer(async (req, res) => {
     }
     return reply(res, 404, {});
   }
+  const bearer = req.headers.authorization?.replace(/^Bearer /, "");
+  const account = bearer ? sessions.get(bearer) : undefined;
   if (url.pathname === "/auth/v1/token" && req.method === "POST") {
     let raw = "";
     for await (const part of req) raw += part;
     const body = JSON.parse(raw);
-    if (body.email === user.email && body.password === "fixture-password") {
-      return reply(res, 200, {
-        access_token: current(),
-        expires_in: 3600,
-        refresh_token: "fixture-refresh",
-        token_type: "bearer",
-        user,
-      });
-    }
+    const known = accounts.get(body.email);
+    if (known && known.password !== null && body.password === known.password)
+      return reply(res, 200, issueSession(known));
     return reply(res, 400, { code: "invalid_credentials", msg: "Invalid credentials" });
   }
-  if (
-    url.pathname === "/auth/v1/user" &&
-    req.headers.authorization === "Bearer " + current()
-  ) {
-    return reply(res, 200, user);
+  // Verifying an emailed link: each token works once, for its own type, and an
+  // unknown, expired, used or altered token is refused alike.
+  if (url.pathname === "/auth/v1/verify" && req.method === "POST") {
+    let raw = "";
+    for await (const part of req) raw += part;
+    const body = JSON.parse(raw);
+    authState.verifyCalls += 1;
+    const link = links.get(body.token_hash);
+    if (!link || link.used || link.expired || link.type !== body.type)
+      return reply(res, 403, {
+        code: 403,
+        error_code: "otp_expired",
+        msg: "Email link is invalid or has expired",
+      });
+    link.used = true;
+    return reply(res, 200, issueSession(accounts.get(link.email)));
   }
-  if (url.pathname === "/auth/v1/user")
+  // A recovery request answers alike for every address, as the real service
+  // does, unless a test makes it refuse or fail.
+  if (url.pathname === "/auth/v1/recover" && req.method === "POST") {
+    let raw = "";
+    for await (const part of req) raw += part;
+    const { email } = JSON.parse(raw);
+    authState.recoverRequests.push(email);
+    if (authState.recoverMode === "rate_limited" && accounts.has(email))
+      return reply(res, 429, {
+        code: 429,
+        error_code: "over_email_send_rate_limit",
+        msg: "For security purposes, you can only request this after 59 seconds.",
+      });
+    if (authState.recoverMode === "down") return reply(res, 503, {});
+    return reply(res, 200, {});
+  }
+  if (url.pathname === "/auth/v1/user" && !account)
     return reply(res, 401, { code: "bad_jwt", msg: "Invalid token" });
+  if (url.pathname === "/auth/v1/user" && req.method === "PUT") {
+    let raw = "";
+    for await (const part of req) raw += part;
+    const { password } = JSON.parse(raw);
+    if (typeof password !== "string" || password.length < 6)
+      return reply(res, 422, {
+        code: 422,
+        error_code: "weak_password",
+        msg: "Password should be at least 6 characters.",
+      });
+    if (password === account.password)
+      return reply(res, 422, {
+        code: 422,
+        error_code: "same_password",
+        msg: "New password should be different from the old password.",
+      });
+    account.password = password;
+    authState.passwordChanges.push(account.user.email);
+    return reply(res, 200, account.user);
+  }
+  if (url.pathname === "/auth/v1/user") return reply(res, 200, account.user);
   if (url.pathname === "/auth/v1/logout" && req.method === "POST") {
+    if (url.searchParams.get("scope") === "others") authState.signOutOthers += 1;
     res.writeHead(204).end();
     return;
   }

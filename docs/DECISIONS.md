@@ -258,6 +258,24 @@ Decisions:
 - Regression tests pin the conditions above: the default output directory, no image configuration or `next/image`, local fonts only, path-only Proxy matchers, fixed internal redirect targets and non-streaming Route Handlers. Browser tests confirm that repeated query parameters still send anonymous requests to sign-in, that the image optimizer refuses remote URLs, and that a HEAD request to one-click unsubscribe changes nothing.
 - On December 19, 2026, GitHub's global advisory database, which `pnpm audit` uses, did not yet list these advisories. Future security reviews check the repository advisories directly.
 
+## SEC-01 closure
+
+SEC-01 closed after engineering acceptance, the protected [PR #12](https://github.com/Samm24TT/unitools-kit/pull/12) squash merge at `de447737cafa59b0205bcc2c68392f8fe1c35459` with a tree identical to the approved head `e9431cc632ed7de88d15ec4ee670670b5692c641`, and successful post-merge CI. Next.js and its ESLint plugin remain pinned to 16.5.3. The December Next.js security requirement is closed; later Next.js security releases are reviewed under the same policies.
+
+## M2-03B invitation acceptance and password recovery
+
+Invited students set their first password, and students who forgot one recover it, through emailed links. The [setup guide](AUTH_SETUP.md) holds the email templates, Supabase settings, SMTP steps and hosted checklist.
+
+- Invitations stay manual in the Supabase Dashboard, and sign-up stays off. The templates link to `/auth/confirm` with the token hash, as the current Supabase server-side guidance describes, so a Dashboard invitation works in a browser that never started the flow.
+- Opening a link changes nothing. Only the page's POST button verifies the token, so mail scanners that follow links cannot use it up. Only `invite` and `recovery` links are accepted; the failure message never says why a link failed.
+- Verification signs in the account the link was sent to, replacing any other session in that browser, and arms an HttpOnly cookie that holds that session's id. Only that session may set a password without the current one. A later sign-in has a new session id, so it cannot. The password page names the account.
+- A password needs 8 characters and at most 72 bytes, the most the Auth service hashes. Saving it signs out the account's other sessions.
+- Reset requests give one response for every address, including refusals and rate limits from Auth, which can occur only for real accounts. Only a failure to reach Auth is reported differently. The application passes no redirect and reads none from a request.
+- The link pages send no referrer, are marked noindex and are not cached. No service-role key is involved, and the existing session refresh, RLS and ownership checks are unchanged.
+- The credential-free Auth fixture plays verification, recovery requests, password changes and scoped sign-out, with unit tests for the actions and browser tests for both flows and each failure.
+- Nothing hosted changed: no template, redirect URL, SMTP setting, email or domain.
+- Live weekly report emails are deferred until after the initial private beta. The sender stays undeployed, and the deferred-attempt blocker still applies before they are enabled.
+
 ## Proposed engineering decisions
 
 | Proposal | Intended use |

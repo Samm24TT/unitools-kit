@@ -1,5 +1,6 @@
 "use client";
 import { Eye, EyeOff } from "lucide-react";
+import Link from "next/link";
 import { useActionState, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { signIn } from "./actions";
@@ -65,6 +66,11 @@ export function LoginForm() {
           {state.error}
         </p>
       )}
+      <p>
+        <Link href="/forgot-password" className="underline underline-offset-4">
+          Forgot password?
+        </Link>
+      </p>
       <Button type="submit" className="h-11" disabled={pending}>
         {pending ? "Signing in…" : "Sign in"}
       </Button>
