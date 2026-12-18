@@ -160,7 +160,7 @@ Live run:
 4. Send, pacing calls at least 250 ms apart, which is within Resend's default 10 requests per second.
 5. Record the outcome with `complete_report_email`. The database owns backoff, attempt limits, deadlines and the idempotency window.
 
-After a rate limit, a provider outage or misconfiguration, or 90 seconds, the run stops starting sends. It records the rest as not sent (`rate_limited`), so they retry with backoff rather than waiting for their leases to expire, which the database would treat as uncertain. Because the database counts each claim as an attempt, each deferred email uses one of its five attempts; see the technical debt record. If the database itself becomes unreachable mid-run, leases expire after five minutes and the next claim retries those emails as uncertain, so no lease is held indefinitely.
+After a rate limit, a provider outage or misconfiguration, or 90 seconds, the run stops starting sends. It records the rest as not sent (`rate_limited`), so they retry with backoff rather than waiting for their leases to expire, which the database would treat as uncertain. Because the database counts each claim as an attempt, each deferred email uses one of its five attempts. This is a blocker before live email activation: live sending must not be enabled until a reviewed forward migration stops deferral from using attempts; see the technical debt record. If the database itself becomes unreachable mid-run, leases expire after five minutes and the next claim retries those emails as uncertain, so no lease is held indefinitely.
 
 | Resend response | Recorded outcome | Run continues |
 | --- | --- | --- |
@@ -222,7 +222,7 @@ On December 17, 2026:
 
 #### Proposed M4-03E2 deployment procedure
 
-Each hosted step needs owner authorization, and real sending also needs a privacy notice, a verified sending domain and the December Next.js security review.
+Each hosted step needs owner authorization. Real sending also needs a privacy notice, a verified sending domain, the merged SEC-01 Next.js security upgrade and the fix for deferred-email attempt counting, which blocks live activation.
 
 1. Confirm a clean, reviewed commit; in the owner's terminal set `$devRef`; run `pnpm exec supabase migration list "--remote=$devRef"`.
 2. Deploy `send-report-emails` with no secrets, so it runs in dry run. Confirm that the CLI bundles the shared modules under `src/lib`; if it does not, bundle them into the function directory in a reviewed build step. Confirm `verify_jwt` is off and the platform's wall-clock and CPU limits.

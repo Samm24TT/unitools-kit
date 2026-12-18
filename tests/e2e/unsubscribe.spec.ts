@@ -101,6 +101,11 @@ test("one-click unsubscribe accepts only POST", async ({ request }) => {
   expect(get.headers().allow).toBe("POST");
   expect(await state(request)).toEqual({ enabled: true, unsubscribeCalls: 0 });
 
+  const head = await request.head(`/unsubscribe/one-click?token=${token}`);
+  expect(head.status()).toBe(405);
+  expect(await head.body()).toHaveLength(0);
+  expect(await state(request)).toEqual({ enabled: true, unsubscribeCalls: 0 });
+
   const malformed = await request.post(`/unsubscribe/one-click?token=nope`, {
     form: { "List-Unsubscribe": "One-Click" },
   });

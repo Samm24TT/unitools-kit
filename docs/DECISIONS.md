@@ -232,6 +232,32 @@ On December 17, 2026, the product owner reviewed the unsubscribe confirmation pa
 
 Nothing is deployed, no secret, provider or domain is configured, and no hosted data or setting changed. See the [sender record](../supabase/README.md#m4-03e1-weekly-email-sender) for verification and the proposed M4-03E2 procedure.
 
+## M4-03E1 closure
+
+M4-03E1 closed after engineering acceptance, the protected [PR #11](https://github.com/Samm24TT/unitools-kit/pull/11) squash merge at `90227cb539ccfe952c4aea71ee4ad27cc83cd091` with a tree identical to the approved head `ed424fe1e8c504c403380889b8a293417f1a7d11`, and successful post-merge CI. Before the merge, the required check failed once because a browser test server could not bind its port, which lay inside the Linux ephemeral port range; the test ports moved to 31731–31735. Deferred-email attempt counting is a blocker before live email activation. The naturally finalized report check for the retained fictional account after 21 December 2026 remains a release verification requirement.
+
+## SEC-01 December Next.js security maintenance
+
+On December 15, 2026, Next.js published eight advisories, all affecting `>= 16.0.0, <= 16.5.1` and fixed in 16.5.2. SEC-01 reviewed them on December 19, 2026 from the [Next.js repository advisories](https://github.com/vercel/next.js/security/advisories), the 16.5.2 and 16.5.3 release notes and the [Next.js security notice](https://nextjs.org/blog/upcoming-nextjs-security-release-december-2026), against the application at `90227cb539ccfe952c4aea71ee4ad27cc83cd091`, which used the affected 16.5.0.
+
+| Advisory | Severity | Applicability to UniTools Kit |
+| --- | --- | --- |
+| [GHSA-4f2j-f7g9-g3gf](https://github.com/vercel/next.js/security/advisories/GHSA-4f2j-f7g9-g3gf) (CVE-2026-154798), platform credential disclosure via Server Action redirect chains | High | Not exploitable. It needs Vercel hosting and a Server Action that redirects through an application route to an external origin. Nothing is deployed, and every action and page redirects only to fixed internal paths. Vercel remains the preferred host, so the fix matters before deployment. |
+| [GHSA-rq6j-fh97-5944](https://github.com/vercel/next.js/security/advisories/GHSA-rq6j-fh97-5944) (CVE-2026-154808), `distDir` inside a served folder exposes Server Action keys | High | Not applicable. The build uses the default `.next` directory and there is no `public` folder. |
+| [GHSA-88fg-wmqf-r2vf](https://github.com/vercel/next.js/security/advisories/GHSA-88fg-wmqf-r2vf) (CVE-2026-154801), automatic HEAD handling of streaming Route Handlers | High | Not applicable. Neither Route Handler streams: the preview email returns a fixed body behind the preview flag, and one-click unsubscribe answers GET and HEAD with a fixed 405. |
+| [GHSA-8887-pcm3-cj28](https://github.com/vercel/next.js/security/advisories/GHSA-8887-pcm3-cj28) (CVE-2026-154800), crafted TIFF in Image Optimization | High | Not exploitable. The application does not use `next/image` and serves no same-origin route of user-supplied image bytes. |
+| [GHSA-7v27-pfr2-q832](https://github.com/vercel/next.js/security/advisories/GHSA-7v27-pfr2-q832) (CVE-2026-154799), PNG denial of service in Image Optimization | High | Not applicable. No remote image sources are configured, and the optimizer refuses remote URLs. |
+| [GHSA-v7pf-f7p7-pj9g](https://github.com/vercel/next.js/security/advisories/GHSA-v7pf-f7p7-pj9g) (CVE-2026-154810), XSS via cross-origin link prefetch | Medium | Not exploitable. The App Router is used, but every `Link` target is a fixed internal path whose query values are URL-encoded, and sign-in ignores external return destinations. |
+| [GHSA-v3w4-h9c5-whmh](https://github.com/vercel/next.js/security/advisories/GHSA-v3w4-h9c5-whmh) (CVE-2026-154809), proxy authorization bypass via duplicate query parameters | Medium | Not applicable. The Proxy matches paths only and only refreshes sessions; every protected page and Server Action verifies identity on the server, and RLS enforces ownership. |
+| [GHSA-ccxq-p9j9-rxm5](https://github.com/vercel/next.js/security/advisories/GHSA-ccxq-p9j9-rxm5) (CVE-2026-154807), Turbopack font fetching trusts compromised certificate authorities | Medium | Not applicable. Fonts load through `next/font/local`; nothing is fetched from Google Fonts at build time. |
+
+Decisions:
+
+- No advisory was exploitable in the current configuration, so no application code changed. The installed version was nonetheless affected by all eight, and several depend on deployment choices not yet made, so the upgrade is required before deployment.
+- Next.js and `@next/eslint-plugin-next` are pinned exactly to 16.5.3, the current stable Active LTS release, which includes the 16.5.2 fixes and adds only backported maintenance. Both releases were published on December 17, 2026 with npm provenance, and pnpm's release-age and supply-chain checks passed. The Node.js 20.9 engine floor, the React 18.2 or 19 peer range and the Playwright 1.51.1 peer floor are unchanged and met. The lockfile changes only the `next`, `@next/env`, `@next/swc-*` and `@next/eslint-plugin-next` versions; no other dependency changed.
+- Regression tests pin the conditions above: the default output directory, no image configuration or `next/image`, local fonts only, path-only Proxy matchers, fixed internal redirect targets and non-streaming Route Handlers. Browser tests confirm that repeated query parameters still send anonymous requests to sign-in, that the image optimizer refuses remote URLs, and that a HEAD request to one-click unsubscribe changes nothing.
+- On December 19, 2026, GitHub's global advisory database, which `pnpm audit` uses, did not yet list these advisories. Future security reviews check the repository advisories directly.
+
 ## Proposed engineering decisions
 
 | Proposal | Intended use |
