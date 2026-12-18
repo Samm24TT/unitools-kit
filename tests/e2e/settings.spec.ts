@@ -1,10 +1,10 @@
 import { expect, test, type Page } from "@playwright/test";
 
-// The default auth app server (41734) runs without email delivery; the same
+// The default auth app server (31734) runs without email delivery; the same
 // credential-free fixture also backs a server with delivery configured.
 // Cookies are shared across ports on 127.0.0.1, so one sign-in covers both.
-const configured = "http://127.0.0.1:41735";
-const fixture = "http://127.0.0.1:41733";
+const configured = "http://127.0.0.1:31735";
+const fixture = "http://127.0.0.1:31733";
 
 async function signIn(page: Page) {
   await page.goto("/login");

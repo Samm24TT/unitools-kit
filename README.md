@@ -203,7 +203,7 @@ node tests/fixtures/auth-server.mjs
 In the second terminal, set the fictional environment, build, then start the app on loopback:
 
 ```powershell
-$env:NEXT_PUBLIC_SUPABASE_URL = 'http://127.0.0.1:41733'; $env:NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_localFictionalFixtureKey'; $env:ENABLE_UI_PREVIEW = 'true'; $env:NEXT_TELEMETRY_DISABLED = '1'
+$env:NEXT_PUBLIC_SUPABASE_URL = 'http://127.0.0.1:31733'; $env:NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_localFictionalFixtureKey'; $env:ENABLE_UI_PREVIEW = 'true'; $env:NEXT_TELEMETRY_DISABLED = '1'
 ```
 
 ```powershell
@@ -229,7 +229,7 @@ pnpm exec playwright install chromium
 pnpm verify
 ```
 
-Vitest discovers Node.js tests in `tests/unit`. Playwright discovers browser specs in `tests/e2e` and launches isolated preview-disabled and preview-enabled production servers on `loopback ports 41731 and 41732`. The browser scripts build the application before starting the server. `pnpm verify` uses that build for its browser step. Playwright writes ignored artifacts to `test-results/playwright` and its HTML report to `playwright-report`.
+Vitest discovers Node.js tests in `tests/unit`. Playwright discovers browser specs in `tests/e2e` and launches isolated preview-disabled and preview-enabled production servers on `loopback ports 31731 and 31732`. The browser scripts build the application before starting the server. `pnpm verify` uses that build for its browser step. Playwright writes ignored artifacts to `test-results/playwright` and its HTML report to `playwright-report`.
 
 | Script | What it does |
 | --- | --- |

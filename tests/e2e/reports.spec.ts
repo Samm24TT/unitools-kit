@@ -238,7 +238,7 @@ test("the current report stays live across clock skew, boundaries and new accoun
 }) => {
   // The fixture simulates the database clock; always restore real time.
   const clock = (mode: string) =>
-    page.request.post("http://127.0.0.1:41733/__fixture/report-clock", {
+    page.request.post("http://127.0.0.1:31733/__fixture/report-clock", {
       data: { mode },
     });
   await signIn(page);

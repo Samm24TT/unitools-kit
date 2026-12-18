@@ -2,7 +2,7 @@ import { expect, test, type APIRequestContext } from "@playwright/test";
 
 // The credential-free fixture plays the database. The token is fictional and
 // has the shape the sender issues: 43 base64url characters.
-const fixture = "http://127.0.0.1:41733";
+const fixture = "http://127.0.0.1:31733";
 const token = "FictionalUnsubscribeToken_0123456789abcdefg";
 const otherToken = "AnotherFictionalToken_0123456789abcdefghijk";
 
