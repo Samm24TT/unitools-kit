@@ -50,7 +50,7 @@ The pinned [package manifest](package.json) and lockfile record the installed ve
 
 | Package | Version |
 | --- | --- |
-| Next.js and its ESLint plugin | 16.5.0 |
+| Next.js and its ESLint plugin | 16.5.3 |
 | React and React DOM | 19.3.1 |
 | TypeScript | 5.9.3 |
 | Tailwind CSS and its Turbopack adapter | 4.3.5 |

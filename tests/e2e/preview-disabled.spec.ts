@@ -51,3 +51,25 @@ test("planner requires a verified session on the default server", async ({ reque
     expect(response.headers()["cache-control"]).toContain("no-store");
   }
 });
+
+test("repeated query parameters never bypass the session check", async ({ request }) => {
+  for (const path of [
+    "/dashboard?view=a&view=b",
+    "/tasks?filter=open&filter=done",
+    "/planner?week=2026-12-14&week=2026-12-21",
+    "/reports?period=2026-12-13T16:00:00.000Z&period=2026-12-06T16:00:00.000Z",
+    "/settings?tab=a&tab=b",
+  ]) {
+    const response = await request.get(path, { maxRedirects: 0 });
+    expect(response.status(), path).toBe(307);
+    expect(response.headers().location, path).toBe("/login");
+    expect(response.headers()["cache-control"], path).toContain("no-store");
+  }
+});
+
+test("the image optimizer refuses remote sources", async ({ request }) => {
+  const response = await request.get(
+    "/_next/image?url=https%3A%2F%2Fexample.com%2Fphoto.png&w=64&q=75",
+  );
+  expect(response.status()).toBe(400);
+});
