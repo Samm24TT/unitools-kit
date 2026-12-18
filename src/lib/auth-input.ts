@@ -73,17 +73,3 @@ export function parseNewPassword(form: FormData) {
     fields.confirm = "The passwords do not match.";
   return Object.keys(fields).length ? { fields } : { password: password as string };
 }
-
-/** Reads the session id from an access token the Auth service just returned. */
-export function accessTokenSessionId(accessToken: string | undefined) {
-  try {
-    const payload = JSON.parse(
-      Buffer.from(accessToken?.split(".")[1] ?? "", "base64url").toString("utf8"),
-    ) as { session_id?: unknown };
-    return typeof payload.session_id === "string" && payload.session_id
-      ? payload.session_id
-      : null;
-  } catch {
-    return null;
-  }
-}

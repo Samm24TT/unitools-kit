@@ -13,7 +13,7 @@ type AuthState = {
   verifyCalls: number;
   recoverRequests: string[];
   passwordChanges: string[];
-  signOutOthers: number;
+  signOuts: string[];
 };
 
 const arrange = (request: APIRequestContext, data: object) =>
@@ -149,19 +149,30 @@ test("an invitation sets a first password and a scanner cannot use the link", as
   await page.keyboard.press("Space");
   await expect(first).toHaveAttribute("type", "password");
 
+  const linkSession = await context.cookies();
   await choosePassword(page, "invitee-first-password");
   await expect(page.getByRole("heading", { name: "Password saved" })).toBeVisible();
+  // Other sessions end, then the link session is replaced by an ordinary one.
   expect(await state(request)).toMatchObject({
     passwordChanges: [invitee],
-    signOutOthers: 1,
+    signOuts: ["others", "local"],
   });
 
-  // The page works once: a later visit offers no way to change the password.
+  // The permission works once: the new session has none.
   await page.goto("/auth/set-password");
   await expect(
     page.getByRole("heading", { name: "Open your emailed link" }),
   ).toBeVisible();
   await expect(page.getByLabel("New password", { exact: true })).toHaveCount(0);
+
+  // A copy of the link session, replayed, no longer works at all.
+  const ordinary = await context.cookies();
+  await context.clearCookies();
+  await context.addCookies(linkSession);
+  await page.goto("/auth/set-password");
+  await expect(page).toHaveURL(/\/login$/);
+  await context.clearCookies();
+  await context.addCookies(ordinary);
 
   // The new password signs the invited account in; the link is spent.
   await context.clearCookies();
@@ -268,9 +279,25 @@ test("only the session an emailed link verified may choose a password", async ({
     page.getByRole("heading", { name: "Open your emailed link" }),
   ).toBeVisible();
   await expect(page.getByLabel("New password", { exact: true })).toHaveCount(0);
+
+  // A cookie claiming the permission, as an earlier design used, grants nothing.
+  await context.addCookies([
+    {
+      name: "unitools-password-setup",
+      value: "fixture-session-main",
+      domain: "127.0.0.1",
+      path: "/auth",
+    },
+  ]);
+  await page.reload();
+  await expect(
+    page.getByRole("heading", { name: "Open your emailed link" }),
+  ).toBeVisible();
+  await expect(page.getByLabel("New password", { exact: true })).toHaveCount(0);
   await context.clearCookies();
 
-  // The marker belongs to one session: after a new sign-in it no longer applies.
+  // The permission belongs to the session the link signed in: after a new
+  // sign-in it no longer applies.
   await send(request, recoveryHash, "recovery", member);
   await openLink(page, "recovery", recoveryHash);
   await expect(page.getByRole("heading", { name: "Choose a password" })).toBeVisible();
@@ -341,4 +368,26 @@ test("link pages keep the token private and reflow on narrow screens", async ({
   await page.getByRole("link", { name: "Back to sign in" }).click();
   await expect(page).toHaveURL(/\/login$/);
   expect(await page.evaluate(() => document.referrer)).toBe("");
+});
+
+test("the permission to choose a password lasts fifteen minutes from the link", async ({
+  page,
+  request,
+}) => {
+  await send(request, recoveryHash, "recovery", member);
+  await arrange(request, { linkAgeSeconds: 901 });
+  await openLink(page, "recovery", recoveryHash);
+  await expect(page).toHaveURL(/\/auth\/set-password$/);
+  await expect(
+    page.getByRole("heading", { name: "Open your emailed link" }),
+  ).toBeVisible();
+  await expect(page.getByLabel("New password", { exact: true })).toHaveCount(0);
+
+  // A link used a few minutes ago still works.
+  await arrange(request, { reset: true });
+  await send(request, recoveryHash, "recovery", member);
+  await arrange(request, { linkAgeSeconds: 840 });
+  await page.context().clearCookies();
+  await openLink(page, "recovery", recoveryHash);
+  await expect(page.getByRole("heading", { name: "Choose a password" })).toBeVisible();
 });

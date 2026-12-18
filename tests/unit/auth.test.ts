@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { parseLogin } from "@/lib/auth-input";
 import { signIn } from "@/app/login/actions";
 import { signOut } from "@/app/dashboard/actions";
-import { verifiedUserId } from "@/lib/auth";
+import { verifiedSession, verifiedUserId } from "@/lib/auth";
 
 const { createClient, redirect } = vi.hoisted(() => ({
   createClient: vi.fn(),
@@ -81,5 +81,45 @@ describe("server authentication", () => {
     expect(logout).toHaveBeenCalledWith({ scope: "local" });
     logout.mockResolvedValue({ error: new Error("provider unavailable") });
     await expect(signOut()).rejects.toThrow("/dashboard?signout=failed");
+  });
+
+  it("reads when an emailed link signed the session in from the signed claims", async () => {
+    const claims = (amr: unknown) => ({
+      data: { claims: { sub: "u1", email: "a@example.com", amr } },
+      error: null,
+    });
+    const session = (amr: unknown) => {
+      createClient.mockResolvedValue({
+        auth: { getClaims: vi.fn().mockResolvedValue(claims(amr)) },
+      });
+      return verifiedSession();
+    };
+    expect(await session([{ method: "password", timestamp: 100 }])).toEqual({
+      userId: "u1",
+      email: "a@example.com",
+      linkVerifiedAt: null,
+    });
+    const linked = await session([
+      { method: "recovery", timestamp: 100 },
+      { method: "token_refresh", timestamp: 900 },
+      { method: "invite", timestamp: 300 },
+    ]);
+    expect(linked?.linkVerifiedAt).toBe(300);
+    for (const odd of [undefined, "recovery", [null, 7, { method: "recovery" }]])
+      expect((await session(odd))?.linkVerifiedAt).toBeNull();
+    expect(
+      (await session([{ method: "recovery", timestamp: "100" }]))?.linkVerifiedAt,
+    ).toBeNull();
+  });
+
+  it("gives no session without verified claims", async () => {
+    createClient.mockResolvedValue(null);
+    expect(await verifiedSession()).toBeNull();
+    createClient.mockResolvedValue({
+      auth: {
+        getClaims: vi.fn().mockResolvedValue({ data: null, error: new Error("x") }),
+      },
+    });
+    expect(await verifiedSession()).toBeNull();
   });
 });

@@ -1,39 +1,25 @@
 import { AuthApiError, AuthRetryableFetchError } from "@supabase/supabase-js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { passwordSetupOpen, passwordSetupWindowSeconds } from "@/lib/password-setup";
 import { requestPasswordReset } from "@/app/forgot-password/actions";
 import { confirmEmailLink } from "@/app/auth/confirm/actions";
 import { setPassword } from "@/app/auth/set-password/actions";
-import {
-  accessTokenSessionId,
-  parseEmailLink,
-  parseNewPassword,
-  parseResetRequest,
-} from "@/lib/auth-input";
+import { parseEmailLink, parseNewPassword, parseResetRequest } from "@/lib/auth-input";
 
-const { createClient, redirect, verifiedSession, armed, arm, clear } = vi.hoisted(() => ({
+const { createClient, redirect, verifiedSession } = vi.hoisted(() => ({
   createClient: vi.fn(),
   redirect: vi.fn((path: string) => {
     throw new Error(`redirect:${path}`);
   }),
   verifiedSession: vi.fn(),
-  armed: vi.fn(),
-  arm: vi.fn(),
-  clear: vi.fn(),
 }));
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/supabase/server", () => ({ createServerSupabaseClient: createClient }));
 vi.mock("next/navigation", () => ({ redirect }));
 vi.mock("@/lib/auth", () => ({ verifiedSession }));
-vi.mock("@/lib/password-setup", () => ({
-  armPasswordSetup: arm,
-  passwordSetupArmed: armed,
-  clearPasswordSetup: clear,
-}));
 
 const hash = "a".repeat(56);
-const sessionId = "6f1b7c52-1111-4222-8333-444455556666";
-const jwt = (claims: object) =>
-  `e30.${Buffer.from(JSON.stringify(claims)).toString("base64url")}.sig`;
+const now = () => Math.floor(Date.now() / 1000);
 
 function form(values: Partial<Record<string, string>>) {
   const data = new FormData();
@@ -86,12 +72,6 @@ describe("input parsing", () => {
     ).toEqual({
       password: "a".repeat(72),
     });
-  });
-
-  it("reads the session id from a token and tolerates anything else", () => {
-    expect(accessTokenSessionId(jwt({ session_id: sessionId }))).toBe(sessionId);
-    for (const bad of [undefined, "", "x", jwt({}), jwt({ session_id: 7 }), "a.%%%.c"])
-      expect(accessTokenSessionId(bad)).toBeNull();
   });
 });
 
@@ -155,11 +135,8 @@ describe("emailed link verification", () => {
   };
   const link = form({ type: "invite", token_hash: hash });
 
-  it("verifies once, arms the new session and sends the student to a fixed page", async () => {
-    const verifyOtp = verify({
-      data: { session: { access_token: jwt({ session_id: sessionId }) } },
-      error: null,
-    });
+  it("verifies once and sends the student to a fixed page", async () => {
+    const verifyOtp = verify({ data: { session: { access_token: "t" } }, error: null });
     await expect(confirmEmailLink({}, link)).rejects.toThrow(
       "redirect:/auth/set-password",
     );
@@ -167,7 +144,6 @@ describe("emailed link verification", () => {
       type: "invite",
       token_hash: hash,
     });
-    expect(arm).toHaveBeenCalledExactlyOnceWith(sessionId);
   });
 
   it("never contacts Auth for a malformed or unsupported link", async () => {
@@ -179,10 +155,9 @@ describe("emailed link verification", () => {
     ])
       expect(await confirmEmailLink({}, form(values))).toHaveProperty("error");
     expect(verifyOtp).not.toHaveBeenCalled();
-    expect(arm).not.toHaveBeenCalled();
   });
 
-  it("refuses expired, used and unverifiable tokens without arming anything", async () => {
+  it("refuses expired, used and unverifiable tokens", async () => {
     verify({
       data: { session: null },
       error: new AuthApiError("expired", 403, "otp_expired"),
@@ -190,25 +165,41 @@ describe("emailed link verification", () => {
     expect(await confirmEmailLink({}, link)).toEqual({
       error: "This link is invalid, expired or has already been used.",
     });
-    // A session without an id cannot be tied to the password page.
-    verify({ data: { session: { access_token: jwt({}) } }, error: null });
+    verify({ data: { session: null }, error: null });
     expect(await confirmEmailLink({}, link)).toHaveProperty("error");
     verify({ data: { session: null }, error: new AuthRetryableFetchError("offline", 0) });
     expect(await confirmEmailLink({}, link)).toEqual({
       error: "Verification is unavailable. Try again later.",
     });
-    expect(arm).not.toHaveBeenCalled();
     expect(redirect).not.toHaveBeenCalled();
+  });
+});
+
+describe("the password-setup window", () => {
+  const at = 1_800_000_000;
+  const clock = at * 1000;
+  it("opens only for a recent link sign-in, never for an ordinary one", () => {
+    expect(passwordSetupOpen(null, clock)).toBe(false);
+    expect(passwordSetupOpen(at, clock)).toBe(true);
+    expect(passwordSetupOpen(at - passwordSetupWindowSeconds, clock)).toBe(true);
+    expect(passwordSetupOpen(at - passwordSetupWindowSeconds - 1, clock)).toBe(false);
+    expect(passwordSetupOpen(at - 24 * 3600, clock)).toBe(false);
+    // An instant in the future is not trusted.
+    expect(passwordSetupOpen(at + 3600, clock)).toBe(false);
   });
 });
 
 describe("setting a password", () => {
   const password = form({ password: "a new password", confirm: "a new password" });
+  const fresh = { userId: "u", email: "a@example.com", linkVerifiedAt: now() - 30 };
   const client = (updateOutcome: unknown = { data: {}, error: null }) => {
     const updateUser = vi.fn().mockResolvedValue(updateOutcome);
     const signOut = vi.fn().mockResolvedValue({ error: null });
-    createClient.mockResolvedValue({ auth: { updateUser, signOut } });
-    return { updateUser, signOut };
+    const signInWithPassword = vi
+      .fn()
+      .mockResolvedValue({ data: { session: {} }, error: null });
+    createClient.mockResolvedValue({ auth: { updateUser, signOut, signInWithPassword } });
+    return { updateUser, signOut, signInWithPassword };
   };
 
   it("changes nothing without a verified session", async () => {
@@ -218,38 +209,31 @@ describe("setting a password", () => {
     expect(updateUser).not.toHaveBeenCalled();
   });
 
-  it("changes nothing from a session an emailed link did not verify", async () => {
+  it("changes nothing unless an emailed link signed the session in recently", async () => {
     const { updateUser } = client();
-    verifiedSession.mockResolvedValue({ userId: "u", sessionId, email: "a@example.com" });
-    armed.mockResolvedValue(false);
-    expect(await setPassword({}, password)).toHaveProperty("error");
-    verifiedSession.mockResolvedValue({ userId: "u", sessionId: null, email: null });
-    expect(await setPassword({}, password)).toHaveProperty("error");
+    for (const linkVerifiedAt of [
+      null,
+      now() - passwordSetupWindowSeconds - 5,
+      now() + 7200,
+    ]) {
+      verifiedSession.mockResolvedValue({ ...fresh, linkVerifiedAt });
+      expect(await setPassword({}, password)).toHaveProperty("error");
+    }
     expect(updateUser).not.toHaveBeenCalled();
-  });
-
-  it("checks the session's marker against its own id", async () => {
-    client();
-    verifiedSession.mockResolvedValue({ userId: "u", sessionId, email: null });
-    armed.mockResolvedValue(false);
-    await setPassword({}, password);
-    expect(armed).toHaveBeenCalledWith(sessionId);
   });
 
   it("validates before contacting Auth", async () => {
     const { updateUser } = client();
-    verifiedSession.mockResolvedValue({ userId: "u", sessionId, email: null });
-    armed.mockResolvedValue(true);
+    verifiedSession.mockResolvedValue(fresh);
     expect(
       await setPassword({}, form({ password: "a new password", confirm: "other one" })),
     ).toHaveProperty("fields.confirm");
     expect(updateUser).not.toHaveBeenCalled();
   });
 
-  it("sets only the password, signs out other sessions and ends setup", async () => {
-    const { updateUser, signOut } = client();
-    verifiedSession.mockResolvedValue({ userId: "u", sessionId, email: null });
-    armed.mockResolvedValue(true);
+  it("sets the session's own password, then replaces the link session", async () => {
+    const { updateUser, signOut, signInWithPassword } = client();
+    verifiedSession.mockResolvedValue(fresh);
     await expect(
       setPassword(
         {},
@@ -262,19 +246,43 @@ describe("setting a password", () => {
       ),
     ).rejects.toThrow("redirect:/auth/set-password?updated=1");
     expect(updateUser).toHaveBeenCalledExactlyOnceWith({ password: "a new password" });
-    expect(signOut).toHaveBeenCalledWith({ scope: "others" });
-    expect(clear).toHaveBeenCalledOnce();
+    expect(signOut.mock.calls).toEqual([[{ scope: "others" }], [{ scope: "local" }]]);
+    expect(signInWithPassword).toHaveBeenCalledExactlyOnceWith({
+      email: "a@example.com",
+      password: "a new password",
+    });
   });
 
-  it("reports Auth refusals without ending setup", async () => {
-    verifiedSession.mockResolvedValue({ userId: "u", sessionId, email: null });
-    armed.mockResolvedValue(true);
-    client({ data: {}, error: new AuthApiError("same", 422, "same_password") });
-    expect(await setPassword({}, password)).toHaveProperty("fields.password");
-    client({ data: {}, error: new AuthApiError("weak", 422, "weak_password") });
-    expect(await setPassword({}, password)).toHaveProperty("fields.password");
-    client({ data: {}, error: new AuthApiError("down", 500, "unexpected_failure") });
+  it("falls back to sign-in when the new session cannot start", async () => {
+    const { signInWithPassword } = client();
+    verifiedSession.mockResolvedValue(fresh);
+    signInWithPassword.mockResolvedValue({ data: { session: null }, error: null });
+    await expect(setPassword({}, password)).rejects.toThrow("redirect:/login");
+    verifiedSession.mockResolvedValue({ ...fresh, email: null });
+    await expect(setPassword({}, password)).rejects.toThrow("redirect:/login");
+  });
+
+  it("does not claim success when the link session cannot be closed", async () => {
+    const { signOut, signInWithPassword } = client();
+    verifiedSession.mockResolvedValue(fresh);
+    signOut
+      .mockResolvedValueOnce({ error: null })
+      .mockResolvedValueOnce({ error: new AuthRetryableFetchError("offline", 0) });
     expect(await setPassword({}, password)).toHaveProperty("error");
-    expect(clear).not.toHaveBeenCalled();
+    expect(signInWithPassword).not.toHaveBeenCalled();
+    expect(redirect).not.toHaveBeenCalled();
+  });
+
+  it("reports Auth refusals without ending the session", async () => {
+    verifiedSession.mockResolvedValue(fresh);
+    for (const [refusal, expected] of [
+      [new AuthApiError("same", 422, "same_password"), "fields.password"],
+      [new AuthApiError("weak", 422, "weak_password"), "fields.password"],
+      [new AuthApiError("down", 500, "unexpected_failure"), "error"],
+    ] as const) {
+      const { signOut } = client({ data: {}, error: refusal });
+      expect(await setPassword({}, password)).toHaveProperty(expected);
+      expect(signOut).not.toHaveBeenCalled();
+    }
   });
 });

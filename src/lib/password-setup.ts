@@ -1,28 +1,19 @@
-import "server-only";
-import { cookies } from "next/headers";
+/**
+ * How long after an emailed invitation or recovery link was verified a
+ * session may set a password without the current one.
+ */
+export const passwordSetupWindowSeconds = 900;
 
 /**
- * Marks the one session that an emailed invitation or recovery link just
- * verified. Only that session may set a password without the current one, so a
- * session from an ordinary sign-in, or from before the link, cannot. The value
- * is the session id, which a new sign-in always changes.
+ * Whether a session may set a password now. The instant comes from the
+ * `amr` claim of the session's access token, which the Auth service signs and
+ * the server verifies on every request, so it is bound to that account and
+ * session and cannot be forged by the browser. It is null for a session that
+ * did not come from a link, such as an ordinary sign-in.
  */
-const name = "unitools-password-setup";
-
-export async function armPasswordSetup(sessionId: string) {
-  (await cookies()).set(name, sessionId, {
-    httpOnly: true,
-    sameSite: "lax",
-    secure: process.env.NODE_ENV === "production",
-    path: "/auth",
-    maxAge: 3600,
-  });
-}
-
-export async function passwordSetupArmed(sessionId: string) {
-  return (await cookies()).get(name)?.value === sessionId;
-}
-
-export async function clearPasswordSetup() {
-  (await cookies()).set(name, "", { path: "/auth", maxAge: 0 });
+export function passwordSetupOpen(linkVerifiedAt: number | null, nowMs = Date.now()) {
+  if (linkVerifiedAt === null) return false;
+  const age = nowMs / 1000 - linkVerifiedAt;
+  // A little skew is tolerated; a future instant is not trusted.
+  return age >= -60 && age <= passwordSetupWindowSeconds;
 }

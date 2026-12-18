@@ -19,8 +19,17 @@ const token = (exp, claims = {}) =>
     encode({ sub: user.id, exp, aud: "authenticated", ...claims }),
     "ZmljdGlvbmFs",
   ].join(".");
+// The Auth service records how each session was signed in, with the instant,
+// in the token's signed amr claim. Invitation and recovery links add their type.
+const amr = (method, ageSeconds = 0) => [
+  { method, timestamp: Math.floor(Date.now() / 1000) - ageSeconds },
+];
 const current = () =>
-  token(4102444800, { session_id: "fixture-session-main", email: user.email });
+  token(4102444800, {
+    session_id: "fixture-session-main",
+    email: user.email,
+    amr: [{ method: "password", timestamp: 1767225600 }],
+  });
 
 // Accounts and sessions for invitation and recovery. The data accounts above
 // belong to the main student, whose token alone reaches the Data API; the other
@@ -49,14 +58,15 @@ const resetAuth = () => {
     verifyCalls: 0,
     recoverRequests: [],
     passwordChanges: [],
-    signOutOthers: 0,
+    signOuts: [],
+    linkAgeSeconds: 0,
     recoverMode: "ok",
   });
 };
 resetAuth();
 // A session for an account, as the Auth service issues one after sign-in or a
 // verified email link. The main student keeps one fixed token.
-function issueSession(account) {
+function issueSession(account, method = "password", ageSeconds = 0) {
   const accessToken =
     account.user.id === user.id
       ? current()
@@ -64,6 +74,7 @@ function issueSession(account) {
           sub: account.user.id,
           session_id: randomUUID(),
           email: account.user.email,
+          amr: amr(method, ageSeconds),
         });
   sessions.set(accessToken, account);
   return {
@@ -376,6 +387,8 @@ createServer(async (req, res) => {
     const body = JSON.parse(raw);
     if (body.reset) resetAuth();
     if (body.recoverMode) authState.recoverMode = body.recoverMode;
+    // How long ago the next verified link counts as having signed in.
+    if ("linkAgeSeconds" in body) authState.linkAgeSeconds = body.linkAgeSeconds;
     for (const link of body.links ?? [])
       links.set(link.tokenHash, {
         type: link.type,
@@ -666,7 +679,11 @@ createServer(async (req, res) => {
         msg: "Email link is invalid or has expired",
       });
     link.used = true;
-    return reply(res, 200, issueSession(accounts.get(link.email)));
+    return reply(
+      res,
+      200,
+      issueSession(accounts.get(link.email), link.type, authState.linkAgeSeconds),
+    );
   }
   // A recovery request answers alike for every address, as the real service
   // does, unless a test makes it refuse or fail.
@@ -708,7 +725,15 @@ createServer(async (req, res) => {
   }
   if (url.pathname === "/auth/v1/user") return reply(res, 200, account.user);
   if (url.pathname === "/auth/v1/logout" && req.method === "POST") {
-    if (url.searchParams.get("scope") === "others") authState.signOutOthers += 1;
+    // Signing out revokes sessions, except the main student's fixed token.
+    const scope = url.searchParams.get("scope") ?? "global";
+    authState.signOuts.push(scope);
+    for (const [other, owner] of sessions) {
+      if (owner !== account || other === current()) continue;
+      const revoked =
+        scope === "global" || (scope === "others" ? other !== bearer : other === bearer);
+      if (revoked) sessions.delete(other);
+    }
     res.writeHead(204).end();
     return;
   }

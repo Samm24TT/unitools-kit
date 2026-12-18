@@ -3,7 +3,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { AuthShell, authLink } from "@/components/auth/auth-shell";
 import { verifiedSession } from "@/lib/auth";
-import { passwordSetupArmed } from "@/lib/password-setup";
+import { passwordSetupOpen } from "@/lib/password-setup";
 import { SetPasswordForm } from "./set-password-form";
 
 export const dynamic = "force-dynamic";
@@ -37,7 +37,7 @@ export default async function SetPasswordPage({
         </p>
       </AuthShell>
     );
-  if (!session.sessionId || !(await passwordSetupArmed(session.sessionId)))
+  if (!passwordSetupOpen(session.linkVerifiedAt))
     return (
       <AuthShell
         title="Open your emailed link"

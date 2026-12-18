@@ -6,8 +6,10 @@ M2-03B built the application side. Nothing below has been applied to a hosted pr
 
 1. The owner invites a student in the Supabase Dashboard (Authentication, Users, Invite user). A student who forgot a password asks for a link on `/forgot-password`.
 2. The email links to `<site-url>/auth/confirm?type=…&token_hash=…`. Opening that page only shows a **Continue** button, so mail scanners that follow links with GET cannot use the token up.
-3. Continue is a POST. The server verifies the token with `verifyOtp`, which needs no earlier browser session, signs the student in and allows that one session to choose a password at `/auth/set-password`.
-4. The new password is saved with the verified session and other sessions are signed out. A session from an ordinary sign-in cannot use that page.
+3. Continue is a POST. The server verifies the token with `verifyOtp`, which needs no earlier browser session, and signs the student in. Supabase records that a link did so, with the time, in the session's signed token (the `amr` claim).
+4. `/auth/set-password` and its action accept a new password only from a session with a `recovery` or `invite` entry less than 15 minutes old, so a session from an ordinary sign-in cannot use them. Saving the password signs out other sessions, ends the link session and starts an ordinary one with the new password.
+
+That is the application's own restriction. Supabase Auth itself accepts a password update from any signed-in session called directly with the public publishable key, so the platform settings in section 1 are what stop that.
 
 Registration stays closed. The application never uses a service-role key for any of this, never builds a redirect from a request, and answers every reset request alike.
 
@@ -23,7 +25,8 @@ In the Supabase Dashboard, under Authentication:
 | URL Configuration, Redirect URLs | `<site-url>/auth/confirm` only, one entry per origin. The application passes no redirect, so nothing else is needed. |
 | Sign In / Providers, Email, Minimum password length | 8 (the application also requires 8) |
 | Sign In / Providers, Email, Email OTP expiration | 3600 seconds or less. This is how long an emailed link works. |
-| Sign In / Providers, Email, Secure password change | On |
+| Email provider, require the current password to change a password (CLI config: `require_current_password`) | On. Supabase then asks for the current password unless the session was signed in by a recovery link, one-time password or magic link. |
+| Email provider, Secure password change (CLI config: `secure_password_change`) | On. Supabase then asks for reauthentication or a recent sign-in. |
 | Notifications, Password changed | On (optional) |
 
 ## 2. Email templates
@@ -69,10 +72,13 @@ Use a fictional address the owner can read and a fictional account. Do not use a
 - [ ] Sign-up and anonymous sign-ins are off; the Site URL and Redirect URLs match section 1.
 - [ ] Both templates are pasted from section 2 and SMTP is working.
 - [ ] Invite the fictional address. In a clean browser, open the link: the page shows **Continue** and nothing else changes. Fetch the same link with `curl`; the link still works afterwards.
-- [ ] Continue, choose a password twice, and sign in with it. Confirm the account sees only its own data.
+- [ ] Both password-update settings in section 1 exist in the hosted project and are on. If either does not, tell the engineer: the application restriction then is the only guard against a direct API call.
+- [ ] Continue and check that the page offers the password form. Supabase must record `recovery` or `invite` in the session's `amr` claim for this to work; the credential-free fixture cannot prove it. A normal sign-in must show "Open your emailed link" instead.
+- [ ] Choose a password twice, and sign in with it. Confirm the account sees only its own data.
 - [ ] Open the used link again: the page reports an invalid link.
 - [ ] Request a reset for the account and for an address with no account. Both pages show the same message; only the real address receives an email.
 - [ ] Use the reset link, confirm other sessions are signed out and the old password is refused.
+- [ ] With an ordinary session of the fictional account, try a direct password update through the Auth API without the current password. It must be refused.
 - [ ] Request a reset for an invited address that has not accepted yet, and note which email arrives. If it is the Confirm sign up template, ask the owner whether to support that link type.
 - [ ] Open a reset link while signed in as another account: the page names the link's account.
 - [ ] Hosting and Supabase logs hold no `token_hash`, password or full link.

@@ -14,7 +14,11 @@ export async function verifiedUserId() {
   }
 }
 
-/** The verified identity and the id of the session it came from. */
+/**
+ * The verified identity, plus when an emailed invitation or recovery link
+ * signed this session in, from the signed `amr` claim. Null when the session
+ * came from anything else.
+ */
 export async function verifiedSession() {
   try {
     const client = await createServerSupabaseClient();
@@ -22,11 +26,22 @@ export async function verifiedSession() {
     const { data, error } = await client.auth.getClaims();
     const claims = data?.claims;
     if (error || typeof claims?.sub !== "string" || !claims.sub) return null;
-    const sessionId = (claims as { session_id?: unknown }).session_id;
+    const amr: unknown = (claims as { amr?: unknown }).amr;
+    const instants = (Array.isArray(amr) ? amr : [])
+      .filter(
+        (entry): entry is { method: string; timestamp: number } =>
+          typeof entry === "object" &&
+          entry !== null &&
+          ["recovery", "invite"].includes(
+            (entry as { method?: unknown }).method as string,
+          ) &&
+          Number.isFinite((entry as { timestamp?: unknown }).timestamp),
+      )
+      .map((entry) => entry.timestamp);
     return {
       userId: claims.sub,
-      sessionId: typeof sessionId === "string" && sessionId ? sessionId : null,
       email: typeof claims.email === "string" ? claims.email : null,
+      linkVerifiedAt: instants.length ? Math.max(...instants) : null,
     };
   } catch {
     return null;
