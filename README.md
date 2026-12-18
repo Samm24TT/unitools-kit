@@ -190,6 +190,32 @@ On December 17, 2026, the smoke test ran against a loopback production build of 
 
 The retained fictional account R exists only to verify a naturally finalized report after the 21 December 2026 boundary. It holds one subject and five tasks created on 17 December: a quiz completed on time and later assigned the subject, an essay completed and immediately reopened and still pending with a deadline on 19 December, an undated reading completed, a lab completed before its deadline, and a late lab completed after its deadline. Its expected finalized report for 14–20 December is 5 completions, 4 due tasks with 3 completed and 2 on time, rates of 75% and 50%, 1 overdue at the period end, completions by subject No subject 5, and due progress for the subject 1 of 1 with 1 on time and No subject 2 of 3 with 1 on time. After the boundary, open that period, confirm Final and these figures, change a task and confirm the snapshot is unchanged, then have the owner delete R and confirm with read-only counts that nothing remains. Its credentials and identifiers are not recorded here.
 
+## Settings and weekly email preview
+
+Settings lives at `/settings` and needs a signed-in student. Weekly email enrollment stays disabled unless the server sets `WEEKLY_EMAIL_DELIVERY=enabled`, which must wait until the email sender is configured and approved. Students who already opted in can always opt out.
+
+To preview locally without credentials, use two terminals. `NEXT_PUBLIC_` values are embedded during `pnpm build`, and variables set in the process take precedence over `.env.local`, so set the fictional values in the same terminal before building and keep them for `pnpm start`. In the first terminal, start the fictional Supabase fixture:
+
+```powershell
+node tests/fixtures/auth-server.mjs
+```
+
+In the second terminal, set the fictional environment, build, then start the app on loopback:
+
+```powershell
+$env:NEXT_PUBLIC_SUPABASE_URL = 'http://127.0.0.1:31733'; $env:NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_localFictionalFixtureKey'; $env:ENABLE_UI_PREVIEW = 'true'; $env:NEXT_TELEMETRY_DISABLED = '1'
+```
+
+```powershell
+pnpm build
+```
+
+```powershell
+pnpm start --hostname 127.0.0.1 --port 3000
+```
+
+Sign in at `http://127.0.0.1:3000/login` with the fixture's fictional account `fictional@example.com` and password `fixture-password`, then open Settings from the sidebar or the mobile More sheet. To see enrollment open, also set `$env:WEEKLY_EMAIL_DELIVERY = 'enabled'` before `pnpm start`; it is read at run time, so it needs a restart but not a rebuild. The rendered email is at `http://127.0.0.1:3000/preview/email`, with `?sample=empty` for a period with N/A rates and `?format=text` for the plain-text part. Both use fictional data only, and the preview returns 404 unless `ENABLE_UI_PREVIEW=true`. Never set `ENABLE_UI_PREVIEW` or use the fixture account on a deployment. Rebuild in a fresh terminal before using the hosted settings in `.env.local` again.
+
 ## Formatting and testing
 
 The required `pnpm verify` workflow runs with Supabase variables unset. It uses no Docker engine, Supabase credentials, or running database. Hosted development smoke checks are separate.
@@ -203,7 +229,7 @@ pnpm exec playwright install chromium
 pnpm verify
 ```
 
-Vitest discovers Node.js tests in `tests/unit`. Playwright discovers browser specs in `tests/e2e` and launches isolated preview-disabled and preview-enabled production servers on `loopback ports 41731 and 41732`. The browser scripts build the application before starting the server. `pnpm verify` uses that build for its browser step. Playwright writes ignored artifacts to `test-results/playwright` and its HTML report to `playwright-report`.
+Vitest discovers Node.js tests in `tests/unit`. Playwright discovers browser specs in `tests/e2e` and launches isolated preview-disabled and preview-enabled production servers on `loopback ports 31731 and 31732`. The browser scripts build the application before starting the server. `pnpm verify` uses that build for its browser step. Playwright writes ignored artifacts to `test-results/playwright` and its HTML report to `playwright-report`.
 
 | Script | What it does |
 | --- | --- |
@@ -214,6 +240,15 @@ Vitest discovers Node.js tests in `tests/unit`. Playwright discovers browser spe
 | `pnpm test:e2e` | Build and test the production app in Chromium. |
 | `pnpm test:e2e:ui` | Build and open Playwright UI mode. |
 | `pnpm verify` | Check formatting, lint, types, unit tests, production build, and browser tests. |
+
+Database and Edge runtime checks are separate and need Docker. Apply all migrations in order to a disposable `public.ecr.aws/supabase/postgres:17.12.0.006` container that publishes no ports, then run the suites with its name, in this order. The last one also uses `public.ecr.aws/supabase/edge-runtime:v1.81.0` and `ghcr.io/supabase/postgrest:v16.7` on a temporary internal network without internet access. See the [Supabase notes](supabase/README.md#m4-03e1-weekly-email-sender).
+
+```powershell
+$env:UNITOOLS_TEST_DB_CONTAINER = "<disposable-container>"
+node supabase/tests/run-foundation.mjs
+node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON supabase/tests/run-sender.mjs
+node supabase/tests/run-sender-runtime.mjs
+```
 
 ## Continuous integration
 

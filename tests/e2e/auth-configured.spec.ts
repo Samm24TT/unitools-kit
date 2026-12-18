@@ -108,7 +108,7 @@ test("invalid session cookies never grant workspace access", async ({
   context,
 }) => {
   await context.addCookies([
-    { name: "sb-127-auth-token", value: "base64-invalid", url: "http://127.0.0.1:41734" },
+    { name: "sb-127-auth-token", value: "base64-invalid", url: "http://127.0.0.1:31734" },
   ]);
   await page.goto("/dashboard");
   await expect(page).toHaveURL(/\/login$/);

@@ -1,4 +1,4 @@
-import type { Database } from "./supabase/database.types";
+import type { Database } from "./supabase/database.types.ts";
 
 export type Task = Database["public"]["Tables"]["tasks"]["Row"];
 export const statuses = ["pending", "in_progress", "completed"] as const;

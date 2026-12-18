@@ -1,5 +1,5 @@
-import type { Database } from "./supabase/database.types";
-import { localMinute, uuidPattern } from "./tasks";
+import type { Database } from "./supabase/database.types.ts";
+import { localMinute, uuidPattern } from "./tasks.ts";
 
 export type PlannerEvent = Pick<
   Database["public"]["Tables"]["planner_events"]["Row"],

@@ -362,3 +362,31 @@ test("theme selector persists explicit choices and tracks system changes", async
   await page.emulateMedia({ colorScheme: "light" });
   await expect(root).toHaveClass(/\blight\b/);
 });
+
+test("the fictional weekly email preview renders self-contained HTML and text", async ({
+  page,
+  request,
+}) => {
+  const html = await request.get("/preview/email");
+  expect(html.status()).toBe(200);
+  expect(html.headers()["content-type"]).toContain("text/html");
+  expect(html.headers()["cache-control"]).toContain("no-store");
+  expect(html.headers()["content-security-policy"]).toContain("default-src 'none'");
+  const body = await html.text();
+  expect(body).toContain("Week of 14 Dec – 20 Dec 2026");
+  expect(body).not.toMatch(/<img|<script/i);
+  const text = await (
+    await request.get("/preview/email?format=text&sample=empty")
+  ).text();
+  expect(text).toContain("Completion rate: N/A");
+  for (const width of [320, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto("/preview/email");
+    await expect(
+      page.getByRole("heading", { name: "Week of 14 Dec – 20 Dec 2026" }),
+    ).toBeVisible();
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBeLessThanOrEqual(width);
+  }
+});

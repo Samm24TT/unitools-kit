@@ -9,6 +9,100 @@ export type Database = {
   };
   public: {
     Tables: {
+      email_deliveries: {
+        Row: {
+          accepted_at: string | null;
+          attempts: number;
+          created_at: string;
+          deadline: string;
+          delivered_at: string | null;
+          first_attempt_at: string | null;
+          id: string;
+          last_attempt_at: string | null;
+          lease_expires_at: string | null;
+          lease_token: string | null;
+          next_attempt_at: string | null;
+          owner_id: string;
+          payload: NonNullable<Json>;
+          provider_message_id: string | null;
+          recipient_hash: string;
+          report_id: string;
+          request_sha256: string | null;
+          scheduled_for: string;
+          status: string;
+          status_reason: string | null;
+          uncertain: boolean;
+          unsubscribe_token_hash: string | null;
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          accepted_at?: string | null;
+          attempts?: number;
+          created_at?: string;
+          deadline: string;
+          delivered_at?: string | null;
+          first_attempt_at?: string | null;
+          id?: string;
+          last_attempt_at?: string | null;
+          lease_expires_at?: string | null;
+          lease_token?: string | null;
+          next_attempt_at?: string | null;
+          owner_id: string;
+          payload: NonNullable<Json>;
+          provider_message_id?: string | null;
+          recipient_hash: string;
+          report_id: string;
+          request_sha256?: string | null;
+          scheduled_for: string;
+          status?: string;
+          status_reason?: string | null;
+          uncertain?: boolean;
+          unsubscribe_token_hash?: string | null;
+          updated_at?: string;
+        };
+        Update: {
+          accepted_at?: string | null;
+          attempts?: number;
+          created_at?: string;
+          deadline?: string;
+          delivered_at?: string | null;
+          first_attempt_at?: string | null;
+          id?: string;
+          last_attempt_at?: string | null;
+          lease_expires_at?: string | null;
+          lease_token?: string | null;
+          next_attempt_at?: string | null;
+          owner_id?: string;
+          payload?: NonNullable<Json>;
+          provider_message_id?: string | null;
+          recipient_hash?: string;
+          report_id?: string;
+          request_sha256?: string | null;
+          scheduled_for?: string;
+          status?: string;
+          status_reason?: string | null;
+          uncertain?: boolean;
+          unsubscribe_token_hash?: string | null;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "email_deliveries_owner_id_fkey";
+            columns: ["owner_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["user_id"];
+          },
+          {
+            foreignKeyName: "email_deliveries_owner_id_report_id_fkey";
+            columns: ["owner_id", "report_id"];
+            isOneToOne: false;
+            referencedRelation: "weekly_reports";
+            referencedColumns: ["owner_id", "id"];
+          },
+        ];
+      };
       planner_events: {
         Row: {
           created_at: string;
@@ -75,6 +169,7 @@ export type Database = {
           timezone: string;
           updated_at: string;
           user_id: string;
+          weekly_email_consented_at: string | null;
           weekly_email_enabled: boolean;
         };
         ComputedFields: never;
@@ -85,6 +180,7 @@ export type Database = {
           timezone?: string;
           updated_at?: string;
           user_id: string;
+          weekly_email_consented_at?: string | null;
           weekly_email_enabled?: boolean;
         };
         Update: {
@@ -94,6 +190,7 @@ export type Database = {
           timezone?: string;
           updated_at?: string;
           user_id?: string;
+          weekly_email_consented_at?: string | null;
           weekly_email_enabled?: boolean;
         };
         Relationships: [];
@@ -305,6 +402,27 @@ export type Database = {
       [_ in never]: never;
     };
     Functions: {
+      claim_report_emails: {
+        Args: { max_count?: number; run_token: string };
+        Returns: {
+          attempt: number;
+          delivery_id: string;
+          idempotency_key: string;
+          lease_token: string;
+          payload: Json;
+          recipient: string;
+          request_sha256: string;
+        }[];
+      };
+      complete_report_email: {
+        Args: {
+          delivery_id: string;
+          lease_token: string;
+          outcome: string;
+          provider_message_id?: string;
+        };
+        Returns: boolean;
+      };
       get_my_report: { Args: { period_at: string }; Returns: Json };
       list_my_reports: {
         Args: { before_start?: string; max_count?: number };
@@ -327,6 +445,19 @@ export type Database = {
           isSetofReturn: true;
         };
       };
+      prepare_report_email: {
+        Args: {
+          delivery_id: string;
+          lease_token: string;
+          request_sha256: string;
+          unsubscribe_token_hash: string;
+        };
+        Returns: boolean;
+      };
+      record_report_email_event: {
+        Args: { event: string; provider_message_id: string };
+        Returns: boolean;
+      };
       remove_subject: { Args: { subject_id: string }; Returns: undefined };
       remove_task: { Args: { task_id: string }; Returns: undefined };
       set_profile_timezone: {
@@ -341,6 +472,7 @@ export type Database = {
         };
         Returns: number;
       };
+      unsubscribe_report_emails: { Args: { token: string }; Returns: undefined };
     };
     Enums: {
       [_ in never]: never;

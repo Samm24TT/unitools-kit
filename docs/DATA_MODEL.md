@@ -18,12 +18,12 @@ Removing a subject detaches its tasks in the same transaction. Removing a task c
 
 | Entity | Ownership and proposed data |
 | --- | --- |
-| `profiles` | One profile per Supabase Auth user, keyed by that user's ID. Stores profile settings, IANA timezone, and weekly email preference. |
+| `profiles` | One profile per Supabase Auth user, keyed by that user's ID. Stores profile settings, IANA timezone, the weekly email preference, and the database-recorded instant the student last opted in. |
 | `subjects` | Owned by one user. Stores the subject name and timestamps. Tasks may reference a subject owned by the same user. |
 | `tasks` | Owned by one user, with an optional same-owner subject. Stores task details, priority, current completion state, optional deadline, and timestamps. Historical lifecycle facts require durable storage. |
 | `planner_events` | Owned by one user. Stores event title, start and end instants, and timestamps. The weekly planner also reads deadlines from tasks. |
 | `weekly_reports` | Owned by one user. Stores the period's canonical UTC start and end, reporting timezone, first and last local dates, finalization timestamp, metrics version, and immutable metrics. Enforce one report per owner and period start. Local dates are not unique across timezone changes. |
-| `email_deliveries` | Deferred to M4-03. Associated with a weekly report and its owner. Stores an immutable payload, delivery state, attempt timestamps, a lease token, and a provider reference when available. Enforce a single logical email delivery per report with retries tied to that record. |
+| `email_deliveries` | Owned by one user and tied to one finalized report, at most once. Stores an immutable totals-only payload, SHA-256 hashes of the recipient, first provider request and unsubscribe token, delivery state, attempt count and timestamps, a lease, and the provider message id once accepted. Students can read only the status and its times. Purged after 90 days, leaving a per-report tombstone so cleanup never requeues a report. |
 
 ## Ownership and time
 

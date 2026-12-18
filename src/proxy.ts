@@ -20,5 +20,6 @@ export const config = {
     "/subjects/:path*",
     "/planner/:path*",
     "/reports/:path*",
+    "/settings/:path*",
   ],
 };

@@ -163,6 +163,75 @@ Engineering accepted M4-01B at `cb93b9c631901c5b54b632b4eb4620c5f97543e9` and M4
 
 Engineering conditionally accepted M4-02 at `ad40c58767557dba4e36c0fb0e6445abe4031027`. The boundary review found that requesting the current report one second early could show and store the ended period just after a boundary, and could fail for an account created just after one or when the application clock ran ahead. The fix at `80fa1c26ef34def4e78f447eddbc86cb4432de35` moves forward from any final report to its period end and falls back to an earlier instant and then the account's creation instant. It needs no database contract change. On December 17, 2026, the product owner accepted the reports and dashboard visual design and the [hosted reports smoke test](../README.md#m4-02b-execution-and-verification) passed. The owner approved retaining one fictional account until after the 21 December 2026 boundary to verify a naturally finalized report. That check and the account's deletion remain release verification requirements.
 
+## M4-02 closure
+
+M4-02 closed after engineering accepted M4-02B, the protected [PR #10](https://github.com/Samm24TT/unitools-kit/pull/10) squash merge at `7d1f6f0938380b53a68404743fb4f9c4a39c4921` with a tree identical to the approved head `4af9ea7ba457c7b4703a775db47e80897cf0fa7e`, and successful post-merge CI. The naturally finalized report check for the retained fictional account after 21 December 2026 remains a release verification requirement.
+
+## M4-03A weekly email delivery architecture
+
+Engineering approved the email architecture with corrections.
+
+- Resend Free sends the emails. A sending domain is required before any real send. Supabase Cron schedules the work and a Supabase Edge Function is the planned sender.
+- Weekly email is opt-in and defaults to off. The database records consent.
+- Each email targets 08:00 on the Monday after the period ends, in the reporting timezone of the period that starts at that boundary, with a 24-hour delivery window.
+- Emails carry totals only, never task titles, subject names or other student-written text, and reuse the finalized report contract.
+- Delivery records are kept for 90 days, as proposed.
+- The queue is never processed without authorization. The scheduler issues a short-lived, single-use run token, and no long-lived secret is sent through `pg_net`. Supabase secret keys are privileged credentials kept only in the sender.
+- An uncertain send is never retried automatically outside the provider's 24-hour idempotency window. Concurrent idempotent requests are handled separately from mismatched payloads.
+- Every provider attempt rechecks the active account, consent and confirmed recipient, and a changed address is never sent the email.
+- Provider acceptance is recorded separately from confirmed delivery.
+
+## M4-03B weekly email database foundation
+
+`supabase/migrations/20261217100000_email_deliveries.sql` adds database-enforced consent, a shared report finalizer, `email_deliveries` and the private scheduling, sender and retention functions. No job is scheduled, no provider is configured and nothing is applied to the hosted project. See the [Supabase notes](../supabase/README.md#m4-03b-weekly-email-database-foundation).
+
+## M4-03C hosted email migration
+
+Engineering accepted M4-03B at `f4dda8191a0b94de09e434d08e4686f7d42eda60` for preflight. The owner authorized applying only `20261217100000_email_deliveries.sql` to the development project after a clean preflight. Hosted catalog verification and a full schema fingerprint passed, retained account R was unchanged, and the public-schema types were regenerated. The scheduler's consent-before-lock behavior needs no forward migration, because consent is rechecked before every send. See the [hosted record](../supabase/README.md#m4-03c-hosted-email-migration). No job, sender, provider or domain is configured, and production migrations still require separate authorization.
+
+## M4-03D settings and weekly email template
+
+Engineering accepted M4-03B at `f4dda8191a0b94de09e434d08e4686f7d42eda60` and M4-03C at `bca72b9155635a4ed0e1d59e7019e3ef43ae62a2`.
+
+Settings contract:
+
+- `/settings` verifies identity before streaming, is covered by the session-refreshing proxy with private, no-store responses, and appears in the authenticated sidebar and the mobile More sheet.
+- It shows the verified Auth email and the current report's reporting timezone read-only, the existing Light, Dark and System controls, and the weekly email preference. There is no other account management.
+- The preference reuses `profiles.weekly_email_enabled`, which defaults to off. The database records the consent instant. The server action reads only the requested on or off value, takes identity from verified Auth claims, and updates only that column for the verified owner.
+- Opting in requires the server setting `WEEKLY_EMAIL_DELIVERY=enabled`, checked on the server for every request. Opting out is always allowed. Until delivery is configured, Settings and Reports state that no emails will be sent.
+- Before consent, Settings explains Monday delivery at about 08:00 in the reporting timezone, totals-only content, and processing by Resend, a third-party provider in the United States that keeps delivery records for up to 30 days.
+
+Reports show whether delivery is set up, the student's preference, and, for finalized reports, that report's email status from the granted status fields only. Provider acceptance is shown as sent to the email provider, never as delivered, and no identifier, hash, reason or provider error is shown.
+
+Template contract:
+
+- `renderReportEmail` renders the stored version 1 payload into a subject, HTML, plain text and headers, reusing the reporting labels and rate formatting without recalculating any metric. It refuses payloads with any other keys, so student-entered text cannot be included.
+- Links are the signed-in report and Settings on a trusted application origin, and an optional one-click unsubscribe URL, which also sets the `List-Unsubscribe` headers. Only HTTPS, or loopback HTTP for previews, without credentials, is accepted. Every dynamic value in HTML is escaped.
+- The email uses no images, scripts, remote styles or tracking, a fluid single column of at most 560 px, the monochrome light palette with AA contrast, and Poppins with email-safe fallbacks.
+- Output depends only on its inputs, so retries are identical. `REPORT_EMAIL_TEMPLATE_VERSION` names the exact output and is sent as `X-UniTools-Template`. Any change to the rendered output must increment it and be deployed outside Monday delivery windows, because the database refuses a retry whose request differs from the first.
+- A server-gated preview at `/preview/email` renders fictional payloads.
+
+On December 17, 2026, the product owner reviewed Settings and the rendered weekly email, including the N/A and plain-text versions, at desktop and mobile widths in Light, Dark and System themes, using a local loopback build with the credential-free fixture and simulated enrollment, and explicitly accepted the visual design.
+
+No email is sent, no token is issued and no provider is configured. Before any future change to the test-only Auth shim, the runner must identify its disposable container explicitly rather than relying only on the absence of published ports.
+
+## M4-03E1 weekly email sender
+
+Engineering accepted M4-03D at `58e0e997545be31dcf644b28f8adf698c1373f3b`, with the product owner's visual acceptance recorded at `8d9d40e7bd4e2bfd2a5c092f212fcc8e21d184fc`.
+
+Sender decisions:
+
+- The sender is the `send-report-emails` Supabase Edge Function. Its logic lives in runtime-neutral modules under `src/lib/email-sender` that reuse the versioned email renderer, so the application, tests and Edge runtime share one implementation. No dependency was added; the function reaches the Data API and Resend with `fetch`.
+- Each call is authorized only by the database's single-use run token, so the function's gateway JWT check is off. Callers can send nothing but the token.
+- Dry run is the default and never calls the database or a network provider. Live mode needs `EMAIL_SENDER_MODE=live`, `EMAIL_PROVIDER=resend` and every live secret, or it refuses to run.
+- The delivery id is the idempotency key, request bodies are byte-identical across retries, and Resend outcomes map onto the database's outcomes, keeping its two 409 categories apart. Rate limits, provider configuration errors and possible outages stop the run, and the remaining claims are recorded as not sent.
+- Unsubscribe tokens follow the approved HMAC derivation. Opening the emailed link shows a confirmation page; only its button or the RFC 8058 one-click POST unsubscribes. The page reuses the sign-in page's layout and components.
+- Scheduling is proposed, not built: Supabase Cron every 15 minutes runs a dispatcher that posts a run token through `pg_net` only when work is due. It requires a new migration after approval.
+
+On December 17, 2026, the product owner reviewed the unsubscribe confirmation page, its confirmed and invalid-link states and the resulting Settings preference, using a local loopback build with the credential-free fixture and a fictional token, and explicitly accepted the visual design.
+
+Nothing is deployed, no secret, provider or domain is configured, and no hosted data or setting changed. See the [sender record](../supabase/README.md#m4-03e1-weekly-email-sender) for verification and the proposed M4-03E2 procedure.
+
 ## Proposed engineering decisions
 
 | Proposal | Intended use |

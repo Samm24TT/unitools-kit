@@ -1,21 +1,25 @@
 import { defineConfig } from "@playwright/test";
 
 const host = "127.0.0.1";
-const defaultPort = 41731;
-const previewPort = 41732;
+// Fixed test ports 31731-31735 stay below the ephemeral ranges for outgoing
+// connections (Linux 32768-60999, Windows 49152-65535). A port inside them can
+// be taken by a client socket, such as a readiness probe, before its server binds.
+const defaultPort = 31731;
+const previewPort = 31732;
 
-function server(port: number, preview: boolean, auth = false) {
+function server(port: number, preview: boolean, auth = false, emailDelivery = false) {
   return {
     command: `pnpm start --hostname ${host} --port ${port}`,
     port,
     reuseExistingServer: false,
     env: {
-      NEXT_PUBLIC_SUPABASE_URL: auth ? "http://127.0.0.1:41733" : "",
+      NEXT_PUBLIC_SUPABASE_URL: auth ? "http://127.0.0.1:31733" : "",
       NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: auth
         ? "sb_publishable_localFictionalFixtureKey"
         : "",
       NEXT_TELEMETRY_DISABLED: "1",
       ENABLE_UI_PREVIEW: preview ? "true" : "false",
+      WEEKLY_EMAIL_DELIVERY: emailDelivery ? "enabled" : "",
     },
   };
 }
@@ -59,8 +63,14 @@ export default defineConfig({
     },
     {
       name: "chromium-auth",
-      testMatch: ["auth-configured.spec.ts", "planner.spec.ts", "reports.spec.ts"],
-      use: { baseURL: "http://127.0.0.1:41734" },
+      testMatch: [
+        "auth-configured.spec.ts",
+        "planner.spec.ts",
+        "reports.spec.ts",
+        "settings.spec.ts",
+        "unsubscribe.spec.ts",
+      ],
+      use: { baseURL: "http://127.0.0.1:31734" },
     },
   ],
   webServer: [
@@ -68,9 +78,11 @@ export default defineConfig({
     server(previewPort, true),
     {
       command: "pnpm exec node tests/fixtures/auth-server.mjs",
-      port: 41733,
+      port: 31733,
       reuseExistingServer: false,
     },
-    server(41734, false, true),
+    server(31734, false, true),
+    // The same fixture with weekly email delivery configured.
+    server(31735, false, true, true),
   ],
 });

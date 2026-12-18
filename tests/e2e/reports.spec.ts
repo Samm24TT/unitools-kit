@@ -80,7 +80,7 @@ test("reports show live and finalized periods with historical navigation", async
     .locator("[data-slot=card]")
     .filter({ has: page.getByRole("heading", { name: "Email delivery" }) });
   await expect(email).toContainText("Not configured");
-  await expect(email).toContainText("no reports are sent");
+  await expect(email).toContainText("no report emails are sent");
 
   // Previous finalized week, addressed by its canonical UTC start.
   await periods(page).getByRole("link", { name: "Previous period" }).click();
@@ -238,7 +238,7 @@ test("the current report stays live across clock skew, boundaries and new accoun
 }) => {
   // The fixture simulates the database clock; always restore real time.
   const clock = (mode: string) =>
-    page.request.post("http://127.0.0.1:41733/__fixture/report-clock", {
+    page.request.post("http://127.0.0.1:31733/__fixture/report-clock", {
       data: { mode },
     });
   await signIn(page);
