@@ -20,10 +20,9 @@ const token = (exp, claims = {}) =>
     "ZmljdGlvbmFs",
   ].join(".");
 // The Auth service records how each session was signed in, with the instant,
-// in the token's signed amr claim. Invitation and recovery links add their type.
-const amr = (method, ageSeconds = 0) => [
-  { method, timestamp: Math.floor(Date.now() / 1000) - ageSeconds },
-];
+// in the token's signed amr claim. Verifying any emailed link or code (verifyOtp)
+// records "otp", whether it was an invitation, a recovery or a magic link.
+const amr = (method) => [{ method, timestamp: Math.floor(Date.now() / 1000) }];
 const current = () =>
   token(4102444800, {
     session_id: "fixture-session-main",
@@ -36,7 +35,11 @@ const current = () =>
 // accounts only exercise the Auth endpoints.
 const mainPassword = "fixture-password";
 const accounts = new Map();
+// Live sessions, which server-side endpoints require, and every access token
+// ever issued. Like a real access token, an issued one still verifies after its
+// session ends, until it expires; only the session behind it is gone.
 const sessions = new Map();
+const issued = new Map();
 const links = new Map();
 const authState = {};
 const resetAuth = () => {
@@ -52,21 +55,22 @@ const resetAuth = () => {
   ])
     accounts.set(email, { user: { ...user, id, email }, password });
   sessions.clear();
+  issued.clear();
   sessions.set(current(), accounts.get(user.email));
+  issued.set(current(), accounts.get(user.email));
   links.clear();
   Object.assign(authState, {
     verifyCalls: 0,
     recoverRequests: [],
     passwordChanges: [],
     signOuts: [],
-    linkAgeSeconds: 0,
     recoverMode: "ok",
   });
 };
 resetAuth();
 // A session for an account, as the Auth service issues one after sign-in or a
 // verified email link. The main student keeps one fixed token.
-function issueSession(account, method = "password", ageSeconds = 0) {
+function issueSession(account, method = "password") {
   const accessToken =
     account.user.id === user.id
       ? current()
@@ -74,9 +78,10 @@ function issueSession(account, method = "password", ageSeconds = 0) {
           sub: account.user.id,
           session_id: randomUUID(),
           email: account.user.email,
-          amr: amr(method, ageSeconds),
+          amr: amr(method),
         });
   sessions.set(accessToken, account);
+  issued.set(accessToken, account);
   return {
     access_token: accessToken,
     expires_in: 3600,
@@ -387,8 +392,6 @@ createServer(async (req, res) => {
     const body = JSON.parse(raw);
     if (body.reset) resetAuth();
     if (body.recoverMode) authState.recoverMode = body.recoverMode;
-    // How long ago the next verified link counts as having signed in.
-    if ("linkAgeSeconds" in body) authState.linkAgeSeconds = body.linkAgeSeconds;
     for (const link of body.links ?? [])
       links.set(link.tokenHash, {
         type: link.type,
@@ -398,8 +401,13 @@ createServer(async (req, res) => {
       });
     return reply(res, 200, {});
   }
-  if (url.pathname === "/__fixture/auth" && req.method === "GET")
-    return reply(res, 200, authState);
+  if (url.pathname === "/__fixture/auth" && req.method === "GET") {
+    const activeSessions = {};
+    for (const owner of sessions.values())
+      if (owner.user.id !== user.id)
+        activeSessions[owner.user.email] = (activeSessions[owner.user.email] ?? 0) + 1;
+    return reply(res, 200, { ...authState, activeSessions });
+  }
   // Test control for the simulated report clock. Loopback fixture only.
   if (url.pathname === "/__fixture/report-clock" && req.method === "POST") {
     let raw = "";
@@ -679,11 +687,7 @@ createServer(async (req, res) => {
         msg: "Email link is invalid or has expired",
       });
     link.used = true;
-    return reply(
-      res,
-      200,
-      issueSession(accounts.get(link.email), link.type, authState.linkAgeSeconds),
-    );
+    return reply(res, 200, issueSession(accounts.get(link.email), "otp"));
   }
   // A recovery request answers alike for every address, as the real service
   // does, unless a test makes it refuse or fail.
@@ -701,6 +705,18 @@ createServer(async (req, res) => {
     if (authState.recoverMode === "down") return reply(res, 503, {});
     return reply(res, 200, {});
   }
+  // Reading the user stands in for verifying a token's signature, which needs
+  // no session. Changing it, like signing out, needs the session to exist.
+  if (url.pathname === "/auth/v1/user" && req.method === "GET" && !issued.has(bearer))
+    return reply(res, 401, { code: "bad_jwt", msg: "Invalid token" });
+  if (url.pathname === "/auth/v1/user" && req.method === "GET")
+    return reply(res, 200, issued.get(bearer).user);
+  if (url.pathname.startsWith("/auth/v1/") && !account && issued.has(bearer))
+    return reply(res, 403, {
+      code: 403,
+      error_code: "session_not_found",
+      msg: "Session from session_id claim in JWT does not exist",
+    });
   if (url.pathname === "/auth/v1/user" && !account)
     return reply(res, 401, { code: "bad_jwt", msg: "Invalid token" });
   if (url.pathname === "/auth/v1/user" && req.method === "PUT") {
@@ -723,7 +739,6 @@ createServer(async (req, res) => {
     authState.passwordChanges.push(account.user.email);
     return reply(res, 200, account.user);
   }
-  if (url.pathname === "/auth/v1/user") return reply(res, 200, account.user);
   if (url.pathname === "/auth/v1/logout" && req.method === "POST") {
     // Signing out revokes sessions, except the main student's fixed token.
     const scope = url.searchParams.get("scope") ?? "global";

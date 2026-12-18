@@ -48,13 +48,14 @@ export function parseEmailLink(type: unknown, tokenHash: unknown) {
   return linkType ? { type: linkType, tokenHash } : null;
 }
 
-export type ConfirmLinkState = { error?: string };
-
 export const passwordRules = { minLength: 8, maxBytes: 72 } as const;
 
-export type NewPasswordState = {
+/** What the emailed-link form shows after a submission. */
+export type LinkPasswordState = {
   error?: string;
   fields?: { password?: string; confirm?: string };
+  /** The password was saved and the account is signed in. */
+  saved?: { email: string | null; othersEnded: boolean };
 };
 
 /**
@@ -64,7 +65,7 @@ export type NewPasswordState = {
 export function parseNewPassword(form: FormData) {
   const password = form.get("password");
   const confirm = form.get("confirm");
-  const fields: NonNullable<NewPasswordState["fields"]> = {};
+  const fields: NonNullable<LinkPasswordState["fields"]> = {};
   if (typeof password !== "string" || [...password].length < passwordRules.minLength)
     fields.password = `Use at least ${passwordRules.minLength} characters.`;
   else if (new TextEncoder().encode(password).length > passwordRules.maxBytes)

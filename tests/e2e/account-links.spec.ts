@@ -1,19 +1,26 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 
 // The credential-free fixture plays the Auth service. Every token, address and
-// password here is fictional.
+// password here is fictional. It issues "otp" sessions for verified links, as
+// Supabase does, and keeps an issued access token verifying after sign-out.
 const fixture = "http://127.0.0.1:31733";
 const inviteHash = "FictionalInviteTokenHash0123456789abcdefghijklmnopqr";
 const recoveryHash = "FictionalRecoveryTokenHash0123456789abcdefghijklmnop";
+const secondHash = "FictionalSecondRecoveryHash0123456789abcdefghijklmnop";
 const invitee = "invitee@example.com";
 const member = "member@example.com";
+const main = "fictional@example.com";
 const linkError = "This link is invalid, expired or has already been used.";
+const usedError = "this link has now been used";
+const saved = (email: string) =>
+  `Your password was saved and you are signed in as ${email}.`;
 
 type AuthState = {
   verifyCalls: number;
   recoverRequests: string[];
   passwordChanges: string[];
   signOuts: string[];
+  activeSessions: Record<string, number>;
 };
 
 const arrange = (request: APIRequestContext, data: object) =>
@@ -37,16 +44,18 @@ async function signIn(page: Page, email: string, password: string) {
   await page.getByRole("button", { name: "Sign in" }).click();
 }
 
-async function openLink(page: Page, type: string, hash: string) {
-  await page.goto(linkUrl(type, hash));
-  await page.getByRole("button", { name: "Continue" }).click();
-}
-
 async function choosePassword(page: Page, password: string, confirm = password) {
   await page.getByLabel("New password", { exact: true }).fill(password);
   await page.getByLabel("Confirm new password", { exact: true }).fill(confirm);
   await page.getByRole("button", { name: "Save password" }).click();
 }
+
+async function useLink(page: Page, type: string, hash: string, password: string) {
+  await page.goto(linkUrl(type, hash));
+  await choosePassword(page, password);
+}
+
+const alert = (page: Page) => page.getByRole("main").getByRole("alert");
 
 test.describe.configure({ mode: "serial" });
 test.beforeEach(async ({ request }) => {
@@ -102,9 +111,7 @@ test("reset requests answer alike for every address and send no destination", as
   await page.goto("/forgot-password");
   await page.getByLabel("Email").fill(member);
   await page.getByRole("button", { name: "Send reset link" }).click();
-  await expect(page.getByRole("main").getByRole("alert")).toHaveText(
-    "Password reset is unavailable. Try again later.",
-  );
+  await expect(alert(page)).toHaveText("Password reset is unavailable. Try again later.");
 });
 
 test("an invitation sets a first password and a scanner cannot use the link", async ({
@@ -126,17 +133,12 @@ test("an invitation sets a first password and a scanner cannot use the link", as
   ).toBeVisible();
   expect((await state(request)).verifyCalls).toBe(0);
 
-  await page.getByRole("button", { name: "Continue" }).click();
-  await expect(page).toHaveURL(/\/auth\/set-password$/);
-  await expect(page.getByRole("heading", { name: "Choose a password" })).toBeVisible();
-  await expect(page.getByText(invitee)).toBeVisible();
-  expect((await state(request)).verifyCalls).toBe(1);
-
+  // A rejected form must not use the link up.
   await choosePassword(page, "short");
   await expect(page.getByText("Use at least 8 characters.")).toBeVisible();
   await choosePassword(page, "invitee-first-password", "invitee-other-password");
   await expect(page.getByText("The passwords do not match.")).toBeVisible();
-  expect((await state(request)).passwordChanges).toEqual([]);
+  expect(await state(request)).toMatchObject({ verifyCalls: 0, passwordChanges: [] });
 
   const first = page.getByLabel("New password", { exact: true });
   const second = page.getByLabel("Confirm new password", { exact: true });
@@ -149,62 +151,63 @@ test("an invitation sets a first password and a scanner cannot use the link", as
   await page.keyboard.press("Space");
   await expect(first).toHaveAttribute("type", "password");
 
-  const linkSession = await context.cookies();
   await choosePassword(page, "invitee-first-password");
-  await expect(page.getByRole("heading", { name: "Password saved" })).toBeVisible();
-  // Other sessions end, then the link session is replaced by an ordinary one.
-  expect(await state(request)).toMatchObject({
-    passwordChanges: [invitee],
-    signOuts: ["others", "local"],
-  });
-
-  // The permission works once: the new session has none.
-  await page.goto("/auth/set-password");
   await expect(
-    page.getByRole("heading", { name: "Open your emailed link" }),
+    page.getByRole("status").filter({ hasText: saved(invitee) }),
   ).toBeVisible();
-  await expect(page.getByLabel("New password", { exact: true })).toHaveCount(0);
-
-  // A copy of the link session, replayed, no longer works at all.
-  const ordinary = await context.cookies();
-  await context.clearCookies();
-  await context.addCookies(linkSession);
-  await page.goto("/auth/set-password");
-  await expect(page).toHaveURL(/\/login$/);
-  await context.clearCookies();
-  await context.addCookies(ordinary);
+  await expect(page.getByRole("link", { name: "Go to your dashboard" })).toBeVisible();
+  expect(await state(request)).toMatchObject({
+    verifyCalls: 1,
+    passwordChanges: [invitee],
+    signOuts: ["others"],
+  });
 
   // The new password signs the invited account in; the link is spent.
   await context.clearCookies();
   await signIn(page, invitee, "invitee-first-password");
   await expect(page).toHaveURL(/\/dashboard$/);
   await context.clearCookies();
-  await openLink(page, "invite", inviteHash);
-  await expect(page.getByRole("main").getByRole("alert")).toHaveText(linkError);
+  await useLink(page, "invite", inviteHash, "invitee-second-password");
+  await expect(alert(page).filter({ hasText: linkError })).toBeVisible();
+  expect((await state(request)).passwordChanges).toEqual([invitee]);
 });
 
-test("recovery replaces a password and rejects the one it replaced", async ({
+test("recovery replaces a password, and a refused password still uses the link", async ({
   page,
   request,
   context,
 }) => {
   await send(request, recoveryHash, "recovery", member);
-  await openLink(page, "recovery", recoveryHash);
-  await expect(page).toHaveURL(/\/auth\/set-password$/);
+  await send(request, secondHash, "recovery", member);
 
-  await choosePassword(page, "old-fixture-password");
+  // Auth refuses the old password after the link was verified. The link is
+  // spent, the half-made session is gone, and nothing changed.
+  await useLink(page, "recovery", recoveryHash, "old-fixture-password");
   await expect(
     page.getByText("Choose a password you have not used before."),
   ).toBeVisible();
-  expect((await state(request)).passwordChanges).toEqual([]);
+  await expect(alert(page).filter({ hasText: usedError })).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "Request a new password reset link" }),
+  ).toBeVisible();
+  expect(await state(request)).toMatchObject({
+    verifyCalls: 1,
+    passwordChanges: [],
+    activeSessions: {},
+  });
+  await page.goto("/dashboard");
+  await expect(page).toHaveURL(/\/login$/);
+  await useLink(page, "recovery", recoveryHash, "member-recovered-password");
+  await expect(alert(page).filter({ hasText: linkError })).toBeVisible();
 
-  await choosePassword(page, "member-recovered-password");
-  await expect(page.getByRole("heading", { name: "Password saved" })).toBeVisible();
+  // A fresh link works.
+  await useLink(page, "recovery", secondHash, "member-recovered-password");
+  await expect(page.getByRole("status").filter({ hasText: saved(member) })).toBeVisible();
   expect((await state(request)).passwordChanges).toEqual([member]);
 
   await context.clearCookies();
   await signIn(page, member, "old-fixture-password");
-  await expect(page.getByRole("main").getByRole("alert")).toHaveText(
+  await expect(alert(page)).toHaveText(
     "Sign-in failed. Check your email and password and try again.",
   );
   await signIn(page, member, "member-recovered-password");
@@ -217,32 +220,39 @@ test("expired, reused, tampered and mismatched links all fail the same way", asy
   context,
 }) => {
   await send(request, recoveryHash, "recovery", member, { expired: true });
-  await openLink(page, "recovery", recoveryHash);
-  await expect(page.getByRole("main").getByRole("alert")).toHaveText(linkError);
+  await useLink(page, "recovery", recoveryHash, "member-recovered-password");
+  await expect(alert(page).filter({ hasText: linkError })).toBeVisible();
   await expect(
     page.getByRole("link", { name: "Request a new password reset link" }),
   ).toBeVisible();
-  await expect(page).toHaveURL(/\/auth\/confirm/);
 
   // A tampered token, and a real token presented as the other type.
   await arrange(request, { reset: true });
   await send(request, recoveryHash, "recovery", member);
-  const tampered = `${recoveryHash.slice(0, -1)}x`;
-  await openLink(page, "recovery", tampered);
-  await expect(page.getByRole("main").getByRole("alert")).toHaveText(linkError);
-  await openLink(page, "invite", recoveryHash);
-  await expect(page.getByRole("main").getByRole("alert")).toHaveText(linkError);
+  await useLink(
+    page,
+    "recovery",
+    `${recoveryHash.slice(0, -1)}x`,
+    "member-recovered-password",
+  );
+  await expect(alert(page).filter({ hasText: linkError })).toBeVisible();
+  await useLink(page, "invite", recoveryHash, "member-recovered-password");
+  await expect(alert(page).filter({ hasText: linkError })).toBeVisible();
   await expect(page.getByText("Ask for a new invitation")).toBeVisible();
   expect((await state(request)).passwordChanges).toEqual([]);
+  // A failed link leaves no session behind.
+  await page.goto("/dashboard");
+  await expect(page).toHaveURL(/\/login$/);
 
   // The genuine link works once and then fails, even in a fresh browser.
-  await openLink(page, "recovery", recoveryHash);
-  await expect(page).toHaveURL(/\/auth\/set-password$/);
+  await useLink(page, "recovery", recoveryHash, "member-recovered-password");
+  await expect(page.getByRole("status").filter({ hasText: saved(member) })).toBeVisible();
   await context.clearCookies();
-  await openLink(page, "recovery", recoveryHash);
-  await expect(page.getByRole("main").getByRole("alert")).toHaveText(linkError);
+  await useLink(page, "recovery", recoveryHash, "member-another-password");
+  await expect(alert(page).filter({ hasText: linkError })).toBeVisible();
+  expect((await state(request)).passwordChanges).toEqual([member]);
 
-  // Unsupported or incomplete links offer no action and reach nothing.
+  // Unsupported or incomplete links offer no form and reach nothing.
   const before = (await state(request)).verifyCalls;
   for (const path of [
     linkUrl("signup", recoveryHash),
@@ -255,60 +265,55 @@ test("expired, reused, tampered and mismatched links all fail the same way", asy
     await expect(
       page.getByRole("heading", { name: "This link cannot be used" }),
     ).toBeVisible();
-    await expect(page.getByRole("button", { name: "Continue" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Save password" })).toHaveCount(0);
   }
   expect((await state(request)).verifyCalls).toBe(before);
 });
 
-test("only the session an emailed link verified may choose a password", async ({
+test("no existing session can change a password without the link", async ({
   page,
   request,
   context,
 }) => {
-  // Anonymous visitors are sent to sign in.
-  const anonymous = await request.get("/auth/set-password", { maxRedirects: 0 });
-  expect(anonymous.status()).toBe(307);
-  expect(anonymous.headers().location).toBe("/login");
-  expect(anonymous.headers()["cache-control"]).toContain("no-store");
+  // There is no page that takes a new password for the signed-in session.
+  for (const path of ["/auth/set-password", "/auth/password"]) {
+    expect((await request.get(path, { maxRedirects: 0 })).status()).toBe(404);
+  }
 
-  // An ordinary sign-in cannot change the password without the current one.
-  await signIn(page, "fictional@example.com", "fixture-password");
+  // A signed-in student who submits a link form with a token that is not a
+  // verified link changes nothing, for themself or anyone else.
+  await signIn(page, main, "fixture-password");
   await expect(page).toHaveURL(/\/dashboard$/);
-  await page.goto("/auth/set-password");
-  await expect(
-    page.getByRole("heading", { name: "Open your emailed link" }),
-  ).toBeVisible();
-  await expect(page.getByLabel("New password", { exact: true })).toHaveCount(0);
-
-  // A cookie claiming the permission, as an earlier design used, grants nothing.
-  await context.addCookies([
-    {
-      name: "unitools-password-setup",
-      value: "fixture-session-main",
-      domain: "127.0.0.1",
-      path: "/auth",
-    },
-  ]);
-  await page.reload();
-  await expect(
-    page.getByRole("heading", { name: "Open your emailed link" }),
-  ).toBeVisible();
-  await expect(page.getByLabel("New password", { exact: true })).toHaveCount(0);
-  await context.clearCookies();
-
-  // The permission belongs to the session the link signed in: after a new
-  // sign-in it no longer applies.
-  await send(request, recoveryHash, "recovery", member);
-  await openLink(page, "recovery", recoveryHash);
-  await expect(page.getByRole("heading", { name: "Choose a password" })).toBeVisible();
-  await context.clearCookies({ name: /^sb-/ });
-  await signIn(page, member, "old-fixture-password");
-  await expect(page).toHaveURL(/\/dashboard$/);
-  await page.goto("/auth/set-password");
-  await expect(
-    page.getByRole("heading", { name: "Open your emailed link" }),
-  ).toBeVisible();
+  await useLink(page, "recovery", recoveryHash, "main-new-password");
+  await expect(alert(page).filter({ hasText: linkError })).toBeVisible();
   expect((await state(request)).passwordChanges).toEqual([]);
+  await context.clearCookies();
+  await signIn(page, main, "fixture-password");
+  await expect(page).toHaveURL(/\/dashboard$/);
+});
+
+test("saving a password signs out the account's other sessions", async ({
+  page,
+  request,
+  browser,
+}) => {
+  const baseURL = test.info().project.use.baseURL;
+  const other = await browser.newContext({ baseURL });
+  const otherPage = await other.newPage();
+  await signIn(otherPage, member, "old-fixture-password");
+  await expect(otherPage).toHaveURL(/\/dashboard$/);
+  expect((await state(request)).activeSessions).toEqual({ [member]: 1 });
+
+  await send(request, recoveryHash, "recovery", member);
+  await useLink(page, "recovery", recoveryHash, "member-recovered-password");
+  await expect(page.getByRole("status").filter({ hasText: saved(member) })).toBeVisible();
+  // Only the session the link created is left. The other browser's session was
+  // revoked, although an access token it already holds verifies until it expires.
+  expect(await state(request)).toMatchObject({
+    signOuts: ["others"],
+    activeSessions: { [member]: 1 },
+  });
+  await other.close();
 });
 
 test("a link signs in its own account, never the one already signed in", async ({
@@ -316,20 +321,17 @@ test("a link signs in its own account, never the one already signed in", async (
   request,
   context,
 }) => {
-  await signIn(page, "fictional@example.com", "fixture-password");
+  await signIn(page, main, "fixture-password");
   await expect(page).toHaveURL(/\/dashboard$/);
   await send(request, recoveryHash, "recovery", member);
-  await openLink(page, "recovery", recoveryHash);
-  await expect(page.getByRole("heading", { name: "Choose a password" })).toBeVisible();
-  await expect(page.getByText(member)).toBeVisible();
-  await expect(page.getByText("fictional@example.com")).toHaveCount(0);
-  await choosePassword(page, "member-recovered-password");
-  await expect(page.getByRole("heading", { name: "Password saved" })).toBeVisible();
+  await useLink(page, "recovery", recoveryHash, "member-recovered-password");
+  await expect(page.getByRole("status").filter({ hasText: saved(member) })).toBeVisible();
+  await expect(page.getByText(main)).toHaveCount(0);
   expect((await state(request)).passwordChanges).toEqual([member]);
 
   // The signed-in account's own password is untouched.
   await context.clearCookies();
-  await signIn(page, "fictional@example.com", "fixture-password");
+  await signIn(page, main, "fixture-password");
   await expect(page).toHaveURL(/\/dashboard$/);
 });
 
@@ -368,26 +370,4 @@ test("link pages keep the token private and reflow on narrow screens", async ({
   await page.getByRole("link", { name: "Back to sign in" }).click();
   await expect(page).toHaveURL(/\/login$/);
   expect(await page.evaluate(() => document.referrer)).toBe("");
-});
-
-test("the permission to choose a password lasts fifteen minutes from the link", async ({
-  page,
-  request,
-}) => {
-  await send(request, recoveryHash, "recovery", member);
-  await arrange(request, { linkAgeSeconds: 901 });
-  await openLink(page, "recovery", recoveryHash);
-  await expect(page).toHaveURL(/\/auth\/set-password$/);
-  await expect(
-    page.getByRole("heading", { name: "Open your emailed link" }),
-  ).toBeVisible();
-  await expect(page.getByLabel("New password", { exact: true })).toHaveCount(0);
-
-  // A link used a few minutes ago still works.
-  await arrange(request, { reset: true });
-  await send(request, recoveryHash, "recovery", member);
-  await arrange(request, { linkAgeSeconds: 840 });
-  await page.context().clearCookies();
-  await openLink(page, "recovery", recoveryHash);
-  await expect(page.getByRole("heading", { name: "Choose a password" })).toBeVisible();
 });

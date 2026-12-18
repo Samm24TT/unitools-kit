@@ -1,25 +1,20 @@
 import { AuthApiError, AuthRetryableFetchError } from "@supabase/supabase-js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { passwordSetupOpen, passwordSetupWindowSeconds } from "@/lib/password-setup";
 import { requestPasswordReset } from "@/app/forgot-password/actions";
-import { confirmEmailLink } from "@/app/auth/confirm/actions";
-import { setPassword } from "@/app/auth/set-password/actions";
+import { savePasswordFromLink } from "@/app/auth/confirm/actions";
 import { parseEmailLink, parseNewPassword, parseResetRequest } from "@/lib/auth-input";
 
-const { createClient, redirect, verifiedSession } = vi.hoisted(() => ({
+const { createClient, redirect } = vi.hoisted(() => ({
   createClient: vi.fn(),
   redirect: vi.fn((path: string) => {
     throw new Error(`redirect:${path}`);
   }),
-  verifiedSession: vi.fn(),
 }));
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/supabase/server", () => ({ createServerSupabaseClient: createClient }));
 vi.mock("next/navigation", () => ({ redirect }));
-vi.mock("@/lib/auth", () => ({ verifiedSession }));
 
 const hash = "a".repeat(56);
-const now = () => Math.floor(Date.now() / 1000);
 
 function form(values: Partial<Record<string, string>>) {
   const data = new FormData();
@@ -127,162 +122,150 @@ describe("password reset request", () => {
   });
 });
 
-describe("emailed link verification", () => {
-  const verify = (outcome: unknown) => {
-    const verifyOtp = vi.fn().mockResolvedValue(outcome);
-    createClient.mockResolvedValue({ auth: { verifyOtp } });
-    return verifyOtp;
-  };
-  const link = form({ type: "invite", token_hash: hash });
-
-  it("verifies once and sends the student to a fixed page", async () => {
-    const verifyOtp = verify({ data: { session: { access_token: "t" } }, error: null });
-    await expect(confirmEmailLink({}, link)).rejects.toThrow(
-      "redirect:/auth/set-password",
+describe("saving a password from an emailed link", () => {
+  const link = { type: "recovery", token_hash: hash };
+  const password = { password: "a new password", confirm: "a new password" };
+  const submit = { ...link, ...password };
+  const refusal = (code: string, status = 422) =>
+    new AuthApiError("refused", status, code);
+  const client = (
+    outcomes: {
+      verify?: unknown;
+      update?: unknown;
+      signOut?: unknown;
+    } = {},
+  ) => {
+    const verifyOtp = vi.fn().mockResolvedValue(
+      outcomes.verify ?? {
+        data: { session: { access_token: "t" }, user: { email: "a@example.com" } },
+        error: null,
+      },
     );
+    const updateUser = vi
+      .fn()
+      .mockResolvedValue(outcomes.update ?? { data: {}, error: null });
+    const signOut = vi.fn().mockResolvedValue(outcomes.signOut ?? { error: null });
+    // An existing session, even a fresh one-time-password one, must change nothing.
+    const getClaims = vi.fn().mockResolvedValue({
+      data: { claims: { sub: "u", amr: [{ method: "otp", timestamp: 4_000_000_000 }] } },
+      error: null,
+    });
+    createClient.mockResolvedValue({
+      auth: { verifyOtp, updateUser, signOut, getClaims },
+    });
+    return { verifyOtp, updateUser, signOut, getClaims };
+  };
+
+  it("verifies the link and saves the password in one request", async () => {
+    const { verifyOtp, updateUser, signOut } = client();
+    expect(await savePasswordFromLink({}, form(submit))).toEqual({
+      saved: { email: "a@example.com", othersEnded: true },
+    });
     expect(verifyOtp).toHaveBeenCalledExactlyOnceWith({
-      type: "invite",
+      type: "recovery",
       token_hash: hash,
     });
+    expect(updateUser).toHaveBeenCalledExactlyOnceWith({ password: "a new password" });
+    expect(signOut).toHaveBeenCalledExactlyOnceWith({ scope: "others" });
+    // The password is saved only after the link is verified.
+    expect(verifyOtp.mock.invocationCallOrder[0]).toBeLessThan(
+      updateUser.mock.invocationCallOrder[0],
+    );
+    expect(redirect).not.toHaveBeenCalled();
+  });
+
+  it("saves for the link's account, whatever the form claims", async () => {
+    const { updateUser } = client();
+    await savePasswordFromLink(
+      {},
+      form({ ...submit, email: "someone-else@example.com", user_id: "another" }),
+    );
+    expect(updateUser).toHaveBeenCalledExactlyOnceWith({ password: "a new password" });
+  });
+
+  it("never lets an existing session stand in for a verified link", async () => {
+    // A recent one-time-password session exists, as a magic link would make.
+    for (const outcome of [
+      { data: { session: null }, error: refusal("otp_expired", 403) },
+      { data: { session: null }, error: null },
+    ]) {
+      const { updateUser, getClaims } = client({ verify: outcome });
+      expect(await savePasswordFromLink({}, form(submit))).toEqual({
+        error: "This link is invalid, expired or has already been used.",
+      });
+      expect(updateUser).not.toHaveBeenCalled();
+      expect(getClaims).not.toHaveBeenCalled();
+    }
   });
 
   it("never contacts Auth for a malformed or unsupported link", async () => {
-    const verifyOtp = verify({ data: {}, error: null });
+    const { verifyOtp, updateUser } = client();
     for (const values of [
-      { type: "signup", token_hash: hash },
-      { type: "recovery", token_hash: "short" },
-      { type: "recovery" },
+      { ...password, type: "signup", token_hash: hash },
+      { ...password, type: "recovery", token_hash: "short" },
+      { ...password, type: "recovery" },
+      password,
     ])
-      expect(await confirmEmailLink({}, form(values))).toHaveProperty("error");
+      expect(await savePasswordFromLink({}, form(values))).toHaveProperty("error");
     expect(verifyOtp).not.toHaveBeenCalled();
-  });
-
-  it("refuses expired, used and unverifiable tokens", async () => {
-    verify({
-      data: { session: null },
-      error: new AuthApiError("expired", 403, "otp_expired"),
-    });
-    expect(await confirmEmailLink({}, link)).toEqual({
-      error: "This link is invalid, expired or has already been used.",
-    });
-    verify({ data: { session: null }, error: null });
-    expect(await confirmEmailLink({}, link)).toHaveProperty("error");
-    verify({ data: { session: null }, error: new AuthRetryableFetchError("offline", 0) });
-    expect(await confirmEmailLink({}, link)).toEqual({
-      error: "Verification is unavailable. Try again later.",
-    });
-    expect(redirect).not.toHaveBeenCalled();
-  });
-});
-
-describe("the password-setup window", () => {
-  const at = 1_800_000_000;
-  const clock = at * 1000;
-  it("opens only for a recent link sign-in, never for an ordinary one", () => {
-    expect(passwordSetupOpen(null, clock)).toBe(false);
-    expect(passwordSetupOpen(at, clock)).toBe(true);
-    expect(passwordSetupOpen(at - passwordSetupWindowSeconds, clock)).toBe(true);
-    expect(passwordSetupOpen(at - passwordSetupWindowSeconds - 1, clock)).toBe(false);
-    expect(passwordSetupOpen(at - 24 * 3600, clock)).toBe(false);
-    // An instant in the future is not trusted.
-    expect(passwordSetupOpen(at + 3600, clock)).toBe(false);
-  });
-});
-
-describe("setting a password", () => {
-  const password = form({ password: "a new password", confirm: "a new password" });
-  const fresh = { userId: "u", email: "a@example.com", linkVerifiedAt: now() - 30 };
-  const client = (updateOutcome: unknown = { data: {}, error: null }) => {
-    const updateUser = vi.fn().mockResolvedValue(updateOutcome);
-    const signOut = vi.fn().mockResolvedValue({ error: null });
-    const signInWithPassword = vi
-      .fn()
-      .mockResolvedValue({ data: { session: {} }, error: null });
-    createClient.mockResolvedValue({ auth: { updateUser, signOut, signInWithPassword } });
-    return { updateUser, signOut, signInWithPassword };
-  };
-
-  it("changes nothing without a verified session", async () => {
-    const { updateUser } = client();
-    verifiedSession.mockResolvedValue(null);
-    await expect(setPassword({}, password)).rejects.toThrow("redirect:/login");
     expect(updateUser).not.toHaveBeenCalled();
   });
 
-  it("changes nothing unless an emailed link signed the session in recently", async () => {
-    const { updateUser } = client();
-    for (const linkVerifiedAt of [
-      null,
-      now() - passwordSetupWindowSeconds - 5,
-      now() + 7200,
-    ]) {
-      verifiedSession.mockResolvedValue({ ...fresh, linkVerifiedAt });
-      expect(await setPassword({}, password)).toHaveProperty("error");
-    }
-    expect(updateUser).not.toHaveBeenCalled();
-  });
-
-  it("validates before contacting Auth", async () => {
-    const { updateUser } = client();
-    verifiedSession.mockResolvedValue(fresh);
+  it("checks the password before the link, so a rejected form keeps the link", async () => {
+    const { verifyOtp, updateUser } = client();
     expect(
-      await setPassword({}, form({ password: "a new password", confirm: "other one" })),
+      await savePasswordFromLink(
+        {},
+        form({ ...link, password: "short", confirm: "short" }),
+      ),
+    ).toHaveProperty("fields.password");
+    expect(
+      await savePasswordFromLink(
+        {},
+        form({ ...link, password: "a new password", confirm: "another one" }),
+      ),
     ).toHaveProperty("fields.confirm");
+    expect(verifyOtp).not.toHaveBeenCalled();
     expect(updateUser).not.toHaveBeenCalled();
   });
 
-  it("sets the session's own password, then replaces the link session", async () => {
-    const { updateUser, signOut, signInWithPassword } = client();
-    verifiedSession.mockResolvedValue(fresh);
-    await expect(
-      setPassword(
-        {},
-        form({
-          password: "a new password",
-          confirm: "a new password",
-          email: "someone-else@example.com",
-          user_id: "another",
-        }),
-      ),
-    ).rejects.toThrow("redirect:/auth/set-password?updated=1");
-    expect(updateUser).toHaveBeenCalledExactlyOnceWith({ password: "a new password" });
-    expect(signOut.mock.calls).toEqual([[{ scope: "others" }], [{ scope: "local" }]]);
-    expect(signInWithPassword).toHaveBeenCalledExactlyOnceWith({
-      email: "a@example.com",
-      password: "a new password",
-    });
-  });
-
-  it("falls back to sign-in when the new session cannot start", async () => {
-    const { signInWithPassword } = client();
-    verifiedSession.mockResolvedValue(fresh);
-    signInWithPassword.mockResolvedValue({ data: { session: null }, error: null });
-    await expect(setPassword({}, password)).rejects.toThrow("redirect:/login");
-    verifiedSession.mockResolvedValue({ ...fresh, email: null });
-    await expect(setPassword({}, password)).rejects.toThrow("redirect:/login");
-  });
-
-  it("does not claim success when the link session cannot be closed", async () => {
-    const { signOut, signInWithPassword } = client();
-    verifiedSession.mockResolvedValue(fresh);
-    signOut
-      .mockResolvedValueOnce({ error: null })
-      .mockResolvedValueOnce({ error: new AuthRetryableFetchError("offline", 0) });
-    expect(await setPassword({}, password)).toHaveProperty("error");
-    expect(signInWithPassword).not.toHaveBeenCalled();
-    expect(redirect).not.toHaveBeenCalled();
-  });
-
-  it("reports Auth refusals without ending the session", async () => {
-    verifiedSession.mockResolvedValue(fresh);
-    for (const [refusal, expected] of [
-      [new AuthApiError("same", 422, "same_password"), "fields.password"],
-      [new AuthApiError("weak", 422, "weak_password"), "fields.password"],
-      [new AuthApiError("down", 500, "unexpected_failure"), "error"],
-    ] as const) {
-      const { signOut } = client({ data: {}, error: refusal });
-      expect(await setPassword({}, password)).toHaveProperty(expected);
-      expect(signOut).not.toHaveBeenCalled();
+  it("reports only a failure to reach Auth differently from a bad link", async () => {
+    for (const verify of [
+      { data: { session: null }, error: new AuthRetryableFetchError("offline", 0) },
+      { data: { session: null }, error: new AuthRetryableFetchError("gateway", 503) },
+    ]) {
+      const { updateUser } = client({ verify });
+      expect(await savePasswordFromLink({}, form(submit))).toEqual({
+        error: "Your password could not be saved. Try again later.",
+      });
+      expect(updateUser).not.toHaveBeenCalled();
     }
+    createClient.mockRejectedValue(new Error("boom"));
+    expect(await savePasswordFromLink({}, form(submit))).toHaveProperty("error");
+    createClient.mockResolvedValue(null);
+    expect(await savePasswordFromLink({}, form(submit))).toHaveProperty("error");
+  });
+
+  it("says the link is used, and leaves no session, when Auth refuses the password", async () => {
+    for (const [update, field] of [
+      [{ data: {}, error: refusal("same_password") }, "fields.password"],
+      [{ data: {}, error: refusal("weak_password") }, "fields.password"],
+      [{ data: {}, error: refusal("unexpected_failure", 500) }, "error"],
+    ] as const) {
+      const { signOut } = client({ update });
+      const state = await savePasswordFromLink({}, form(submit));
+      expect(state).toHaveProperty(field);
+      expect(state.error).toContain("this link has now been used");
+      expect(state.saved).toBeUndefined();
+      expect(signOut).toHaveBeenCalledExactlyOnceWith({ scope: "local" });
+    }
+  });
+
+  it("is honest when other sessions could not be signed out", async () => {
+    client({ signOut: { error: new AuthRetryableFetchError("offline", 0) } });
+    expect((await savePasswordFromLink({}, form(submit))).saved).toEqual({
+      email: "a@example.com",
+      othersEnded: false,
+    });
   });
 });

@@ -14,8 +14,8 @@ export const metadata: Metadata = {
 
 /**
  * The page an emailed invitation or recovery link opens. Rendering it uses no
- * token: mail scanners and previews follow links with GET, so only the button,
- * which submits a POST, verifies the link. No sign-in is needed.
+ * token: mail scanners and previews follow links with GET, so only submitting
+ * a password, a POST, verifies the link and saves it. No sign-in is needed.
  */
 export default async function ConfirmPage({
   searchParams,
@@ -48,8 +48,8 @@ export default async function ConfirmPage({
       title={invite ? "Accept your invitation" : "Reset your password"}
       description={
         invite
-          ? "Continue to choose a password for your account."
-          : "Continue to choose a new password for your account."
+          ? "Choose a password for your account. You will use it to sign in."
+          : "Choose a new password for your account."
       }
     >
       <ConfirmForm type={link.type} tokenHash={link.tokenHash} />
