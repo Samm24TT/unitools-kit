@@ -170,6 +170,8 @@ for (const colorScheme of ["light", "dark"] as const) {
       ["primary-soft", "secondary", 3],
       ["chart-bar-edge", "card", 3],
       ["navigation-indicator", "navigation-current", 3],
+      ["brand", "background", 4.5],
+      ["brand", "card", 4.5],
     ] as const;
     const palette = await root.evaluate((element, pairs) => {
       const style = getComputedStyle(element);
@@ -214,7 +216,7 @@ for (const colorScheme of ["light", "dark"] as const) {
     );
     await expect(chart.locator("[data-today=true] .activity-bar")).toHaveCSS(
       "background-color",
-      colorScheme === "dark" ? "rgb(165, 180, 252)" : "rgb(23, 23, 23)",
+      colorScheme === "dark" ? "rgb(165, 180, 252)" : "rgb(79, 70, 229)",
     );
 
     for (const width of [1280, 390]) {

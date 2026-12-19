@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { createTask, removeTask, setCompleted } from "./task-helpers";
 
 // The fixture profile uses Asia/Kuala_Lumpur, so local times below are fixed.
 const week = "/planner?week=2026-12-14";
@@ -77,23 +78,6 @@ async function removeEvent(page: Page, title: string) {
   await expect(page.getByRole("heading", { name: title, exact: true })).toHaveCount(0);
 }
 
-async function createTask(page: Page, title: string, deadline: string) {
-  const form = page.getByRole("form", { name: "Add task" });
-  await form.getByLabel("Title", { exact: true }).fill(title);
-  await form.getByLabel(/^Deadline/).fill(deadline);
-  await form.getByRole("button", { name: "Create task" }).click();
-  await expect(page.getByRole("heading", { name: title })).toBeVisible();
-}
-
-async function removeTask(page: Page, title: string) {
-  const item = page
-    .getByRole("listitem")
-    .filter({ has: page.getByRole("heading", { name: title }) });
-  await item.getByRole("button", { name: "Remove", exact: true }).click();
-  await item.getByRole("button", { name: "Confirm removal" }).click();
-  await expect(item).toHaveCount(0);
-}
-
 test("planner manages events, deadlines and week navigation", async ({ page }) => {
   test.setTimeout(120_000);
   await signIn(page);
@@ -149,38 +133,28 @@ test("planner manages events, deadlines and week navigation", async ({ page }) =
     "Fictional lecture",
     "Fictional study group",
   ]);
-  await expect(eventCard(monday, "Fictional lecture")).toContainText("09:00–11:00");
+  await expect(eventCard(monday, "Fictional lecture")).toContainText("9:00 AM–11:00 AM");
   await expect(eventCard(monday, "Fictional lecture")).toContainText("Class");
   await expect(eventCard(day(page, "Wed 16 Dec"), "Fictional field trip")).toContainText(
-    "22:00, continues",
+    "10:00 PM, continues",
   );
   await expect(eventCard(day(page, "Thu 17 Dec"), "Fictional field trip")).toContainText(
-    "Continues until 02:00",
+    "Continues until 2:00 AM",
   );
   await expect(day(page, "Fri 18 Dec")).toContainText("Nothing scheduled");
 
   // Deadlines come from tasks, including completed ones.
   await page.goto("/tasks");
-  await createTask(page, "Fictional planner essay", "2026-12-17T17:30");
-  await createTask(page, "Fictional finished reading", "2026-12-15T08:00");
-  await createTask(page, "Fictional next week quiz", "2026-12-21T00:00");
-  await page
-    .getByRole("listitem")
-    .filter({ has: page.getByRole("heading", { name: "Fictional finished reading" }) })
-    .getByRole("button", { name: "Complete", exact: true })
-    .click();
-  await expect(
-    page
-      .getByRole("listitem")
-      .filter({ has: page.getByRole("heading", { name: "Fictional finished reading" }) })
-      .getByRole("button", { name: "Reopen" }),
-  ).toBeVisible();
+  await createTask(page, "Fictional planner essay", { deadline: "2026-12-17T17:30" });
+  await createTask(page, "Fictional finished reading", { deadline: "2026-12-15T08:00" });
+  await createTask(page, "Fictional next week quiz", { deadline: "2026-12-21T00:00" });
+  await setCompleted(page, "Fictional finished reading", true);
   await page.goto(week);
   const essay = day(page, "Thu 17 Dec").getByRole("link", {
     name: /Fictional planner essay/,
   });
   await expect(essay).toHaveAccessibleName("Fictional planner essay (task deadline)");
-  await expect(day(page, "Thu 17 Dec")).toContainText("Due 17:30");
+  await expect(day(page, "Thu 17 Dec")).toContainText("Due 5:30 PM");
   const finished = day(page, "Tue 15 Dec").getByRole("link", {
     name: /Fictional finished reading/,
   });
@@ -319,7 +293,7 @@ test("stale planner edits and removals never overwrite newer changes", async ({
   await expect(page.getByText("Fictional stale overwrite")).toHaveCount(0);
   await expect(
     eventCard(day(page, "Fri 18 Dec"), "Fictional shared session updated"),
-  ).toContainText("14:00–16:00");
+  ).toContainText("2:00 PM–4:00 PM");
   await removeEvent(page, "Fictional shared session updated");
 });
 

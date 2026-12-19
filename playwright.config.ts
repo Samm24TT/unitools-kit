@@ -70,6 +70,7 @@ export default defineConfig({
         "settings.spec.ts",
         "unsubscribe.spec.ts",
         "account-links.spec.ts",
+        "workspace.spec.ts",
       ],
       use: { baseURL: "http://127.0.0.1:31734" },
     },

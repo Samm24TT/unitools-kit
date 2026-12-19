@@ -1,7 +1,9 @@
 "use client";
-import { ChevronRight, Ellipsis, PanelLeft } from "lucide-react";
+import { ChevronRight, Ellipsis, LogOut, PanelLeft } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { signOut } from "@/app/dashboard/actions";
+import { Brand } from "@/components/brand/brand";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
@@ -17,7 +19,7 @@ import {
 import { Sidebar, SidebarMenuButton, useSidebar } from "@/components/ui/sidebar";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { ThemeSelector } from "@/components/theme/theme-selector";
-import { product } from "@/lib/product";
+import { AccountMenu } from "./account-menu";
 import { destinations, previewHref, type Destination } from "./navigation";
 import { AccountSummary } from "./presentation";
 
@@ -55,10 +57,7 @@ function DesktopSidebar({
   return (
     <Sidebar aria-label="Workspace sidebar" id="workspace-sidebar">
       <div className="workspace-brand">
-        <span className="brand-initials" aria-hidden>
-          U
-        </span>
-        <span className="sidebar-copy">{product.name}</span>
+        <Brand wordmarkClassName="sidebar-copy" />
       </div>
       <Separator />
       <nav aria-label="Workspace navigation" className="sidebar-navigation">
@@ -88,7 +87,6 @@ function DesktopSidebar({
 
 function ApplicationHeader({
   mode,
-  accountAction,
   active,
   collapsed,
   toggle,
@@ -97,12 +95,13 @@ function ApplicationHeader({
   collapsed: boolean;
   toggle: () => void;
   mode: ShellMode;
-  accountAction?: ReactNode;
 }) {
   return (
     <header className="workspace-header">
       <div className="header-start">
-        <div className="mobile-brand">{product.name}</div>
+        <div className="mobile-brand">
+          <Brand />
+        </div>
         <Button
           type="button"
           variant="ghost"
@@ -124,13 +123,16 @@ function ApplicationHeader({
         </nav>
       </div>
       <div className="header-actions">
-        {mode === "preview" && (
-          <Badge variant="outline" className="demo-badge">
-            Demo account
-          </Badge>
+        {mode === "preview" ? (
+          <>
+            <Badge variant="outline" className="demo-badge">
+              Demo account
+            </Badge>
+            <ThemeSelector />
+          </>
+        ) : (
+          <AccountMenu />
         )}
-        {accountAction}
-        <ThemeSelector />
       </div>
     </header>
   );
@@ -167,6 +169,13 @@ function MobileMore({ active, mode }: { active: Destination; mode: ShellMode }) 
             ))}
           <Separator />
           <ThemeSelector showLabel />
+          {mode === "authenticated" && (
+            <form action={signOut}>
+              <Button variant="outline" className="min-h-11">
+                <LogOut aria-hidden /> Sign out
+              </Button>
+            </form>
+          )}
         </div>
       </SheetContent>
     </Sheet>
@@ -202,12 +211,10 @@ export function ApplicationShell({
   activeId,
   children,
   mode = "preview",
-  accountAction,
 }: {
   activeId: Destination["id"];
   children: ReactNode;
   mode?: ShellMode;
-  accountAction?: ReactNode;
 }) {
   const active = destinations.find(({ id }) => id === activeId) ?? destinations[0];
   const { state, toggle } = useSidebar();
@@ -222,7 +229,6 @@ export function ApplicationShell({
         <div className="workspace-content">
           <ApplicationHeader
             mode={mode}
-            accountAction={accountAction}
             active={active}
             collapsed={collapsed}
             toggle={toggle}

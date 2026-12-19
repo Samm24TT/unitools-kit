@@ -80,8 +80,8 @@ export class SenderConfigError extends Error {
 const fromPattern =
   /^(?:[^<>\r\n"]{1,64} <[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+>|[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+)$/;
 const dryRunDefaults = {
-  appUrl: "https://unitools.example/",
-  from: "UniTools Kit <reports@unitools.example>",
+  appUrl: "https://anyweek.example/",
+  from: "AnyWeek <reports@anyweek.example>",
 };
 
 function origin(value: string | undefined) {

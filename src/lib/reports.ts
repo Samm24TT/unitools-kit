@@ -1,4 +1,5 @@
-import { dayLabel, isCalendarDate, localTime } from "./planner.ts";
+import { calendarDay, clockTime, localDate } from "./dates.ts";
+import { dayLabel, isCalendarDate } from "./planner.ts";
 
 /**
  * The weekly report contract returned by `get_my_report` (metrics version 1).
@@ -334,7 +335,7 @@ export function dayBucketLabel(day: DailyActivity, timeZone: string) {
   if (hours === 24) return { label, note: null };
   return {
     label,
-    note: `${hours} hours, ${localTime(day.startsAt, timeZone)} to ${localTime(day.endsAt, timeZone)}`,
+    note: `${hours} hours, ${clockTime(day.startsAt, timeZone)} to ${clockTime(day.endsAt, timeZone)}`,
   };
 }
 
@@ -344,17 +345,9 @@ export function subjectLabel(subject: ReportSubject) {
   return "Removed subject";
 }
 
+/** "Mon 21 Dec 2026, 12:00 AM" in the timezone. */
 export function formatInstant(value: string, timeZone: string) {
-  return new Intl.DateTimeFormat("en-GB", {
-    timeZone,
-    weekday: "short",
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-    hourCycle: "h23",
-  }).format(new Date(value));
+  return `${calendarDay(localDate(new Date(value), timeZone))}, ${clockTime(value, timeZone)}`;
 }
 
 /** The headline figures shared by the reports page and the dashboard. */

@@ -27,7 +27,7 @@ async function submitSubject(previous: FormState, form: FormData): Promise<FormS
 }
 
 function Feedback({ message, success }: { message?: string; success?: boolean }) {
-  return <p role={success ? "status" : "alert"}>{message}</p>;
+  return message ? <p role={success ? "status" : "alert"}>{message}</p> : null;
 }
 
 function taskCount(count: number) {

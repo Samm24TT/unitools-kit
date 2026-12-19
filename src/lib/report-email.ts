@@ -19,7 +19,7 @@ import { formatRate, irregularPeriodNote, periodTitle, reportHref } from "./repo
  * changes outside Monday delivery windows. Payloads carry their own version,
  * and the renderer accepts only the payload versions it knows.
  */
-export const REPORT_EMAIL_TEMPLATE_VERSION = 1;
+export const REPORT_EMAIL_TEMPLATE_VERSION = 2;
 const supportedPayloadVersion = 1;
 
 export type ReportEmailPayload = {

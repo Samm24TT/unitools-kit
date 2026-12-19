@@ -18,11 +18,11 @@ import {
   dayLabel,
   eventKindLabels,
   eventKinds,
-  localTime,
   type DayItem,
   type PlannerEvent,
   type WeekDay,
 } from "@/lib/planner";
+import { calendarDay, clockTime, localDate } from "@/lib/dates";
 import { localMinute, statusLabels } from "@/lib/tasks";
 import { mutatePlannerEvent, type PlannerActionState } from "./actions";
 
@@ -45,7 +45,7 @@ async function submitEvent(previous: FormState, form: FormData): Promise<FormSta
 }
 
 function Feedback({ message, success }: { message?: string; success?: boolean }) {
-  return <p role={success ? "status" : "alert"}>{message}</p>;
+  return message ? <p role={success ? "status" : "alert"}>{message}</p> : null;
 }
 
 function EventForm({
@@ -209,8 +209,8 @@ function EventItem({
   onEdit: (id: string) => void;
 }) {
   const { event, startsBefore, endsAfter } = item;
-  const start = localTime(event.starts_at, timezone);
-  const end = localTime(event.ends_at, timezone);
+  const start = clockTime(event.starts_at, timezone);
+  const end = clockTime(event.ends_at, timezone);
   const time =
     startsBefore && endsAfter
       ? "All day, continues"
@@ -219,10 +219,8 @@ function EventItem({
         : endsAfter
           ? `${start}, continues`
           : `${start}–${end}`;
-  const full = (instant: string) => {
-    const minute = localMinute(new Date(instant), timezone);
-    return `${dayLabel(minute.slice(0, 10), { weekday: "short", day: "numeric", month: "short" })} ${minute.slice(11)}`;
-  };
+  const full = (instant: string) =>
+    `${calendarDay(localDate(new Date(instant), timezone))}, ${clockTime(instant, timezone)}`;
   const subject = subjects.find(({ id }) => id === event.subject_id)?.name;
   return (
     <Card className="min-w-0 gap-1 p-3">
@@ -276,7 +274,7 @@ function DeadlineItem({
       className="grid min-w-0 gap-1 rounded-md border border-dashed p-3"
       data-status={task.status}
     >
-      <p className="text-sm text-muted-foreground">Due {localTime(item.at, timezone)}</p>
+      <p className="text-sm text-muted-foreground">Due {clockTime(item.at, timezone)}</p>
       <Link
         href="/tasks"
         className={
@@ -331,7 +329,7 @@ export function PlannerWorkspace({
     setEditing(id);
   };
   const navLink =
-    "inline-flex min-h-11 items-center gap-1 rounded-md border px-3 underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
+    "inline-flex min-h-11 items-center gap-1 rounded-md border border-input px-3 underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
   return (
     <div className="grid min-w-0 gap-4">
       {rejected && (
@@ -401,7 +399,7 @@ export function PlannerWorkspace({
                 aria-labelledby={`day-${weekDay.date}`}
                 className={
                   isToday
-                    ? "grid min-w-0 gap-2 rounded-lg border-2 border-primary p-2"
+                    ? "grid min-w-0 gap-2 rounded-lg border-2 border-(--current-day) p-2"
                     : "grid min-w-0 gap-2 rounded-lg border p-2"
                 }
               >

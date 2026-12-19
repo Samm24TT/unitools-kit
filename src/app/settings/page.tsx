@@ -4,13 +4,12 @@ import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { ApplicationShell } from "@/components/layout/application-shell";
 import { PageHeading } from "@/components/layout/presentation";
+import { LoadingBlocks } from "@/components/layout/skeleton";
 import { ThemeSelector } from "@/components/theme/theme-selector";
-import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { verifiedUserId } from "@/lib/auth";
 import { formatInstant } from "@/lib/reports";
 import { loadSettings } from "@/lib/settings-data";
-import { signOut } from "../dashboard/actions";
 import { EmailPreference } from "./email-preference";
 
 export const dynamic = "force-dynamic";
@@ -101,22 +100,12 @@ export default async function Settings() {
   // receive an HTTP redirect rather than a rendered shell.
   if (!(await verifiedUserId())) redirect("/login");
   return (
-    <ApplicationShell
-      activeId="settings"
-      mode="authenticated"
-      accountAction={
-        <form action={signOut}>
-          <Button variant="outline" className="min-h-11">
-            Sign out
-          </Button>
-        </form>
-      }
-    >
+    <ApplicationShell activeId="settings" mode="authenticated">
       <PageHeading
         title="Settings"
         description="Your account, appearance and email preferences."
       />
-      <Suspense fallback={<p role="status">Loading settings…</p>}>
+      <Suspense fallback={<LoadingBlocks label="Loading settings…" />}>
         <SettingsData />
       </Suspense>
     </ApplicationShell>

@@ -11,16 +11,16 @@ async function signIn(page: Page) {
   await expect(page).toHaveURL(/\/dashboard$/);
 }
 
-async function figures(page: Page, label: string) {
+async function figures(page: Page, label: string, total = 4) {
   const list = page.locator(`dl[aria-label="${label}"]`);
-  await expect(list.locator("dd")).toHaveCount(4);
+  await expect(list.locator("dd")).toHaveCount(total);
   return Object.fromEntries(
     await list
       .locator("[data-slot=card]")
       .evaluateAll((cards) =>
         cards.map((card) => [
           card.querySelector("dt")!.textContent,
-          card.querySelector("dd")!.textContent,
+          (card.querySelector(".stat-value") ?? card.querySelector("dd"))!.textContent,
         ]),
       ),
   );
@@ -126,7 +126,7 @@ test("reports show live and finalized periods with historical navigation", async
       "No tasks were due in this period, so the completion and on-time rates are N/A.",
     ),
   ).toBeVisible();
-  await expect(page.getByText("(16 hours, 08:00 to 00:00)")).toBeVisible();
+  await expect(page.getByText("(16 hours, 8:00 AM to 12:00 AM)")).toBeVisible();
   await expect(page.getByText("No completions to group by subject.")).toBeVisible();
   await expect(periods(page).getByText("Previous period")).toHaveAttribute(
     "aria-disabled",
@@ -148,11 +148,15 @@ test("reports show live and finalized periods with historical navigation", async
 
 test("dashboard weekly figures match the current report", async ({ page }) => {
   await signIn(page);
-  const dashboard = await figures(page, "This reporting period");
-  await expect(page.getByText("Live", { exact: true })).toBeVisible();
+  // Both figures sit under the reporting period they belong to.
+  const period = page.getByRole("region", { name: /^Week of / });
+  const title = (await period.getByRole("heading").textContent())!;
+  const dashboard = await figures(page, "This reporting period", 2);
+  expect(Object.keys(dashboard)).toEqual(["Tasks completed", "Completion rate"]);
   await page.getByRole("link", { name: "View report" }).click();
   await expect(page).toHaveURL(/\/reports$/);
-  expect(await figures(page, "Report summary")).toEqual(dashboard);
+  await expect(page.getByRole("heading", { name: title })).toBeVisible();
+  expect(await figures(page, "Report summary")).toMatchObject(dashboard);
 });
 
 test("invalid, unavailable and off-contract periods show accessible errors", async ({
@@ -261,13 +265,11 @@ test("the current report stays live across clock skew, boundaries and new accoun
         await expect(
           page.getByText("This is the first period since your account was created."),
         ).toBeVisible();
+      // The dashboard shows the same live period, never the one that ended.
+      const live = page.getByRole("heading", { name: /^(Week|Period) of / }).first();
+      const title = (await live.textContent())!;
       await page.goto("/dashboard");
-      await expect(
-        page
-          .locator("[data-slot=card]")
-          .filter({ has: page.getByRole("heading", { name: "This reporting period" }) })
-          .getByText("Live", { exact: true }),
-      ).toBeVisible();
+      await expect(page.getByRole("region", { name: title, exact: true })).toBeVisible();
     }
   } finally {
     expect((await clock("normal")).ok()).toBe(true);

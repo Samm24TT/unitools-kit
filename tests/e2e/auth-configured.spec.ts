@@ -1,38 +1,17 @@
 import { expect, test, type Page } from "@playwright/test";
-
-async function signIn(page: Page) {
-  await page.goto("/login");
-  await page.getByLabel("Email").fill("fictional@example.com");
-  await page.getByLabel("Password", { exact: true }).fill("fixture-password");
-  await page.getByRole("button", { name: "Sign in" }).click();
-  await expect(page).toHaveURL(/\/dashboard$/);
-}
-
-// The fixture profile uses Asia/Kuala_Lumpur, which has a fixed UTC+8 offset.
-function klLocal(offsetMs: number) {
-  return new Date(Date.now() + 8 * 3600000 + offsetMs).toISOString().slice(0, 16);
-}
-
-async function createTask(page: Page, title: string, deadline = "") {
-  const form = page.getByRole("form", { name: "Add task" });
-  await form.getByLabel("Title", { exact: true }).fill(title);
-  if (deadline) await form.getByLabel(/^Deadline/).fill(deadline);
-  await form.getByRole("button", { name: "Create task" }).click();
-  await expect(taskItem(page, title)).toBeVisible();
-}
-
-function taskItem(page: Page, title: string) {
-  return page
-    .getByRole("listitem")
-    .filter({ has: page.getByRole("heading", { name: title }) });
-}
-
-async function removeTask(page: Page, title: string) {
-  const item = taskItem(page, title);
-  await item.getByRole("button", { name: "Remove", exact: true }).click();
-  await item.getByRole("button", { name: "Confirm removal" }).click();
-  await expect(item).toHaveCount(0);
-}
+import {
+  chooseTaskAction,
+  createTask,
+  klLocal,
+  openAddTask,
+  removeTask,
+  revealTask,
+  setCompleted,
+  signIn,
+  taskCheckbox,
+  taskItem,
+  widths,
+} from "./task-helpers";
 
 test("server login accepts only the fixture account and logout removes access", async ({
   page,
@@ -48,11 +27,12 @@ test("server login accepts only the fixture account and logout removes access", 
   await page.getByLabel("Password", { exact: true }).fill("fixture-password");
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page).toHaveURL(/\/dashboard$/);
-  await expect(page.getByRole("heading", { name: "Upcoming deadlines" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Subject progress" })).toBeVisible();
   await expect(page.getByText("Demo account")).toHaveCount(0);
   await page.goto("/login");
   await expect(page).toHaveURL(/\/dashboard$/);
-  await page.getByRole("button", { name: "Sign out" }).click();
+  await page.getByRole("button", { name: "Account menu" }).click();
+  await page.getByRole("menuitem", { name: "Sign out" }).click();
   await expect(page).toHaveURL(/\/login$/);
   await page.goto("/dashboard");
   await expect(page).toHaveURL(/\/login$/);
@@ -62,44 +42,33 @@ test("task workspace creates, edits, filters, completes and removes a task", asy
   page,
 }) => {
   test.setTimeout(60_000);
-  await page.goto("/login");
-  await page.getByLabel("Email").fill("fictional@example.com");
-  await page.getByLabel("Password", { exact: true }).fill("fixture-password");
-  await page.getByRole("button", { name: "Sign in" }).click();
-  await expect(page).toHaveURL(/\/dashboard$/);
+  await signIn(page);
   await page.setViewportSize({ width: 320, height: 850 });
   await page.goto("/tasks");
   await expect(page.getByText("No tasks yet.")).toBeVisible();
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth),
   ).toBeLessThanOrEqual(320);
-  await page.getByLabel("Title", { exact: true }).fill("Fictional assignment");
-  await page.getByRole("button", { name: "Create task" }).focus();
+  const add = await openAddTask(page);
+  await add.getByLabel("Title", { exact: true }).fill("Fictional assignment");
+  await add.getByRole("button", { name: "Create task" }).focus();
   await page.keyboard.press("Enter");
-  const item = page
-    .getByRole("listitem")
-    .filter({ has: page.getByRole("heading", { name: "Fictional assignment" }) });
-  await expect(item).toBeVisible();
+  await expect(taskItem(page, "Fictional assignment")).toBeVisible();
   await page.reload();
-  await expect(item).toBeVisible();
-  await item.getByText("Edit task", { exact: true }).click();
-  await item.getByLabel("Title", { exact: true }).fill("Updated assignment");
-  await item.getByRole("button", { name: "Save changes" }).click();
-  const updated = page
-    .getByRole("listitem")
-    .filter({ has: page.getByRole("heading", { name: "Updated assignment" }) });
-  await expect(updated).toBeVisible();
+  await expect(taskItem(page, "Fictional assignment")).toBeVisible();
+
+  await chooseTaskAction(page, "Fictional assignment", "Edit");
+  const edit = page.getByRole("form", { name: "Edit Fictional assignment" });
+  await edit.getByLabel("Title", { exact: true }).fill("Updated assignment");
+  await edit.getByRole("button", { name: "Save changes" }).click();
+  await expect(taskItem(page, "Updated assignment")).toBeVisible();
+
   await page.getByLabel("Search titles").fill("no match");
   await expect(page.getByText("No tasks match these filters.")).toBeVisible();
   await page.getByLabel("Search titles").clear();
-  await updated.getByRole("button", { name: "Complete", exact: true }).click();
-  await expect(updated.getByRole("button", { name: "Reopen" })).toBeVisible();
-  await updated.getByRole("button", { name: "Reopen" }).click();
-  await expect(
-    updated.getByRole("button", { name: "Complete", exact: true }),
-  ).toBeVisible();
-  await updated.getByRole("button", { name: "Remove", exact: true }).click();
-  await updated.getByRole("button", { name: "Confirm removal" }).click();
+  await setCompleted(page, "Updated assignment", true);
+  await setCompleted(page, "Updated assignment", false);
+  await removeTask(page, "Updated assignment");
   await expect(page.getByText("No tasks yet.")).toBeVisible();
 });
 
@@ -117,7 +86,7 @@ test("invalid session cookies never grant workspace access", async ({
 test("task form keeps rejected input for correction", async ({ page }) => {
   await signIn(page);
   await page.goto("/tasks");
-  const form = page.getByRole("form", { name: "Add task" });
+  const form = await openAddTask(page);
   await form.getByLabel("Title", { exact: true }).fill("   ");
   await form.getByLabel("Description (optional)").fill("Fictional notes to keep");
   await form.getByLabel("Priority").selectOption("High");
@@ -127,63 +96,55 @@ test("task form keeps rejected input for correction", async ({ page }) => {
     "Fictional notes to keep",
   );
   await expect(form.getByLabel("Priority")).toHaveValue("3");
+  await page.keyboard.press("Escape");
   await expect(page.getByText("No tasks yet.")).toBeVisible();
 });
 
-test("dashboard reports live task statistics and seven-day deadlines", async ({
+test("task filters and sorting agree with the dashboard's deadline counts", async ({
   page,
 }) => {
   test.setTimeout(60_000);
   await signIn(page);
   await page.goto("/tasks");
-  await createTask(page, "Fictional upcoming quiz", klLocal(2 * 86400000));
-  await createTask(page, "Fictional late essay", klLocal(-86400000));
-  await createTask(page, "Fictional distant project", klLocal(10 * 86400000));
+  await createTask(page, "Fictional upcoming quiz", { deadline: klLocal(2 * 86400000) });
+  await createTask(page, "Fictional late essay", { deadline: klLocal(-86400000) });
+  await createTask(page, "Fictional distant project", {
+    deadline: klLocal(10 * 86400000),
+  });
   await createTask(page, "Fictional finished lab");
-  await taskItem(page, "Fictional finished lab")
-    .getByRole("button", { name: "Complete", exact: true })
-    .click();
-  await expect(
-    taskItem(page, "Fictional finished lab").getByRole("button", { name: "Reopen" }),
-  ).toBeVisible();
-  await taskItem(page, "Fictional upcoming quiz")
-    .getByRole("button", { name: "Start" })
-    .click();
-  await expect(
-    taskItem(page, "Fictional upcoming quiz").getByRole("button", {
-      name: "Mark pending",
-    }),
-  ).toBeVisible();
+  await setCompleted(page, "Fictional finished lab", true);
+  await chooseTaskAction(page, "Fictional upcoming quiz", "Start");
+  await expect(taskItem(page, "Fictional upcoming quiz")).toContainText("In progress");
 
+  const titles = page.getByRole("listitem").getByRole("heading");
   await page.getByLabel("Status").selectOption("Completed");
-  await expect(page.getByRole("listitem").getByRole("heading")).toHaveCount(1);
+  await expect(titles).toHaveText(["Fictional finished lab"]);
+  await page.getByLabel("Status").selectOption("In progress");
+  await expect(titles).toHaveText(["Fictional upcoming quiz"]);
   await page.getByLabel("Status").selectOption("All statuses");
   await page.getByLabel("Sort by").selectOption("Deadline");
-  await expect(page.getByRole("listitem").getByRole("heading")).toHaveText([
+  // Open tasks come first; completed ones are collapsed below them.
+  await expect(titles).toHaveText([
     "Fictional late essay",
     "Fictional upcoming quiz",
     "Fictional distant project",
-    "Fictional finished lab",
   ]);
+  await revealTask(page, "Fictional finished lab");
+  await expect(titles).toHaveCount(4);
 
   await page.goto("/dashboard");
   const stat = (label: string) =>
     page
       .locator('dl[aria-label="Task statistics"] dt', { hasText: label })
-      .locator("xpath=following-sibling::dd");
-  await expect(stat("Active tasks")).toHaveText("3");
-  await expect(stat("In progress")).toHaveText("1");
-  await expect(stat("Completed")).toHaveText("1");
+      .locator("xpath=following-sibling::dd")
+      .locator(".stat-value");
+  await expect(stat("Due today")).toHaveText("0");
   await expect(stat("Overdue")).toHaveText("1");
-  const upcoming = page
-    .locator("[data-slot=card]")
-    .filter({ has: page.getByRole("heading", { name: "Upcoming deadlines" }) })
-    .getByRole("listitem");
-  await expect(upcoming).toHaveCount(1);
+  const upcoming = page.getByRole("region", { name: "Next 7 days" });
+  await expect(upcoming.getByRole("listitem")).toHaveCount(1);
   await expect(upcoming).toContainText("Fictional upcoming quiz");
 
-  await page.getByRole("link", { name: "Manage tasks" }).click();
-  await expect(page).toHaveURL(/\/tasks$/);
+  await page.goto("/tasks");
   for (const title of [
     "Fictional upcoming quiz",
     "Fictional late essay",
@@ -203,16 +164,12 @@ test("stale task revisions are rejected and the view refreshes", async ({
   await createTask(page, "Fictional shared reading");
   const other = await context.newPage();
   await other.goto("/tasks");
-  await taskItem(page, "Fictional shared reading")
-    .getByRole("button", { name: "Complete", exact: true })
-    .click();
-  await expect(
-    taskItem(page, "Fictional shared reading").getByRole("button", { name: "Reopen" }),
-  ).toBeVisible();
+  await expect(taskItem(other, "Fictional shared reading")).toBeVisible();
+  await setCompleted(page, "Fictional shared reading", true);
+  await chooseTaskAction(other, "Fictional shared reading", "Start");
   const stale = taskItem(other, "Fictional shared reading");
-  await stale.getByRole("button", { name: "Start" }).click();
   await expect(stale.getByRole("alert")).toContainText("This task changed");
-  await expect(stale.getByRole("button", { name: "Reopen" })).toBeVisible();
+  await expect(taskCheckbox(other, "Fictional shared reading")).toBeChecked();
   await other.close();
   await removeTask(page, "Fictional shared reading");
 });
@@ -220,8 +177,8 @@ test("stale task revisions are rejected and the view refreshes", async ({
 test("task workspace reflows without horizontal scrolling", async ({ page }) => {
   await signIn(page);
   await page.goto("/tasks");
-  await createTask(page, "Fictional responsive check", klLocal(86400000));
-  for (const width of [320, 360, 375, 390, 768, 1024, 1280]) {
+  await createTask(page, "Fictional responsive check", { deadline: klLocal(86400000) });
+  for (const width of widths) {
     await page.setViewportSize({ width, height: 800 });
     await expect(taskItem(page, "Fictional responsive check")).toBeVisible();
     expect(
@@ -253,14 +210,6 @@ async function removeSubject(page: Page, name: string) {
   await expect(card).toHaveCount(0);
 }
 
-async function createSubjectTask(page: Page, title: string, subject: string) {
-  const form = page.getByRole("form", { name: "Add task" });
-  await form.getByLabel("Title", { exact: true }).fill(title);
-  await form.getByLabel("Subject (optional)").selectOption({ label: subject });
-  await form.getByRole("button", { name: "Create task" }).click();
-  await expect(taskItem(page, title)).toBeVisible();
-}
-
 function stat(card: ReturnType<typeof subjectCard>, label: string) {
   return card.locator("dt", { hasText: label }).locator("xpath=following-sibling::dd");
 }
@@ -287,28 +236,25 @@ test("subjects organize tasks with live progress and survive-safe removal", asyn
   await createSubject(page, "Fictional History");
 
   await page.goto("/tasks");
-  await createSubjectTask(page, "Fictional lab report", "Fictional Physics");
-  await createSubjectTask(page, "Fictional essay outline", "Fictional Physics");
-  await createSubjectTask(page, "Fictional timeline", "Fictional History");
+  await createTask(page, "Fictional lab report", { subject: "Fictional Physics" });
+  await createTask(page, "Fictional essay outline", { subject: "Fictional Physics" });
+  await createTask(page, "Fictional timeline", { subject: "Fictional History" });
   await createTask(page, "Fictional unsorted note");
   await expect(taskItem(page, "Fictional lab report")).toContainText(
     "Subject: Fictional Physics",
   );
-  await taskItem(page, "Fictional lab report")
-    .getByRole("button", { name: "Complete", exact: true })
-    .click();
-  await expect(
-    taskItem(page, "Fictional lab report").getByRole("button", { name: "Reopen" }),
-  ).toBeVisible();
+  await setCompleted(page, "Fictional lab report", true);
 
   // Editing moves a task between subjects.
-  const outline = taskItem(page, "Fictional essay outline");
-  await outline.getByText("Edit task", { exact: true }).click();
-  await outline
+  await chooseTaskAction(page, "Fictional essay outline", "Edit");
+  const edit = page.getByRole("form", { name: "Edit Fictional essay outline" });
+  await edit
     .getByLabel("Subject (optional)")
     .selectOption({ label: "Fictional History" });
-  await outline.getByRole("button", { name: "Save changes" }).click();
-  await expect(outline).toContainText("Subject: Fictional History");
+  await edit.getByRole("button", { name: "Save changes" }).click();
+  await expect(taskItem(page, "Fictional essay outline")).toContainText(
+    "Subject: Fictional History",
+  );
 
   const titles = page.getByRole("listitem").getByRole("heading");
   await page.getByLabel("Subject filter").selectOption({ label: "Fictional Physics" });
@@ -410,7 +356,7 @@ test("subject operations reject another account's subject", async ({ page }) => 
   await expect(card.getByRole("alert").filter({ hasText: "unavailable" })).toHaveCount(2);
 
   await page.goto("/tasks");
-  const form = page.getByRole("form", { name: "Add task" });
+  const form = await openAddTask(page);
   await form.getByLabel("Title", { exact: true }).fill("Fictional borrowed subject");
   await form.locator("select[name=subject_id]").evaluate((select, id) => {
     const option = document.createElement("option");
@@ -425,6 +371,7 @@ test("subject operations reject another account's subject", async ({ page }) => 
   await expect(form.getByLabel("Title", { exact: true })).toHaveValue(
     "Fictional borrowed subject",
   );
+  await page.keyboard.press("Escape");
   await expect(page.getByText("No tasks yet.")).toBeVisible();
 
   await page.goto("/subjects");
@@ -444,7 +391,7 @@ test("subjects navigation and layout work across widths and themes", async ({ pa
   for (const colorScheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme });
     await expect(page.locator(`html.${colorScheme}`)).toBeVisible();
-    for (const width of [320, 360, 375, 390, 768, 1024, 1280]) {
+    for (const width of widths) {
       await page.setViewportSize({ width, height: 800 });
       await expect(
         page.getByRole("heading", { name: "Subjects", level: 1 }),

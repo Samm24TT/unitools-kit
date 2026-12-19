@@ -102,22 +102,45 @@ export function filterTasks(
     });
 }
 
-export function taskSummary(tasks: Task[], timezone: string, now = new Date()) {
-  const active = tasks.filter((task) => task.status !== "completed");
+/**
+ * Groups tasks by deadline for the dashboard: overdue, due later today, and
+ * due in the rest of a rolling window of today and the next six local calendar
+ * days. This window is not the Monday-based reporting period.
+ *
+ * Completed tasks are left out unless listed in `keep`, so a task ticked a
+ * moment ago stays in place and can be unticked. `open` counts exclude them.
+ */
+export function dueTasks(
+  tasks: Task[],
+  timezone: string,
+  now = new Date(),
+  keep: ReadonlySet<string> = new Set(),
+) {
   const today = localMinute(now, timezone).slice(0, 10);
-  const end = new Date(Date.parse(today + "T00:00Z") + 7 * 86400000)
-    .toISOString()
-    .slice(0, 10);
+  const day = (offset: number) =>
+    new Date(Date.parse(today + "T00:00Z") + offset * 86400000)
+      .toISOString()
+      .slice(0, 10);
+  const lastUpcomingDay = day(6);
+  const overdue: Task[] = [];
+  const dueToday: Task[] = [];
+  const upcoming: Task[] = [];
+  const shown = tasks.filter((task) => task.status !== "completed" || keep.has(task.id));
+  for (const task of filterTasks(shown, "", "", "", "deadline")) {
+    if (!task.due_at) continue;
+    const due = localMinute(new Date(task.due_at), timezone).slice(0, 10);
+    if (Date.parse(task.due_at) < +now) overdue.push(task);
+    else if (due === today) dueToday.push(task);
+    else if (due <= lastUpcomingDay) upcoming.push(task);
+  }
+  const open = (group: Task[]) =>
+    group.filter((task) => task.status !== "completed").length;
   return {
-    active: active.length,
-    inProgress: active.filter((task) => task.status === "in_progress").length,
-    completed: tasks.length - active.length,
-    overdue: active.filter((task) => task.due_at && Date.parse(task.due_at) < +now)
-      .length,
-    upcoming: filterTasks(active, "", "", "", "deadline").filter(({ due_at }) => {
-      if (!due_at || Date.parse(due_at) < +now) return false;
-      const day = localMinute(new Date(due_at), timezone).slice(0, 10);
-      return day >= today && day < end;
-    }),
+    overdue,
+    today: dueToday,
+    upcoming,
+    open: { overdue: open(overdue), today: open(dueToday), upcoming: open(upcoming) },
+    firstUpcomingDay: day(1),
+    lastUpcomingDay,
   };
 }

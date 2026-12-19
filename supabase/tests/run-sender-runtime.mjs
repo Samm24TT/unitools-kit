@@ -210,7 +210,7 @@ try {
     EMAIL_SENDER_MODE: "live",
     EMAIL_PROVIDER: "resend",
     RESEND_API_KEY: resendKey,
-    EMAIL_FROM: "UniTools Kit <reports@example.test>",
+    EMAIL_FROM: "AnyWeek <reports@example.test>",
     APP_URL: "https://app.example.test",
     EMAIL_UNSUBSCRIBE_SECRET: unsubscribeSecret,
     EMAIL_BATCH_SIZE: "10",

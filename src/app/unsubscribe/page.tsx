@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { Brand } from "@/components/brand/brand";
 import { Card } from "@/components/ui/card";
 import { ThemeSelector } from "@/components/theme/theme-selector";
 import { isUnsubscribeToken } from "@/lib/email-sender/unsubscribe";
-import { product } from "@/lib/product";
 import { UnsubscribeForm } from "./unsubscribe-form";
 
 export const dynamic = "force-dynamic";
@@ -29,7 +29,7 @@ export default async function UnsubscribePage({
   return (
     <main className="mx-auto grid min-h-dvh w-full max-w-md content-center gap-4 px-4 py-6">
       <div className="flex items-center justify-between gap-2">
-        <span className="font-semibold">{product.name}</span>
+        <Brand />
         <ThemeSelector />
       </div>
       <Card className="gap-4 p-5">

@@ -19,7 +19,7 @@ import {
 } from "@/lib/reports";
 
 const navLink =
-  "inline-flex min-h-11 items-center gap-1 rounded-md border px-3 underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
+  "inline-flex min-h-11 items-center gap-1 rounded-md border border-input px-3 underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
 const inactiveLink = `${navLink} text-muted-foreground`;
 
 /** Headline figures, shared with the dashboard so both always agree. */

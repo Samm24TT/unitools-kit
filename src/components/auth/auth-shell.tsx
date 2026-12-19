@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
+import { Brand } from "@/components/brand/brand";
 import { Card } from "@/components/ui/card";
 import { ThemeSelector } from "@/components/theme/theme-selector";
-import { product } from "@/lib/product";
 
 /** The page frame shared by sign-in, password recovery and invitation pages. */
 export function AuthShell({
@@ -16,7 +16,7 @@ export function AuthShell({
   return (
     <main className="mx-auto grid min-h-dvh w-full max-w-md content-center gap-4 px-4 py-6">
       <div className="flex items-center justify-between gap-2">
-        <span className="font-semibold">{product.name}</span>
+        <Brand />
         <ThemeSelector />
       </div>
       <Card className="gap-4 p-5">

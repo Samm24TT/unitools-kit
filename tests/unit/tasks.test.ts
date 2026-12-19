@@ -1,9 +1,9 @@
-import { expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import {
   deadlineInstant,
+  dueTasks,
   filterTasks,
   taskInput,
-  taskSummary,
   type Task,
 } from "@/lib/tasks";
 
@@ -69,13 +69,9 @@ it("filters, sorts and counts against seven local calendar days", () => {
     ["b", "a", "c", "d"],
   );
   expect(filterTasks(tasks, "", "completed", "2", "deadline")).toEqual([tasks[2]]);
-  expect(taskSummary(tasks, "Asia/Kuala_Lumpur", new Date("2026-12-15T00:00Z"))).toEqual({
-    active: 3,
-    inProgress: 1,
-    completed: 1,
-    overdue: 1,
-    upcoming: [row],
-  });
+  const due = dueTasks(tasks, "Asia/Kuala_Lumpur", new Date("2026-12-15T00:00Z"));
+  expect(due.open).toEqual({ overdue: 1, today: 0, upcoming: 1 });
+  expect(due.upcoming).toEqual([row]);
 });
 
 it("filters by subject association", () => {
@@ -102,4 +98,67 @@ it("filters by subject association", () => {
   expect(ids("s1")).toEqual(["a"]);
   expect(ids("none")).toEqual(["b"]);
   expect(ids("")).toEqual(["a", "b", "c"]);
+});
+
+describe("dashboard deadline groups", () => {
+  const timezone = "Asia/Kuala_Lumpur";
+  // Saturday 19 December 2026, 14:00 in Kuala Lumpur.
+  const now = new Date("2026-12-19T06:00:00Z");
+  const task = (id: string, local: string | null, status = "pending"): Task => ({
+    id,
+    owner_id: "owner",
+    subject_id: null,
+    title: id,
+    description: null,
+    priority: 2,
+    status,
+    revision: 1,
+    due_at: local && deadlineInstant(local, timezone),
+    completed_at: null,
+    deleted_at: null,
+    created_at: "2026-12-01T00:00Z",
+    updated_at: "2026-12-01T00:00Z",
+  });
+  const ids = (tasks: Task[]) => tasks.map(({ id }) => id);
+
+  it("splits overdue, today and the rest of seven local calendar days", () => {
+    const due = dueTasks(
+      [
+        task("last day", "2026-12-25T23:59"),
+        task("eighth day", "2026-12-26T00:00"),
+        task("tomorrow", "2026-12-20T00:00"),
+        task("tonight", "2026-12-19T23:59"),
+        task("this morning", "2026-12-19T09:00"),
+        task("last week", "2026-12-12T09:00", "in_progress"),
+        task("undated", null),
+        task("finished", "2026-12-19T23:00", "completed"),
+      ],
+      timezone,
+      now,
+    );
+    expect(ids(due.overdue)).toEqual(["last week", "this morning"]);
+    expect(ids(due.today)).toEqual(["tonight"]);
+    expect(ids(due.upcoming)).toEqual(["tomorrow", "last day"]);
+    expect(due.open).toEqual({ overdue: 2, today: 1, upcoming: 2 });
+    expect([due.firstUpcomingDay, due.lastUpcomingDay]).toEqual([
+      "2026-12-20",
+      "2026-12-25",
+    ]);
+  });
+
+  it("keeps a task ticked a moment ago in place without counting it as open", () => {
+    const tasks = [
+      task("tonight", "2026-12-19T23:59", "completed"),
+      task("older", "2026-12-19T20:00", "completed"),
+    ];
+    const due = dueTasks(tasks, timezone, now, new Set(["tonight"]));
+    expect(ids(due.today)).toEqual(["tonight"]);
+    expect(due.open.today).toBe(0);
+  });
+
+  it("uses a rolling window rather than the Monday reporting week", () => {
+    // Monday 21 December starts a new reporting week but is two days away.
+    const due = dueTasks([task("monday", "2026-12-21T09:00")], timezone, now);
+    expect(ids(due.upcoming)).toEqual(["monday"]);
+  });
 });

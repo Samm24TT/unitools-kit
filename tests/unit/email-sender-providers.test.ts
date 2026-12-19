@@ -11,13 +11,13 @@ import {
 const apiKey = "re_fictional_test_key_000";
 const key = "11111111-1111-4111-8111-111111111111";
 const message = {
-  from: "UniTools Kit <reports@example.test>",
+  from: "AnyWeek <reports@example.test>",
   to: "student@example.test",
   subject: "Subject",
   html: "<p>Hi</p>",
   text: "Hi",
   headers: {
-    "X-UniTools-Template": "report-email-1",
+    "X-UniTools-Template": "report-email-2",
     "List-Unsubscribe-Post": "x",
     "List-Unsubscribe": "<u>",
   },
@@ -39,7 +39,7 @@ describe("provider requests", () => {
         headers: {
           "List-Unsubscribe": "<u>",
           "List-Unsubscribe-Post": "x",
-          "X-UniTools-Template": "report-email-1",
+          "X-UniTools-Template": "report-email-2",
         },
       }),
     );

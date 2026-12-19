@@ -159,6 +159,10 @@ html:has(.workspace) {
   gap: 8px;
   margin-bottom: 18px;
 }
+.page-heading > div:first-child {
+  flex: 1 1 0;
+  min-width: 0;
+}
 .page-heading h1 {
   font-size: 24px;
   font-weight: 600;
@@ -505,15 +509,6 @@ html:has(.workspace) {
     font-size: 15px;
     white-space: nowrap;
   }
-  .brand-initials {
-    display: grid;
-    flex: 0 0 auto;
-    place-items: center;
-    width: 28px;
-    height: 28px;
-    border-radius: var(--radius);
-    background: var(--secondary);
-  }
   .sidebar-navigation {
     display: grid;
     gap: 4px;
@@ -620,15 +615,202 @@ html:has(.workspace) {
   display: none;
 }
 @media (max-width: 767px) {
-  .header-start {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 0;
+  /* The page title already names the page, so phones show only the brand. */
+  .workspace-header .breadcrumb,
+  .account-menu {
+    display: none;
   }
   .mobile-brand {
     display: block;
-    color: var(--foreground);
-    font-size: 13px;
-    font-weight: 600;
+    font-size: 17px;
+  }
+  /* Smaller text makes iOS zoom the page when a field gains focus. */
+  input,
+  select,
+  textarea {
+    font-size: 16px;
+  }
+}
+
+.brand {
+  display: inline-flex;
+  align-items: center;
+  font-size: 1.15em;
+  gap: 0.4em;
+  line-height: 1;
+  white-space: nowrap;
+}
+.brand-mark {
+  flex: 0 0 auto;
+  width: 2em;
+  height: auto;
+  color: var(--brand);
+}
+.brand-wordmark {
+  font-weight: 600;
+  letter-spacing: -0.05em;
+}
+
+.skeleton {
+  height: 72px;
+  border-radius: var(--radius);
+  background: var(--secondary);
+  border: 1px solid var(--border);
+  animation: skeleton 1.6s ease-in-out infinite;
+}
+@keyframes skeleton {
+  50% {
+    opacity: 0.55;
+  }
+}
+
+/* Task rows, shared by Tasks and the dashboard. The title stretches over the
+   row, so tapping anywhere but the checkbox or menu opens the task. */
+.task-list {
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--card);
+}
+.task-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) 44px;
+  align-items: center;
+  column-gap: 4px;
+  padding: 8px 6px;
+}
+.task-row + .task-row {
+  border-top: 1px solid var(--border);
+}
+.task-row:hover {
+  background: var(--secondary);
+}
+.task-row .task-completion {
+  grid-column: 1;
+  grid-row: 1 / span 2;
+  z-index: 1;
+}
+/* Changes wait for the one being saved, so show that it is in progress. */
+.task-row[aria-busy] .task-completion {
+  opacity: 0.6;
+}
+.task-row[aria-busy] .task-completion input {
+  cursor: progress;
+}
+.task-row .task-menu {
+  grid-column: 3;
+  grid-row: 1 / span 2;
+  z-index: 1;
+}
+.task-title {
+  grid-column: 2;
+  min-width: 0;
+  font-size: 14px;
+  font-weight: 500;
+}
+.task-title button {
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+.task-title button::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+.workspace .task-title button:focus-visible {
+  outline: none;
+}
+.task-title button:focus-visible::after {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+  border-radius: var(--radius);
+}
+.task-details {
+  grid-column: 2;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 3px 10px;
+  min-width: 0;
+  font-size: 12px;
+  color: var(--muted-foreground);
+}
+.task-details [data-overdue] {
+  color: var(--destructive);
+  font-weight: 500;
+}
+.task-row[data-completed] .task-title {
+  color: var(--muted-foreground);
+  text-decoration: line-through;
+}
+.task-alert {
+  grid-column: 2 / -1;
+  color: var(--destructive);
+}
+.completed-tasks summary {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding-inline: 4px;
+  border-radius: var(--radius);
+  font-weight: 500;
+  cursor: pointer;
+}
+.completed-tasks summary::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  margin-inline: 4px 12px;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  transform: rotate(-45deg);
+}
+.completed-tasks[open] summary::before {
+  transform: rotate(45deg);
+}
+.completed-tasks summary:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+@media (min-width: 768px) {
+  .task-row {
+    grid-template-columns: 44px minmax(0, 1fr) auto 44px;
+    min-height: 60px;
+  }
+  .task-row .task-completion,
+  .task-row .task-menu {
+    grid-row: 1;
+  }
+  .task-row .task-menu {
+    grid-column: 4;
+  }
+  .task-details {
+    grid-column: 3;
+    justify-content: flex-end;
+    max-width: 26rem;
+  }
+}
+
+/* One status message for the task workspace, above the mobile navigation. */
+.toast-region {
+  position: fixed;
+  z-index: 60;
+  inset-inline: 16px;
+  bottom: calc(76px + env(safe-area-inset-bottom));
+  display: grid;
+  justify-items: center;
+  pointer-events: none;
+}
+.toast {
+  padding: 10px 16px;
+  border-radius: var(--radius);
+  background: var(--foreground);
+  color: var(--background);
+  font-weight: 500;
+}
+@media (min-width: 768px) {
+  .toast-region {
+    bottom: 24px;
   }
 }

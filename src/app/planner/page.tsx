@@ -3,11 +3,10 @@ import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { ApplicationShell } from "@/components/layout/application-shell";
 import { PageHeading } from "@/components/layout/presentation";
-import { Button } from "@/components/ui/button";
+import { LoadingBlocks } from "@/components/layout/skeleton";
 import { verifiedUserId } from "@/lib/auth";
 import { addDays, firstWeek, lastWeek, localDate, placeWeek } from "@/lib/planner";
 import { loadPlannerData } from "@/lib/task-data";
-import { signOut } from "../dashboard/actions";
 import { PlannerWorkspace } from "./workspace";
 
 export const dynamic = "force-dynamic";
@@ -51,22 +50,15 @@ export default async function Planner({
   const requested = (await searchParams).week;
   const week = typeof requested === "string" ? requested : undefined;
   return (
-    <ApplicationShell
-      activeId="planner"
-      mode="authenticated"
-      accountAction={
-        <form action={signOut}>
-          <Button variant="outline" className="min-h-11">
-            Sign out
-          </Button>
-        </form>
-      }
-    >
+    <ApplicationShell activeId="planner" mode="authenticated">
       <PageHeading
         title="Planner"
         description="Plan classes, study sessions and deadlines week by week."
       />
-      <Suspense key={week ?? "current"} fallback={<p role="status">Loading planner…</p>}>
+      <Suspense
+        key={week ?? "current"}
+        fallback={<LoadingBlocks label="Loading planner…" />}
+      >
         <PlannerData week={week} />
       </Suspense>
     </ApplicationShell>

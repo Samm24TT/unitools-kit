@@ -5,9 +5,6 @@
   .site-header {
     min-height: 64px;
   }
-  .wordmark {
-    font-weight: 600;
-  }
   .beta-label {
     border: 1px solid var(--border);
     border-radius: 999px;
