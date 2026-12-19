@@ -326,7 +326,7 @@ On December 19, 2026, the product owner accepted the M5-02 visual design and con
 - A deletion request must come from the account's own email address and be confirmed by reply. Deletion finishes within 7 days, set by `deletionDays` in `product.ts`.
 - Students can ask for a copy of their data and are told before a privacy change that affects them.
 
-The protected [PR #16](https://github.com/Samm24TT/unitools-kit/pull/16) was squash merged at `ace7d7ee7664e16da04b8fb44d96be8071981031` with a tree identical to its head `50516e7aedc256c1f35c021e35d41a329703f2a6`, and post-merge CI succeeded. No independent engineering review of it is recorded, so M5-02 is not closed.
+The protected [PR #16](https://github.com/Samm24TT/unitools-kit/pull/16) was squash merged at `ace7d7ee7664e16da04b8fb44d96be8071981031` with a tree identical to its head `50516e7aedc256c1f35c021e35d41a329703f2a6`, and post-merge CI succeeded. It was merged before an independent engineering review was recorded. That review came later, with PR #17, as recorded below.
 
 ## M5-02 follow-up
 
@@ -337,6 +337,11 @@ On December 20, 2026, the product owner chose the beta services: Vercel Hobby, a
 - Closing an event returns focus to the entry that was opened. An event that spans days appears once per day, and focus could go to a day hidden on phones.
 - `vercel.json` turns off automatic Git deployments, so approving a merge never approves a deployment. Functions run in Singapore, near the planned database, on the Node.js 22 line that CI tests.
 - The privacy notice now mentions Supabase's sign-in records, email sent to the support address, and handling outside Malaysia.
+- The landing page sample counts completion activity as real reports do: each task completed at least once, on its latest completion day, even if it is open again. Rates and overdue counts use the current status.
+
+On December 20, 2026, independent engineering acceptance was granted for PR #16 and for [PR #17](https://github.com/Samm24TT/unitools-kit/pull/17) at `9b7e5cc608ab2591ba1b29b3dfc69edb4d820f1d`, after the review's one correction, to the sample report, was made and accepted. M5-02 closes with the protected PR #17 merge and successful post-merge CI.
+
+This acceptance covers the code only. Production readiness and the qualified privacy review remain open, and the application must not be opened to students until every check in the [deployment plan](DEPLOYMENT.md) is complete.
 
 ## Proposed engineering decisions
 

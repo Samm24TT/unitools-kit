@@ -44,7 +44,7 @@ Hobby is for personal or non-commercial use. Charging students, now or later, ne
 
 ## 3. Before the first invitation
 
-- [ ] An independent engineering review of M5-02 is recorded.
+- [x] An independent engineering review of M5-02 is recorded in the [decision record](DECISIONS.md#m5-02-follow-up).
 - [ ] Every detail above is confirmed and `unconfirmed` is empty.
 - [ ] A qualified person has reviewed the privacy notice, including storage outside Malaysia, students under 18, and that Vercel's data processing agreement covers only its Pro and Enterprise plans.
 - [ ] The [Next.js advisories](https://github.com/vercel/next.js/security/advisories) list nothing newer than the installed release fixes.
