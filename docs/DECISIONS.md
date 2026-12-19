@@ -304,6 +304,8 @@ M5-01 decisions:
 - Loading skeletons sit inside each page's existing Suspense boundary. Route-level `loading.tsx` files are not used, because they would start streaming before the identity check and replace its HTTP redirect.
 - The weekly email template is version 2, because the product name is part of its output. The `X-UniTools-Template` header keeps its name as a technical identifier. The sender remains undeployed.
 
+On December 19, 2026, the product owner reviewed M5-01 in a local loopback build with the credential-free fixture and fictional data, and explicitly accepted the visual design.
+
 ## Proposed engineering decisions
 
 | Proposal | Intended use |

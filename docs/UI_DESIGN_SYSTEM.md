@@ -1,6 +1,6 @@
 # AnyWeek design system
 
-The M2-01B shell and M2-01C refinements passed engineering review and received explicit product-owner visual acceptance. M5-01 adds the AnyWeek brand, light-mode indigo accents and the Dashboard and Tasks redesign, and awaits product-owner visual acceptance. The application uses compact surfaces, semantic status colors, and self-hosted Poppins.
+The M2-01B shell and M2-01C refinements passed engineering review and received explicit product-owner visual acceptance. M5-01 adds the AnyWeek brand, light-mode indigo accents and the Dashboard and Tasks redesign, which the product owner visually accepted on December 19, 2026. The application uses compact surfaces, semantic status colors, and self-hosted Poppins.
 
 ## Brand
 
