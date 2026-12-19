@@ -28,6 +28,28 @@ From this repository, use `/skills` in Codex or mention `$unitools-ui-design` fo
 - Run `pnpm verify` for changes to the application or its tooling. Playwright owns its production server and uses an isolated loopback port.
 - Report assumptions, blockers, the checks actually run, and their results. Claim a test passed only after it executed successfully.
 
+## Quick reference
+
+- Stack: Next.js 16 App Router (modular monolith), React 19, strict TypeScript, Tailwind CSS 4, shadcn/ui with Radix, Lucide icons, Supabase Auth and PostgreSQL with RLS, Vitest, Playwright. pnpm only.
+- Commands:
+  - `pnpm dev`: local dev server
+  - `pnpm test`: Vitest unit tests in `tests/unit`
+  - `pnpm test:e2e`: production build, then Playwright specs in `tests/e2e`
+  - `pnpm typecheck`: `next typegen` and `tsc --noEmit`
+  - `pnpm verify`: format check, lint, typecheck, unit and e2e tests (what CI runs)
+- Where things live:
+  - `src/app/`: routes (dashboard, tasks, subjects, planner, reports, settings, auth, preview)
+  - `src/lib/`: domain logic and data access; `src/lib/supabase/`: Supabase clients
+  - `src/components/`: shadcn/ui primitives, layout, auth and theme components
+  - `src/styles/tokens.css`: design tokens
+  - `supabase/migrations/`: schema source of truth; `supabase/tests/`: database tests; `supabase/functions/`: weekly email sender
+  - `ROADMAP.md`: milestone status; `docs/DECISIONS.md`: decision record
+
+## Undecided behavior and debugging
+
+- If a feature needs a value, rule or data source that the requirements, roadmap or decision record do not define, stop and ask the owner. Do not choose a default silently. If the owner says to proceed anyway, record the assumption under "Proposed engineering decisions" in `docs/DECISIONS.md`.
+- When debugging, reproduce the failure first, test one hypothesis at a time, revert changes that did not help, fix the root cause rather than the symptom, and add a regression test that fails without the fix.
+
 <!-- BEGIN:nextjs-agent-upgrade -->
 
 ## Next.js upgrade reminders
