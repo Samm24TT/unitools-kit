@@ -7,6 +7,8 @@ import {
   feedbackHref,
   operator,
   product,
+  shown,
+  unconfirmed,
 } from "@/lib/product";
 
 function files(directory: string): string[] {
@@ -31,6 +33,31 @@ describe("product metadata", () => {
       .map((path) => relative(process.cwd(), path).replace(/\\/g, "/"));
     // Empty once the owner has filled everything in.
     expect(["", "src/lib/product.ts"]).toContain(placed.join());
+  });
+
+  it("marks every detail that is a placeholder or unconfirmed", () => {
+    for (const [key, value] of Object.entries(operator)) {
+      const detail = key as keyof typeof operator;
+      if (value.startsWith("TODO-")) expect(unconfirmed).toContain(detail);
+      expect(shown(detail)).toBe(
+        unconfirmed.includes(detail) ? `${value} (to be confirmed)` : value,
+      );
+    }
+  });
+
+  it("keeps deployment manual, in Singapore and on the tested Node.js line", () => {
+    const json = (path: string) =>
+      JSON.parse(readFileSync(join(process.cwd(), path), "utf8"));
+    expect(json("vercel.json")).toMatchObject({
+      regions: ["sin1"],
+      git: { deploymentEnabled: false },
+    });
+    const workflow = readFileSync(
+      join(process.cwd(), ".github/workflows/verify.yml"),
+      "utf8",
+    );
+    expect(json("package.json").engines.node).toBe("22.x");
+    expect(workflow).toMatch(/node-version: "22\./);
   });
 
   it("builds usable links and a bare domain from the owner's details", () => {

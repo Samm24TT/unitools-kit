@@ -1,8 +1,14 @@
+import { readFileSync } from "node:fs";
 import { AuthApiError, AuthRetryableFetchError } from "@supabase/supabase-js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { requestPasswordReset } from "@/app/forgot-password/actions";
 import { savePasswordFromLink } from "@/app/auth/confirm/actions";
-import { parseEmailLink, parseNewPassword, parseResetRequest } from "@/lib/auth-input";
+import {
+  parseEmailLink,
+  parseNewPassword,
+  parseResetRequest,
+  tokenFromFragment,
+} from "@/lib/auth-input";
 
 const { createClient, redirect } = vi.hoisted(() => ({
   createClient: vi.fn(),
@@ -267,5 +273,24 @@ describe("saving a password from an emailed link", () => {
       email: "a@example.com",
       othersEnded: false,
     });
+  });
+});
+
+describe("emailed link tokens", () => {
+  it("are read only from the fragment", () => {
+    expect(tokenFromFragment(`#token_hash=${hash}`)).toBe(hash);
+    for (const fragment of ["", "#", "#other=1", `#${hash}`])
+      expect(tokenFromFragment(fragment)).toBeNull();
+  });
+
+  it("stay in the fragment of every documented email template", () => {
+    const guide = readFileSync("docs/AUTH_SETUP.md", "utf8");
+    const links = guide.match(/href="[^"]*\.TokenHash[^"]*"/g);
+    expect(links).toEqual(
+      ["invite", "recovery"].map(
+        (type) =>
+          `href="{{ .SiteURL }}/auth/confirm?type=${type}#token_hash={{ .TokenHash }}"`,
+      ),
+    );
   });
 });

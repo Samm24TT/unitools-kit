@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { operator, product } from "../../src/lib/product";
+import { operator, product, shown, unconfirmed } from "../../src/lib/product";
 
 test("renders the landing page without browser or layout errors", async ({
   page,
@@ -161,13 +161,18 @@ test("the privacy notice covers what is stored, who sees it and deletion", async
   // Each of the owner's details appears where a reader needs it.
   for (const detail of [
     operator.name,
-    operator.contactEmail,
-    operator.host,
-    operator.dataRegion,
-    operator.emailProvider,
-    operator.privacyDate,
+    shown("contactEmail"),
+    shown("host"),
+    shown("dataRegion"),
+    shown("emailProvider"),
   ])
     await expect(main).toContainText(detail);
+  // Until every detail is confirmed the notice is a draft without a date.
+  await expect(main.getByRole("note")).toHaveCount(unconfirmed.length ? 1 : 0);
+  await expect(main.getByText("This notice took effect on")).toHaveCount(
+    unconfirmed.length ? 0 : 1,
+  );
+  await expect(page.locator("body")).not.toContainText("TODO-");
   await expect(
     main.getByRole("link", { name: "ask us to delete your account" }),
   ).toHaveAttribute("href", /^mailto:.+subject=Delete%20my%20AnyWeek%20account$/);
