@@ -1,6 +1,6 @@
-# UniTools Kit
+# AnyWeek
 
-UniTools Kit is the temporary name of an English-language student productivity web app for INTI university students. The official name is undecided. The initial private beta targets 5–10 students on December 31, 2026. The app will be free initially, with possible future monetization and a maximum operating budget of RM 30 per month.
+AnyWeek is an English-language student productivity web app for INTI university students. The repository keeps its original name, `unitools-kit`. The initial private beta targets 5–10 students on December 31, 2026. The app will be free initially, with possible future monetization and a maximum operating budget of RM 30 per month.
 
 ## Status
 

@@ -94,7 +94,7 @@ async function settings(
 ): Promise<SenderSettings> {
   return {
     appUrl: "https://app.example.test/",
-    from: "UniTools Kit <reports@example.test>",
+    from: "AnyWeek <reports@example.test>",
     batchSize: 10,
     unsubscribeKey: await importUnsubscribeKey(secret),
     minIntervalMs: 250,
@@ -153,7 +153,7 @@ describe("live weekly email sender", () => {
       recipient,
       payload: sampleReportEmailPayloads.week,
       appUrl: "https://app.example.test/",
-      from: "UniTools Kit <reports@example.test>",
+      from: "AnyWeek <reports@example.test>",
       unsubscribeKey: await importUnsubscribeKey(secret),
     });
     expect(provider.calls[0]).toEqual(expected.request);
@@ -205,7 +205,7 @@ describe("live weekly email sender", () => {
       recipient,
       payload: sampleReportEmailPayloads.week,
       appUrl: "https://app.example.test/",
-      from: "UniTools Kit <reports@example.test>",
+      from: "AnyWeek <reports@example.test>",
       unsubscribeKey: key,
     };
     const first = await buildEmailRequest(input);

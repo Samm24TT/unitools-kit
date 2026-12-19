@@ -1,6 +1,10 @@
-# UniTools Kit design system
+# AnyWeek design system
 
-The M2-01B shell and M2-01C refinements passed engineering review and received explicit product-owner visual acceptance. UniTools Kit remains the temporary product name. The application uses compact surfaces, semantic status colors, and self-hosted Poppins.
+The M2-01B shell and M2-01C refinements passed engineering review and received explicit product-owner visual acceptance. M5-01 adds the AnyWeek brand, light-mode indigo accents and the Dashboard and Tasks redesign, which the product owner visually accepted on December 19, 2026. The application uses compact surfaces, semantic status colors, and self-hosted Poppins.
+
+## Brand
+
+Write AnyWeek in text. The lowercase `anyweek` wordmark appears only in the logo, set in Poppins 600 beside the AW monogram. [`Brand`](../src/components/brand/brand.tsx) renders both and announces the product name once. The monogram uses the `--brand` token. The favicon is a separate tile that stays legible at 16 px; do not use the full monogram there.
 
 ## Typography
 
@@ -29,17 +33,20 @@ Page and section headings use 24 and 18 px at weight 600. Card headings use 14 p
 | Muted text | `#666666` | `#94A3B8` |
 | Primary | `#171717` | `#4F46E5` |
 | Primary foreground | `#FAFAFA` | `#FFFFFF` |
-| Primary soft | `#171717` | `#A5B4FC` |
+| Brand | `#4F46E5` | `#A5B4FC` |
+| Primary soft | `#4F46E5` | `#A5B4FC` |
 | Primary muted | `#666666` | `#3B3F8C` |
 | Secondary | `#F5F5F5` | `#1C202B` |
 | Control boundary | `#858585` | `#7C89A2` |
-| Focus ring | `#525252` | `#A5B4FC` |
+| Focus ring | `#4F46E5` | `#A5B4FC` |
 | Success | `#166534` | `#4ADE80` |
 | Warning | `#854D0E` | `#FBBF24` |
 | Error | `#B91C1C` | `#F87171` |
 | Info | `#1E40AF` | `#60A5FA` |
 
-Light surfaces and actions retain the monochrome palette. Status and priority use labeled per-theme semantic colors. The dark primary fill has 2.90:1 contrast against the card, so the primary control boundary uses `#818CF8`, which has 6.12:1 contrast. The same color outlines ordinary chart bars while their fills use primary muted. Primary soft fills today's bar and progress indicators and supplies the dark focus color. White text on primary is 6.29:1, white on the `#554CE5` primary hover fill is 5.91:1, and muted text on the dark card is 7.12:1.
+Light surfaces and actions retain the monochrome palette, including black primary buttons. In light mode indigo is an accent only, for the brand, focus, the current page, today and progress. On the light card it has 6.29:1 contrast. Status and priority use labeled per-theme semantic colors.
+
+Borders use the border token by default, set in the base layer because Tailwind otherwise draws them in the text color. Outline buttons, links styled as buttons and form fields use the stronger control boundary, so controls stay distinct from cards. The dark primary fill has 2.90:1 contrast against the card, so the primary control boundary uses `#818CF8`, which has 6.12:1 contrast. The same color outlines ordinary chart bars while their fills use primary muted. Primary soft fills today's bar and progress indicators and supplies the dark focus color. White text on primary is 6.29:1, white on the `#554CE5` primary hover fill is 5.91:1, and muted text on the dark card is 7.12:1.
 
 Active navigation uses a persistent edge and background. Desktop and bottom-bar labels also use an underline. Hover uses a separate surface treatment. The default radius is 8 px, page padding is 16 px on mobile and 24 px on desktop, and cards use 12–16 px padding. Icons use Lucide at approximately 18 px for controls and 20 px for navigation.
 
@@ -51,9 +58,17 @@ The [components configuration](../components.json) uses New York, Radix, neutral
 
 We evaluated shadcn CLI `4.24.1` with lockfile-only resolution in isolation. Its graph includes `gensync@1.0.0-beta.2`, so the CLI was neither installed nor run. Initialization followed the [official manual workflow](https://ui.shadcn.com/docs/installation/manual).
 
-- Below 768 px, the bottom bar shows Home, Tasks, Planner, Reports, and More. More opens a keyboard-accessible Sheet with Subjects, Settings, and Appearance. The bar accounts for the device safe area.
+- Below 768 px, the header shows only the brand, and the bottom bar shows Home, Tasks, Planner, Reports, and More. More opens a keyboard-accessible Sheet with Subjects, Settings, Appearance and Sign out. Wider screens have the same choices in the account menu. The bar accounts for the device safe area.
 - At 768–1023 px, the sidebar defaults to 64 px. At 1024 px and up, it defaults to 224 px. An explicit collapse or expansion persists locally. Collapsed links still have names and tooltips.
 - The header is 56 px tall. Main content is capped at 1440 px. The shared navigation configuration provides active-state announcements across all six preview panels.
+
+## Tasks, dates and states
+
+[Task rows](../src/features/tasks/task-row.tsx) are shared by Tasks and the dashboard. Each has a 44 px checkbox, a title that opens the editor from anywhere else on the row, the subject, deadline and priority, and an actions menu. [`TaskManager`](../src/features/tasks/task-manager.tsx) owns the add and edit sheet, the removal confirmation and the status message. Focus returns to the control that opened a panel, or to Add task when that row is gone.
+
+[Date helpers](../src/lib/dates.ts) format every date and time as "Tomorrow, 11:59 PM" or "Wed 23 Dec, 9:00 AM" in the workspace timezone. Each page names the timezone once.
+
+Form fields use 16 px text below 768 px, because iOS zooms the page for smaller text. Messages render only when there is something to say; never leave an empty alert. Loading states use [skeleton blocks](../src/components/layout/skeleton.tsx) inside the page's Suspense boundary.
 
 ## Preview and accessibility
 

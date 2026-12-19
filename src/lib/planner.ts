@@ -266,8 +266,3 @@ export function dayLabel(date: string, options: Intl.DateTimeFormatOptions) {
     new Date(date + "T00:00:00Z"),
   );
 }
-
-/** HH:MM in the timezone. */
-export function localTime(instant: string | number, timeZone: string) {
-  return localMinute(new Date(instant), timeZone).slice(11);
-}

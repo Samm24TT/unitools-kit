@@ -2,7 +2,7 @@
 
 ## Approved product decisions
 
-- UniTools Kit is the temporary project name. The approved GitHub repository is public and named `Samm24TT/unitools-kit`. The official product name is undecided.
+- The product name is AnyWeek, approved by the product owner on December 19, 2026. UniTools Kit was the temporary name. The GitHub repository stays public and named `Samm24TT/unitools-kit`.
 - The English-language private beta targets 5–10 INTI university students on December 31, 2026. The app is free initially, with possible future monetization and a maximum operating budget of RM 30 per month.
 - Registration is invite-only with invitations managed manually through Supabase. Authentication uses email and password.
 - The approved MVP includes the dashboard, tasks, subjects, weekly calendar, historical in-app reports, automated email reports, and account and timezone settings, including account deletion. The interface is mobile-first.
@@ -156,7 +156,7 @@ Engineering accepted M4-01B at `cb93b9c631901c5b54b632b4eb4620c5f97543e9` and M4
 
 - `/reports` verifies identity before streaming and reads only `get_my_report` and `list_my_reports` through the request-scoped publishable-key client. The database remains authoritative for periods, daily buckets and every metric. The application validates the version 1 contract, including bucket tiling, totals and rate consistency, and shows an error for anything else.
 - Periods are addressed by their canonical UTC start in `?period=`. Because periods are contiguous, the next period starts at the current period's end. The functions expose no period list and `list_my_reports` holds only periods already finalized, so the previous period is resolved by requesting the instant one millisecond before the canonical start. Its response supplies the canonical start, and a `22023` rejection marks the account's first period. Resolving an ended period finalizes it, which is deterministic because finalized metrics always use the period end as the cutoff.
-- The dashboard's weekly figures use the same current report and summary component as Reports.
+- The dashboard's weekly figures use the same current report and summary values as Reports.
 - Email delivery is shown as not configured. M4-03 owns email infrastructure.
 
 ## M4-02B hosted reports verification
@@ -278,6 +278,33 @@ Invited students set their first password, and students who forgot one recover i
 - The credential-free Auth fixture plays verification as `otp` sessions, recovery requests, password changes and scoped sign-out, and keeps an issued access token verifying after its session ends. Unit tests cover the actions and browser tests both flows and each failure.
 - Nothing hosted changed: no template, redirect URL, SMTP setting, email or domain.
 - Live weekly report emails are deferred until after the initial private beta. The sender stays undeployed, and the deferred-attempt blocker still applies before they are enabled.
+
+## M2-03B closure
+
+M2-03B closed after engineering approval, the protected [PR #13](https://github.com/Samm24TT/unitools-kit/pull/13) squash merge at `0cbf2af9cb54b8e88f01c5a04b4cba6221c9b840` with a tree identical to the approved head `55117ffa848e7799948d46389f8f163c3c912a6d`, and successful post-merge CI. The hosted checklist in the [setup guide](AUTH_SETUP.md) remains a requirement before beta.
+
+## M5 product branding and beta readiness
+
+The product owner approved the M5 specification on December 19, 2026, in two pull requests. M5-01 covers the brand, shared defects, Dashboard and Tasks. The second covers the landing page, the remaining pages, the privacy notice, onboarding and feedback.
+
+Approved direction:
+
+- The name is AnyWeek in text and `anyweek` only in the logo, beside the AW monogram. The tagline is "Less stress. More progress." The favicon is the tile version, because the full monogram blurs at 16 px.
+- Light mode stays monochrome with black primary buttons. Indigo `#4F46E5` marks the brand, focus, the current page, today and progress. The dark palette is unchanged.
+- Weekly report emails stay disabled and deferred. Account deletion is handled on verified request during the beta.
+
+M5-01 decisions:
+
+- A task is ticked complete with a checkbox on Tasks and the dashboard. Both use the existing `mutateTask` action and its revision check, so a stale tick is refused and the row refreshes. Unticking returns the task to pending, as Reopen did. A ticked row stays in place until the filters or page change, so it can be undone and keeps keyboard focus.
+- The dashboard groups open tasks as Overdue, Today and Next 7 days, five at most in each. The last group keeps the M3-01 window of today and the next six local calendar days. The weekly figures sit under their reporting period's title, because that Monday-based period and the rolling window differ. They come from the report function; the dashboard computes no weekly metric itself.
+- Due today counts open tasks whose deadline is still to come today. An earlier deadline today is overdue.
+- Dates read as Today, Tomorrow, Yesterday or a calendar day, with a 12-hour clock, in the workspace timezone. The server passes the instant it rendered to the browser so both agree, and a tab reopened on a later local day reloads its data.
+- Completed tasks are collapsed on Tasks. Search, filters, sorting and subject links work as before.
+- Sign-out moved from every page into the account menu, and into More on phones. The saved theme and sidebar keys keep their original names so no preference is lost.
+- Loading skeletons sit inside each page's existing Suspense boundary. Route-level `loading.tsx` files are not used, because they would start streaming before the identity check and replace its HTTP redirect.
+- The weekly email template is version 2, because the product name is part of its output. The `X-UniTools-Template` header keeps its name as a technical identifier. The sender remains undeployed.
+
+On December 19, 2026, the product owner reviewed M5-01 in a local loopback build with the credential-free fixture and fictional data, and explicitly accepted the visual design.
 
 ## Proposed engineering decisions
 

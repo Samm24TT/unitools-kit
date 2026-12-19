@@ -115,7 +115,7 @@ const noWait = { now: () => 0, sleep: async () => {} };
 const key = await importUnsubscribeKey(new Uint8Array(32).fill(42));
 const settings = {
   appUrl: "https://app.example.test/",
-  from: "UniTools Kit <reports@example.test>",
+  from: "AnyWeek <reports@example.test>",
   batchSize: 2,
   unsubscribeKey: key,
   minIntervalMs: 0,

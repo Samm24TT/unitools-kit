@@ -18,7 +18,7 @@ const live: SenderEnvironment = {
   EMAIL_SENDER_MODE: "live",
   EMAIL_PROVIDER: "resend",
   RESEND_API_KEY: resendKey,
-  EMAIL_FROM: "UniTools Kit <reports@example.test>",
+  EMAIL_FROM: "AnyWeek <reports@example.test>",
   APP_URL: "https://app.example.test",
   EMAIL_UNSUBSCRIBE_SECRET: secret,
   SUPABASE_URL: "https://project.example.test",

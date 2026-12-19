@@ -1,4 +1,5 @@
 import { CalendarDays, ChartNoAxesCombined, ListTodo } from "lucide-react";
+import { Brand } from "@/components/brand/brand";
 import { product } from "@/lib/product";
 
 const features = [
@@ -23,12 +24,12 @@ export default function Home() {
   return (
     <div className="site-shell mx-auto flex min-h-dvh flex-col">
       <header className="site-header flex items-center justify-between gap-4">
-        <span className="wordmark">{product.name}</span>
+        <Brand />
         <span className="beta-label">Private beta</span>
       </header>
       <main className="flex-1">
         <section className="hero" aria-labelledby="hero-heading">
-          <h1 id="hero-heading">Less stress. More progress.</h1>
+          <h1 id="hero-heading">{product.tagline}</h1>
           <p className="hero-description">{product.description}</p>
           <p className="development-status">
             In development. Beta access is by invitation.

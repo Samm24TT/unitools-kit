@@ -3,12 +3,11 @@ import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { ApplicationShell } from "@/components/layout/application-shell";
 import { PageHeading } from "@/components/layout/presentation";
-import { Button } from "@/components/ui/button";
+import { LoadingBlocks } from "@/components/layout/skeleton";
 import { Card } from "@/components/ui/card";
 import { verifiedUserId } from "@/lib/auth";
 import { loadReportPage } from "@/lib/report-data";
 import { requestedInstant } from "@/lib/reports";
-import { signOut } from "../dashboard/actions";
 import { ReportView } from "./report-view";
 
 export const dynamic = "force-dynamic";
@@ -64,17 +63,7 @@ export default async function Reports({
   const period = requestedInstant(params.period);
   const before = requestedInstant(params.before);
   return (
-    <ApplicationShell
-      activeId="reports"
-      mode="authenticated"
-      accountAction={
-        <form action={signOut}>
-          <Button variant="outline" className="min-h-11">
-            Sign out
-          </Button>
-        </form>
-      }
-    >
+    <ApplicationShell activeId="reports" mode="authenticated">
       <PageHeading
         title="Reports"
         description="Review your completions and deadlines period by period."
@@ -84,7 +73,7 @@ export default async function Reports({
       ) : (
         <Suspense
           key={`${period ?? "current"}|${before ?? ""}`}
-          fallback={<p role="status">Loading report…</p>}
+          fallback={<LoadingBlocks label="Loading report…" />}
         >
           <ReportData period={period} before={before} />
         </Suspense>

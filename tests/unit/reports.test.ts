@@ -295,7 +295,7 @@ describe("irregular periods and daily buckets", () => {
     );
     expect(dayBucketLabel(report.metrics.dailyActivity[0], "Asia/Kuala_Lumpur")).toEqual({
       label: "Mon 14 Dec",
-      note: "16 hours, 08:00 to 00:00",
+      note: "16 hours, 8:00 AM to 12:00 AM",
     });
     expect(
       dayBucketLabel(report.metrics.dailyActivity[1], "Asia/Kuala_Lumpur").note,
@@ -333,7 +333,7 @@ describe("irregular periods and daily buckets", () => {
     expect(irregularPeriodNote(report)).toContain("167 hours");
     expect(dayBucketLabel(report.metrics.dailyActivity[6], "America/New_York")).toEqual({
       label: "Sun 8 Mar",
-      note: "23 hours, 00:00 to 00:00",
+      note: "23 hours, 12:00 AM to 12:00 AM",
     });
   });
 });

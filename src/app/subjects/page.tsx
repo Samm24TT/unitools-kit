@@ -3,11 +3,10 @@ import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { ApplicationShell } from "@/components/layout/application-shell";
 import { PageHeading } from "@/components/layout/presentation";
-import { Button } from "@/components/ui/button";
+import { LoadingBlocks } from "@/components/layout/skeleton";
 import { verifiedUserId } from "@/lib/auth";
 import { subjectStatistics } from "@/lib/subjects";
 import { loadTaskData } from "@/lib/task-data";
-import { signOut } from "../dashboard/actions";
 import { SubjectWorkspace } from "./workspace";
 
 export const dynamic = "force-dynamic";
@@ -31,22 +30,12 @@ export default async function Subjects() {
   // receive an HTTP redirect rather than a rendered shell.
   if (!(await verifiedUserId())) redirect("/login");
   return (
-    <ApplicationShell
-      activeId="subjects"
-      mode="authenticated"
-      accountAction={
-        <form action={signOut}>
-          <Button variant="outline" className="min-h-11">
-            Sign out
-          </Button>
-        </form>
-      }
-    >
+    <ApplicationShell activeId="subjects" mode="authenticated">
       <PageHeading
         title="Subjects"
         description="Organize your coursework and track progress by subject."
       />
-      <Suspense fallback={<p role="status">Loading subjects…</p>}>
+      <Suspense fallback={<LoadingBlocks label="Loading subjects…" />}>
         <SubjectData />
       </Suspense>
     </ApplicationShell>

@@ -29,7 +29,7 @@ test("renders the private beta landing page without browser or layout errors", a
 
   const response = await page.goto("/", { waitUntil: "load" });
   expect(response?.status()).toBe(200);
-  await expect(page).toHaveTitle(/UniTools Kit/);
+  await expect(page).toHaveTitle("AnyWeek");
 
   const main = page.getByRole("main");
   await expect(

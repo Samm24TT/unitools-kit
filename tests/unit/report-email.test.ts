@@ -19,9 +19,9 @@ describe("weekly report email rendering", () => {
   it("renders the finalized totals in HTML and plain text", () => {
     const email = render(week, { unsubscribeUrl });
     expect(email.templateVersion).toBe(REPORT_EMAIL_TEMPLATE_VERSION);
-    expect(email.subject).toBe("Your UniTools Kit weekly report: 14 Dec – 20 Dec 2026");
+    expect(email.subject).toBe("Your AnyWeek weekly report: 14 Dec – 20 Dec 2026");
     for (const part of [email.html, email.text]) {
-      expect(part).toContain("UniTools Kit");
+      expect(part).toContain("AnyWeek");
       expect(part).toContain("Week of 14 Dec – 20 Dec 2026");
       expect(part).toContain("4 of 6 due tasks completed, 3 on time");
       expect(part).toContain("66.7%");
@@ -38,7 +38,7 @@ describe("weekly report email rendering", () => {
     );
     expect(email.text).toContain(`Unsubscribe: ${unsubscribeUrl}`);
     expect(email.headers).toEqual({
-      "X-UniTools-Template": "report-email-1",
+      "X-UniTools-Template": "report-email-2",
       "List-Unsubscribe": `<${unsubscribeUrl}>`,
       "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
     });
@@ -57,7 +57,7 @@ describe("weekly report email rendering", () => {
 
   it("points to Settings when no unsubscribe link has been issued", () => {
     const email = render();
-    expect(email.headers).toEqual({ "X-UniTools-Template": "report-email-1" });
+    expect(email.headers).toEqual({ "X-UniTools-Template": "report-email-2" });
     expect(email.text).toContain("turn off weekly emails in Settings");
     expect(email.text).not.toContain("Unsubscribe:");
   });

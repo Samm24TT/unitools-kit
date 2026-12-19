@@ -3,14 +3,17 @@ import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { ApplicationShell } from "@/components/layout/application-shell";
 import { PageHeading } from "@/components/layout/presentation";
-import { Button } from "@/components/ui/button";
+import { LoadingBlocks } from "@/components/layout/skeleton";
 import { verifiedUserId } from "@/lib/auth";
 import { loadTaskData } from "@/lib/task-data";
 import { uuidPattern } from "@/lib/tasks";
-import { signOut } from "../dashboard/actions";
 import { TaskWorkspace } from "./workspace";
 
 export const dynamic = "force-dynamic";
+
+const Heading = () => (
+  <PageHeading title="Tasks" description="Your coursework and deadlines." />
+);
 
 async function TaskData({ subject }: { subject: string }) {
   const data = await loadTaskData(true).catch(() => null);
@@ -18,14 +21,22 @@ async function TaskData({ subject }: { subject: string }) {
   const initialSubject =
     subject === "none" || data?.subjects.some(({ id }) => id === subject) ? subject : "";
   return data ? (
-    <TaskWorkspace key={initialSubject} {...data} initialSubject={initialSubject} />
+    <TaskWorkspace
+      key={initialSubject}
+      {...data}
+      now={new Date().toISOString()}
+      initialSubject={initialSubject}
+    />
   ) : (
-    <div className="grid gap-2">
-      <p role="alert">Tasks are temporarily unavailable.</p>
-      <Link className="w-fit underline" href="/tasks" prefetch={false}>
-        Retry
-      </Link>
-    </div>
+    <>
+      <Heading />
+      <div className="grid gap-2">
+        <p role="alert">Tasks are temporarily unavailable.</p>
+        <Link className="w-fit underline" href="/tasks" prefetch={false}>
+          Retry
+        </Link>
+      </div>
+    </>
   );
 }
 
@@ -43,19 +54,15 @@ export default async function Tasks({
       ? requested
       : "";
   return (
-    <ApplicationShell
-      activeId="tasks"
-      mode="authenticated"
-      accountAction={
-        <form action={signOut}>
-          <Button variant="outline" className="min-h-11">
-            Sign out
-          </Button>
-        </form>
-      }
-    >
-      <PageHeading title="Tasks" description="Manage your coursework and deadlines." />
-      <Suspense fallback={<p role="status">Loading tasks…</p>}>
+    <ApplicationShell activeId="tasks" mode="authenticated">
+      <Suspense
+        fallback={
+          <>
+            <Heading />
+            <LoadingBlocks label="Loading tasks…" />
+          </>
+        }
+      >
         <TaskData subject={subject} />
       </Suspense>
     </ApplicationShell>

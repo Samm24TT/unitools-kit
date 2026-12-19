@@ -33,20 +33,20 @@ In the Supabase Dashboard, under Authentication:
 
 Authentication, Emails, Templates. Paste each body exactly. The links use `{{ .SiteURL }}` and `{{ .TokenHash }}`, not `{{ .ConfirmationURL }}`, because the default link would put the session in a URL fragment that the server cannot read.
 
-**Invite user.** Subject: `You are invited to UniTools Kit`
+**Invite user.** Subject: `You are invited to AnyWeek`
 
 ```html
-<h2>You are invited to UniTools Kit</h2>
+<h2>You are invited to AnyWeek</h2>
 <p>Follow the link below to choose a password and finish setting up your account.</p>
 <p><a href="{{ .SiteURL }}/auth/confirm?type=invite&token_hash={{ .TokenHash }}">Accept your invitation</a></p>
 <p>The link works once and expires. If you were not expecting this invitation, ignore this email.</p>
 ```
 
-**Reset password.** Subject: `Reset your UniTools Kit password`
+**Reset password.** Subject: `Reset your AnyWeek password`
 
 ```html
 <h2>Reset your password</h2>
-<p>Follow the link below to choose a new password for your UniTools Kit account.</p>
+<p>Follow the link below to choose a new password for your AnyWeek account.</p>
 <p><a href="{{ .SiteURL }}/auth/confirm?type=recovery&token_hash={{ .TokenHash }}">Reset your password</a></p>
 <p>The link works once and expires. If you did not ask for this, ignore this email. Your password will not change.</p>
 ```
@@ -60,7 +60,7 @@ Supabase's built-in sender only reaches project team addresses and is limited to
 1. Choose the sending domain and verify it with the provider (SPF, DKIM and DMARC records). Resend is the proposed provider.
 2. In the provider, create a key limited to sending.
 3. Dashboard, Authentication, Emails, SMTP Settings, turn on Enable custom SMTP. For Resend: host `smtp.resend.com`, port `465`, username `resend`, password the key. The owner types the key; it is never shared or committed.
-4. Sender: a no-reply address on the verified domain with the name `UniTools Kit`.
+4. Sender: a no-reply address on the verified domain with the name `AnyWeek`.
 5. Under Rate Limits, set emails per hour to a value that fits the beta, such as 30.
 
 Live weekly report emails are separate and deferred until after the initial private beta; see the [decisions](DECISIONS.md#m2-03b-invitation-acceptance-and-password-recovery).

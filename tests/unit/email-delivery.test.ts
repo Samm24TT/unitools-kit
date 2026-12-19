@@ -29,14 +29,14 @@ describe("delivery status for students", () => {
       zone,
     );
     expect(accepted?.label).toBe("Sent to email provider");
-    expect(accepted?.detail).toContain("Mon, 21 Dec 2026, 08:01");
+    expect(accepted?.detail).toContain("Mon 21 Dec 2026, 8:01 AM");
     expect(accepted?.detail).toContain("has not been confirmed");
     const delivered = deliveryStatusView(
       record("delivered", { delivered_at: "2026-12-21T00:02:00+00:00" }),
       zone,
     );
     expect(delivered?.label).toBe("Delivered");
-    expect(delivered?.detail).toContain("08:02");
+    expect(delivered?.detail).toContain("8:02 AM");
   });
 
   it("describes every status without internal details", () => {

@@ -18,13 +18,36 @@ const choices = [
 ];
 const subscribe = () => () => {};
 
-export function ThemeSelector({ showLabel = false }: { showLabel?: boolean }) {
+function useThemeChoice() {
   const mounted = useSyncExternalStore(
     subscribe,
     () => true,
     () => false,
   );
-  const { theme, setTheme } = useTheme();
+  return { mounted, ...useTheme() };
+}
+
+/** The Light, Dark and System items, for any dropdown menu. */
+export function ThemeChoices() {
+  const { mounted, theme, setTheme } = useThemeChoice();
+  return (
+    <DropdownMenuRadioGroup
+      value={mounted ? theme : "system"}
+      onValueChange={setTheme}
+      aria-label="Color theme"
+    >
+      {choices.map(({ value, label, Icon }) => (
+        <DropdownMenuRadioItem key={value} value={value} className="min-h-11">
+          <Icon aria-hidden size={16} />
+          {label}
+        </DropdownMenuRadioItem>
+      ))}
+    </DropdownMenuRadioGroup>
+  );
+}
+
+export function ThemeSelector({ showLabel = false }: { showLabel?: boolean }) {
+  const { mounted, theme } = useThemeChoice();
   const Icon = choices.find(({ value }) => mounted && value === theme)?.Icon ?? Monitor;
   return (
     <DropdownMenu>
@@ -40,18 +63,7 @@ export function ThemeSelector({ showLabel = false }: { showLabel?: boolean }) {
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
-        <DropdownMenuRadioGroup
-          value={mounted ? theme : "system"}
-          onValueChange={setTheme}
-          aria-label="Color theme"
-        >
-          {choices.map(({ value, label, Icon }) => (
-            <DropdownMenuRadioItem key={value} value={value}>
-              <Icon aria-hidden size={16} />
-              {label}
-            </DropdownMenuRadioItem>
-          ))}
-        </DropdownMenuRadioGroup>
+        <ThemeChoices />
       </DropdownMenuContent>
     </DropdownMenu>
   );
