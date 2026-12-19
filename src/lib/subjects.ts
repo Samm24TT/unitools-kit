@@ -40,3 +40,26 @@ export function subjectStatistics(
     };
   });
 }
+
+const counted = (count: number, singular: string, plural: string) =>
+  `${count} ${count === 1 ? singular : plural}`;
+
+/**
+ * What removing a subject leaves behind. `events` is null when the planner
+ * could not be read, so the note never claims there are none.
+ */
+export function subjectRemovalNote(tasks: number, events: number | null) {
+  const tasked = tasks ? counted(tasks, "task", "tasks") : "";
+  const planned = events ? counted(events, "planner event", "planner events") : "";
+  const kept =
+    tasked && planned
+      ? `Its ${tasked} and ${planned} will stay without a subject.`
+      : tasked
+        ? `Its ${tasked} will stay in your task list without a subject.`
+        : planned
+          ? `Its ${planned} will stay in your planner without a subject.`
+          : events === null
+            ? "It has no tasks."
+            : "It has no tasks or planner events.";
+  return `${kept}${events === null ? " Any planner events will stay without a subject." : ""} Task history is kept.`;
+}

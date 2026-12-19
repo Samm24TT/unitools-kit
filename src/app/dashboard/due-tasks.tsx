@@ -12,6 +12,7 @@ import { useDayRefresh } from "@/features/tasks/use-day-refresh";
 import { calendarDay } from "@/lib/dates";
 import type { Subject } from "@/lib/subjects";
 import { dueTasks, type Task } from "@/lib/tasks";
+import { GettingStarted, useGettingStarted, type SetupProgress } from "./getting-started";
 
 const groupLimit = 5;
 
@@ -25,6 +26,7 @@ export function DueTasks({
   subjects,
   timezone,
   now,
+  progress,
   children,
 }: {
   tasks: Task[];
@@ -32,11 +34,16 @@ export function DueTasks({
   timezone: string;
   /** The instant the server rendered, so both sides agree on "Today". */
   now: string;
+  /** The first steps already taken, or null when unknown. */
+  progress: SetupProgress | null;
   children: ReactNode;
 }) {
   // Rows ticked in this view stay in place so they can be unticked.
   const [kept, setKept] = useState<ReadonlySet<string>>(new Set());
   useDayRefresh(now, timezone);
+  const gettingStarted = useGettingStarted(progress) && progress && (
+    <GettingStarted progress={progress} />
+  );
   const renderedAt = new Date(now);
   const due = dueTasks(tasks, timezone, renderedAt, kept);
 
@@ -90,13 +97,15 @@ export function DueTasks({
       <div className="dashboard-panels">
         <div className="grid min-w-0 gap-5">
           {tasks.length === 0 ? (
-            <Card className="p-4">
-              <EmptyState
-                title="No tasks yet."
-                description="Add an assignment with a deadline and it will show up here."
-                icon={<ListTodo aria-hidden size={18} />}
-              />
-            </Card>
+            gettingStarted || (
+              <Card className="p-4">
+                <EmptyState
+                  title="No tasks yet."
+                  description="Add an assignment with a deadline and it will show up here."
+                  icon={<ListTodo aria-hidden size={18} />}
+                />
+              </Card>
+            )
           ) : nothingDue ? (
             <Card className="gap-1 p-4">
               <h2 className="font-semibold">Nothing due in the next 7 days</h2>
@@ -132,6 +141,7 @@ export function DueTasks({
                 )}
             </>
           )}
+          {tasks.length > 0 && gettingStarted}
           <p className="supporting">Times are in {timezone}.</p>
         </div>
         <div className="grid min-w-0 gap-5">

@@ -56,30 +56,15 @@ test("settings show the account and keep enrollment closed until delivery is set
   ).toHaveAttribute("aria-current", "page");
   const account = page.getByRole("definition");
   await expect(account).toHaveText(["fictional@example.com", "Asia/Kuala_Lumpur"]);
-  await expect(
-    page.getByRole("main").getByRole("button", { name: "Appearance" }),
-  ).toBeVisible();
+  await expect(page.getByRole("group", { name: "Appearance" })).toBeVisible();
 
+  // Enrollment is closed during the beta: no terms and nothing to press.
   const card = emailCard(page);
-  await expect(card).toContainText("Monday at about 8 AM in your reporting timezone");
-  await expect(card).toContainText("totals only");
-  await expect(card).toContainText("never includes task titles");
-  await expect(card).toContainText("Resend, a third-party email provider");
-  await expect(card.getByText("Off", { exact: true })).toBeVisible();
-  await expect(card).toContainText(
-    "Email delivery is not set up yet, so no emails will be sent.",
-  );
-  const turnOn = card.getByRole("button", { name: "Turn on weekly emails" });
-  await expect(turnOn).toBeDisabled();
-  await expect(turnOn).toHaveAccessibleDescription(/not set up yet/);
-
-  await page.goto("/reports");
-  const delivery = deliveryCard(page);
-  await expect(delivery).toContainText("Not configured");
-  await expect(delivery).toContainText("Weekly emails: off");
-  await expect(delivery).toContainText("no report emails are sent");
-  await delivery.getByRole("link", { name: "Manage email preferences" }).click();
-  await expect(page).toHaveURL(/\/settings$/);
+  await expect(card).toContainText("Not available during the beta.");
+  await expect(card.getByRole("button")).toHaveCount(0);
+  await card.getByRole("link", { name: "Reports page" }).click();
+  await expect(page).toHaveURL(/\/reports$/);
+  await expect(deliveryCard(page)).toHaveCount(0);
 });
 
 test("the weekly email preference persists, reports failures and can always be turned off", async ({
@@ -91,6 +76,10 @@ test("the weekly email preference persists, reports failures and can always be t
     await page.goto(`${configured}/settings`);
     let card = emailCard(page);
     await expect(card).not.toContainText("not set up yet");
+    await expect(card).toContainText("Monday at about 8 AM in your reporting timezone");
+    await expect(card).toContainText("totals only");
+    await expect(card).toContainText("never includes task titles");
+    await expect(card).toContainText("Resend, a third-party email provider");
     await card.getByRole("button", { name: "Turn on weekly emails" }).click();
     await expect(card.getByRole("status")).toHaveText("Weekly emails turned on.");
     await expect(card.getByText("On", { exact: true })).toBeVisible();
@@ -135,10 +124,8 @@ test("the weekly email preference persists, reports failures and can always be t
     await expect(card).toContainText("You can still turn weekly emails off.");
     await card.getByRole("button", { name: "Turn off weekly emails" }).click();
     await expect(card.getByRole("status")).toHaveText("Weekly emails turned off.");
-    await expect(card.getByText("Off", { exact: true })).toBeVisible();
-    await expect(
-      card.getByRole("button", { name: "Turn on weekly emails" }),
-    ).toBeDisabled();
+    await expect(card).toContainText("Not available during the beta.");
+    await expect(card.getByRole("button")).toHaveCount(0);
   } finally {
     await resetEmail(page);
   }
@@ -166,16 +153,18 @@ test("settings layout, navigation, keyboard and themes work across widths", asyn
 
   // Light, Dark and System, chosen with the keyboard.
   await page.setViewportSize({ width: 1280, height: 900 });
-  const appearance = page.getByRole("main").getByRole("button", { name: "Appearance" });
+  const option = (name: string) => page.getByRole("radio", { name });
   const choose = async (name: string) => {
-    await appearance.focus();
-    await page.keyboard.press("Enter");
-    const item = page.getByRole("menuitemradio", { name });
-    await expect(item).toBeVisible();
-    await item.focus();
-    await page.keyboard.press("Enter");
-    await expect(page.getByRole("menu")).toHaveCount(0);
+    await option(name).focus();
+    await page.keyboard.press("Space");
+    await expect(option(name)).toBeChecked();
+    expect((await option(name).boundingBox())!.height).toBeGreaterThanOrEqual(44);
   };
+  // One group: arrow keys move between the three choices.
+  await expect(option("System")).toBeChecked();
+  await option("System").focus();
+  await page.keyboard.press("ArrowLeft");
+  await expect(option("Dark")).toBeChecked();
   await page.emulateMedia({ colorScheme: "light" });
   await choose("Dark");
   await expect(page.locator("html.dark")).toBeVisible();
@@ -197,7 +186,12 @@ test("settings layout, navigation, keyboard and themes work across widths", asyn
   expect(tops).toHaveLength(5);
   await mobile.getByRole("button", { name: "More" }).click();
   const sheet = page.getByRole("dialog");
-  await expect(sheet.getByRole("link")).toHaveText(["Subjects", "Settings"]);
+  await expect(sheet.getByRole("link")).toHaveText([
+    "Subjects",
+    "Settings",
+    "Send feedback",
+    "Privacy",
+  ]);
   await sheet.getByRole("link", { name: "Settings" }).click();
   await expect(page).toHaveURL(/\/settings$/);
   await expect(mobile.getByRole("button", { name: "More" })).toHaveAttribute(

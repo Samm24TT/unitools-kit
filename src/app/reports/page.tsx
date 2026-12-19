@@ -6,11 +6,13 @@ import { PageHeading } from "@/components/layout/presentation";
 import { LoadingBlocks } from "@/components/layout/skeleton";
 import { Card } from "@/components/ui/card";
 import { verifiedUserId } from "@/lib/auth";
+import { privatePage } from "@/lib/metadata";
 import { loadReportPage } from "@/lib/report-data";
 import { requestedInstant } from "@/lib/reports";
 import { ReportView } from "./report-view";
 
 export const dynamic = "force-dynamic";
+export const metadata = privatePage("Reports");
 
 function Unavailable({ message }: { message: string }) {
   return (

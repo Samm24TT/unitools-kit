@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { subjectName, subjectStatistics } from "@/lib/subjects";
+import { subjectName, subjectStatistics, subjectRemovalNote } from "@/lib/subjects";
 import type { Task } from "@/lib/tasks";
 
 it("normalizes names to the database length and trimming rules", () => {
@@ -57,4 +57,24 @@ it("counts live tasks per subject and rounds completion progress", () => {
     },
     { id: "s3", name: "Fictional Art", total: 0, open: 0, completed: 0, percent: 0 },
   ]);
+});
+
+it("says what removing a subject leaves behind", () => {
+  expect(subjectRemovalNote(0, 0)).toBe(
+    "It has no tasks or planner events. Task history is kept.",
+  );
+  expect(subjectRemovalNote(1, 0)).toBe(
+    "Its 1 task will stay in your task list without a subject. Task history is kept.",
+  );
+  expect(subjectRemovalNote(0, 3)).toBe(
+    "Its 3 planner events will stay in your planner without a subject. Task history is kept.",
+  );
+  expect(subjectRemovalNote(2, 1)).toBe(
+    "Its 2 tasks and 1 planner event will stay without a subject. Task history is kept.",
+  );
+  // An unread planner is never reported as empty.
+  for (const tasks of [0, 2])
+    expect(subjectRemovalNote(tasks, null)).toContain(
+      "Any planner events will stay without a subject.",
+    );
 });

@@ -1,5 +1,8 @@
 import type { Database } from "./supabase/database.types.ts";
+import { addDays, localDate } from "./dates.ts";
 import { localMinute, uuidPattern } from "./tasks.ts";
+
+export { addDays, localDate };
 
 export type PlannerEvent = Pick<
   Database["public"]["Tables"]["planner_events"]["Row"],
@@ -26,7 +29,6 @@ export const eventKindLabels: Record<EventKind, string> = {
 };
 
 const hour = 3600000;
-const day = 24 * hour;
 /** The database allows an event to last exactly this many elapsed milliseconds. */
 export const maxEventDuration = 168 * hour;
 /** Supported week range: Mondays from 2000-01-03 through 2100-12-27. */
@@ -42,21 +44,10 @@ export function isCalendarDate(value: string) {
   return Number.isFinite(time) && new Date(time).toISOString().slice(0, 10) === value;
 }
 
-/** Adds whole calendar days to a YYYY-MM-DD date. */
-export function addDays(date: string, days: number) {
-  return new Date(Date.parse(date + "T00:00:00Z") + days * day)
-    .toISOString()
-    .slice(0, 10);
-}
-
 /** The Monday on or before a YYYY-MM-DD date. */
 export function mondayOf(date: string) {
   const weekday = new Date(date + "T00:00:00Z").getUTCDay();
   return addDays(date, -((weekday + 6) % 7));
-}
-
-export function localDate(instant: Date, timeZone: string) {
-  return localMinute(instant, timeZone).slice(0, 10);
 }
 
 /**

@@ -6,6 +6,7 @@ import {
   Target,
   type LucideIcon,
 } from "lucide-react";
+import { ActivityChart } from "@/components/charts/activity-chart";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { PageHeading } from "@/components/layout/presentation";
@@ -90,43 +91,23 @@ function TaskPreviewRow({ task }: { task: (typeof demoTasks)[number] }) {
 }
 
 function WeeklyActivity() {
-  const maximum = Math.max(1, ...weeklyActivity.map(({ count }) => count));
-  const ticks = Array.from({ length: maximum + 1 }, (_, index) => maximum - index);
-
   return (
     <Card className="panel activity-panel">
       <div className="panel-heading">
         <h2>Weekly activity</h2>
         <p className="supporting">Tasks completed by day</p>
       </div>
-      <figure className="activity-chart">
-        <figcaption className="sr-only">
-          Weekly activity:{" "}
-          {weeklyActivity
-            .map(({ day, count, today }) => `${day}${today ? " (today)" : ""} ${count}`)
-            .join(", ")}
-          . Total: {completedThisWeek}.
-        </figcaption>
-        <div className="activity-axis" aria-hidden>
-          {ticks.map((value) => (
-            <span key={value}>{value}</span>
-          ))}
-        </div>
-        <div className="activity-bars" aria-hidden>
-          {weeklyActivity.map(({ day, short, count, today }) => (
-            <div className="activity-day" key={day} data-today={today}>
-              <div className="bar-track">
-                <span
-                  className="activity-bar"
-                  data-zero={count === 0 || undefined}
-                  style={{ height: `${(count / maximum) * 100}%` }}
-                />
-              </div>
-              <span>{short}</span>
-            </div>
-          ))}
-        </div>
-      </figure>
+      <ActivityChart
+        caption={`Weekly activity: ${weeklyActivity
+          .map(({ day, count, today }) => `${day}${today ? " (today)" : ""} ${count}`)
+          .join(", ")}. Total: ${completedThisWeek}.`}
+        bars={weeklyActivity.map(({ day, short, count, today }) => ({
+          key: day,
+          label: short,
+          value: count,
+          current: today,
+        }))}
+      />
       <p className="activity-footer supporting">
         {completedThisWeek} tasks completed this week
       </p>

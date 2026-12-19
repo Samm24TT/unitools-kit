@@ -1,67 +1,179 @@
 import { expect, test } from "@playwright/test";
+import { operator, product } from "../../src/lib/product";
 
-test("renders the private beta landing page without browser or layout errors", async ({
+test("renders the landing page without browser or layout errors", async ({
   page,
   baseURL,
 }) => {
   const browserErrors: string[] = [];
   const failedRequests: string[] = [];
-  const sameOrigin = (url: string) => new URL(url).origin === baseURL;
+  const outside: string[] = [];
 
   page.on("pageerror", (error) => browserErrors.push(error.message));
   page.on("console", (message) => {
-    if (message.type() === "error") {
+    if (message.type() === "error" || /hydrat/i.test(message.text()))
       browserErrors.push(message.text());
-    }
   });
-  page.on("requestfailed", (request) => {
-    if (sameOrigin(request.url())) {
-      failedRequests.push(
-        `${request.method()} ${request.url()}: ${request.failure()?.errorText}`,
-      );
-    }
+  page.on("request", (request) => {
+    if (new URL(request.url()).origin !== baseURL) outside.push(request.url());
   });
+  page.on("requestfailed", (request) =>
+    failedRequests.push(`${request.url()}: ${request.failure()?.errorText}`),
+  );
   page.on("response", (response) => {
-    if (sameOrigin(response.url()) && response.status() >= 400) {
+    if (response.status() >= 400)
       failedRequests.push(`HTTP ${response.status()} ${response.url()}`);
-    }
   });
 
-  const response = await page.goto("/", { waitUntil: "load" });
-  expect(response?.status()).toBe(200);
-  await expect(page).toHaveTitle("AnyWeek");
+  expect((await page.goto("/", { waitUntil: "load" }))?.status()).toBe(200);
+  await expect(page).toHaveTitle("AnyWeek: your whole university week, in one place");
+  await expect(page.locator('meta[property="og:title"]')).toHaveAttribute(
+    "content",
+    product.headline,
+  );
+  await expect(page.locator('meta[name="description"]')).toHaveAttribute(
+    "content",
+    product.description,
+  );
+  await expect(page.locator('meta[name="robots"]')).toHaveCount(0);
 
   const main = page.getByRole("main");
   await expect(
-    main.getByRole("heading", { level: 1, name: "Less stress. More progress." }),
+    main.getByRole("heading", { level: 1, name: product.headline }),
   ).toBeVisible();
+  await expect(main.getByText("Invite-only beta")).toBeVisible();
   await expect(
-    page.getByRole("banner").getByText("Private beta", { exact: true }),
-  ).toBeVisible();
-  await expect(
-    main.getByText("In development. Beta access is by invitation."),
-  ).toBeVisible();
-  for (const [name, description] of [
-    ["Manage tasks", "Keep coursework, deadlines and priorities together."],
-    ["Plan your week", "See what’s due alongside the rest of your weekly schedule."],
-    ["Track progress", "Review what you finished and how each week went."],
-  ]) {
-    await expect(
-      main.getByRole("heading", { level: 2, name, exact: true }),
-    ).toBeVisible();
-    await expect(main.getByText(description, { exact: true })).toBeVisible();
-  }
+    page.getByRole("banner").getByRole("link", { name: "Sign in" }),
+  ).toHaveAttribute("href", "/login");
+  await expect(page.getByRole("contentinfo")).toContainText(product.tagline);
+  for (const name of ["See your week", "Pick your next task", "Review your progress"])
+    await expect(main.getByRole("heading", { level: 3, name })).toBeVisible();
+
+  // The questions open from the keyboard.
+  const question = main.getByText("Does it cost anything?");
+  const answer = main.getByText("No. The private beta is free.");
+  await expect(answer).toBeHidden();
+  await question.focus();
+  await page.keyboard.press("Enter");
+  await expect(answer).toBeVisible();
 
   const layout = await page.evaluate(() => ({
-    viewport: window.innerWidth,
-    availableWidth: document.documentElement.clientWidth,
-    contentWidth: Math.max(
-      document.documentElement.scrollWidth,
-      document.body.scrollWidth,
-    ),
+    available: document.documentElement.clientWidth,
+    content: Math.max(document.documentElement.scrollWidth, document.body.scrollWidth),
   }));
-  expect(layout.viewport).toBe(page.viewportSize()?.width);
-  expect(layout.contentWidth).toBeLessThanOrEqual(layout.availableWidth);
+  expect(layout.content).toBeLessThanOrEqual(layout.available);
+
+  // Every control is at least 44 px tall on touch screens.
+  if ((page.viewportSize()?.width ?? 0) < 768)
+    expect(
+      await page.locator("a, button, summary").evaluateAll((items) =>
+        items
+          .filter((item) => item.getClientRects().length)
+          .filter((item) => item.getBoundingClientRect().height < 44)
+          .map((item) => item.textContent),
+      ),
+    ).toEqual([]);
   expect(browserErrors, "browser runtime and console errors").toEqual([]);
-  expect(failedRequests, "failed same-origin requests").toEqual([]);
+  expect(failedRequests, "failed requests").toEqual([]);
+  expect(outside, "requests to other sites").toEqual([]);
+});
+
+test("the sample week follows the report rules, saves nothing and resets", async ({
+  page,
+}) => {
+  await page.goto("/", { waitUntil: "networkidle" });
+  const storage = () =>
+    page.evaluate(() => JSON.stringify([localStorage, sessionStorage, document.cookie]));
+  const before = await storage();
+  const requests: string[] = [];
+  page.on("request", (request) => requests.push(request.url()));
+
+  const sample = page.getByRole("region", { name: "A sample week" });
+  const view = (name: string) => sample.getByRole("button", { name, exact: true });
+  const figure = (label: string) =>
+    sample.locator("dt", { hasText: label }).locator("xpath=following-sibling::dd");
+  const report = async (values: string[]) => {
+    await view("Report").click();
+    for (const [index, label] of [
+      "Tasks completed",
+      "Completion rate",
+      "On-time rate",
+      "Overdue now",
+    ].entries())
+      await expect(figure(label), label).toHaveText(values[index]);
+  };
+
+  await expect(sample).toContainText("Fictional data. Nothing you change is saved.");
+  await expect(sample).toContainText("SQL quiz");
+  await report(["2", "40%", "40%", "0"]);
+  await expect(sample.getByRole("figure")).toHaveAccessibleName(/^Monday 1, Tuesday 1/);
+
+  // Finishing a task before its deadline counts as on time.
+  await view("Tasks").click();
+  await sample.getByRole("checkbox", { name: "Complete SQL quiz" }).check();
+  await report(["3", "60%", "60%", "0"]);
+  await expect(sample.getByRole("figure")).toHaveAccessibleName(/Wednesday 1/);
+
+  // Reopening a past task makes it overdue, and finishing it again is late.
+  await view("Tasks").click();
+  const notes = sample.getByRole("checkbox", { name: "Complete Lab notes" });
+  await notes.uncheck();
+  await expect(sample.getByText("Overdue: Mon, 4:00 PM")).toBeVisible();
+  await report(["2", "40%", "40%", "1"]);
+  await view("Tasks").click();
+  await notes.check();
+  await report(["3", "60%", "40%", "0"]);
+
+  await sample.getByRole("button", { name: "Reset" }).click();
+  await report(["2", "40%", "40%", "0"]);
+
+  // Phones choose a day; wider screens show the whole week.
+  await view("Planner").click();
+  const friday = sample.getByRole("listitem").filter({
+    has: page.getByRole("heading", { name: "Friday" }),
+  });
+  if ((page.viewportSize()?.width ?? 0) < 768) {
+    await expect(friday).toHaveCount(0);
+    await sample.getByRole("button", { name: /^Friday/ }).click();
+  }
+  await expect(friday).toContainText("Essay draft");
+
+  expect(requests, "requests made by the sample").toEqual([]);
+  expect(await storage()).toBe(before);
+});
+
+test("the privacy notice covers what is stored, who sees it and deletion", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByRole("contentinfo").getByRole("link", { name: "Privacy" }).click();
+  await expect(page).toHaveURL(/\/privacy$/);
+  await expect(page).toHaveTitle("Privacy notice · AnyWeek");
+  const main = page.getByRole("main");
+  for (const name of [
+    "What we store",
+    "Cookies and browser storage",
+    "Who can see it",
+    "Seeing, correcting or deleting your data",
+    "Questions and changes",
+  ])
+    await expect(main.getByRole("heading", { level: 2, name })).toBeVisible();
+  // Each of the owner's details appears where a reader needs it.
+  for (const detail of [
+    operator.name,
+    operator.contactEmail,
+    operator.host,
+    operator.dataRegion,
+    operator.emailProvider,
+    operator.privacyDate,
+  ])
+    await expect(main).toContainText(detail);
+  await expect(
+    main.getByRole("link", { name: `email ${operator.contactEmail}` }),
+  ).toHaveAttribute("href", /^mailto:.+subject=Delete%20my%20AnyWeek%20account$/);
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    ),
+  ).toBeLessThanOrEqual(0);
 });

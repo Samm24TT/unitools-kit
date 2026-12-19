@@ -1,0 +1,111 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { Brand } from "@/components/brand/brand";
+import { ThemeSelector } from "@/components/theme/theme-selector";
+import { deletionDays, deletionHref, operator, product } from "@/lib/product";
+
+export const metadata: Metadata = {
+  title: "Privacy notice",
+  description: `What ${product.name} stores, why, and how to have it deleted.`,
+  alternates: { canonical: "/privacy" },
+};
+
+const link = "underline underline-offset-4";
+
+/** Describes what the application actually stores. Keep it in step with the code. */
+export default function Privacy() {
+  return (
+    <div className="site-shell mx-auto flex min-h-dvh flex-col">
+      <header className="site-header flex items-center justify-between gap-4">
+        <Link href="/" className="rounded-sm text-lg">
+          <Brand />
+        </Link>
+        <ThemeSelector />
+      </header>
+      <main className="prose">
+        <h1>Privacy notice</h1>
+        <p>
+          {product.name} is a student productivity app in a small, invite-only beta. It is
+          run by {operator.name}, who is responsible for your information. This notice
+          took effect on {operator.privacyDate}.
+        </p>
+
+        <h2>What we store</h2>
+        <ul>
+          <li>Your email address. Your password is stored only in hashed form.</li>
+          <li>
+            What you add: tasks, subjects and planner events, including titles,
+            descriptions, deadlines and priorities.
+          </li>
+          <li>
+            A history of changes to your tasks, which your weekly reports are calculated
+            from, and the finished reports themselves.
+          </li>
+          <li>Your timezone and whether you want weekly report emails.</li>
+        </ul>
+        <p>
+          We use this only to run {product.name} for you. We do not sell it, show
+          advertising or use analytics trackers. Please do not put sensitive information,
+          such as health details or other people&apos;s personal data, in your tasks.
+        </p>
+
+        <h2>Cookies and browser storage</h2>
+        <p>
+          Cookies keep you signed in. Your browser also remembers your theme, the sidebar
+          and whether you closed the getting-started list. None of these track you on
+          other sites.
+        </p>
+
+        <h2>Who can see it</h2>
+        <p>
+          Other students cannot see your tasks, subjects, events or reports. The people
+          who run {product.name} can reach the database to fix problems or answer your
+          request, and do so only for those reasons. These companies process data for us:
+        </p>
+        <ul>
+          <li>
+            Supabase stores accounts and app data. The data is in {operator.dataRegion}.
+          </li>
+          <li>
+            {operator.host} hosts the website and receives technical details of each
+            visit, such as your IP address and browser.
+          </li>
+          <li>
+            {operator.emailProvider} sends invitation and password reset emails, so it
+            receives your email address.
+          </li>
+        </ul>
+        <p>Weekly report emails are not sent during the beta.</p>
+
+        <h2 id="deletion">Seeing, correcting or deleting your data</h2>
+        <p>
+          You can view, edit and remove your tasks, subjects and events in the app. To get
+          a copy of your data, or to delete your account,{" "}
+          <a className={link} href={deletionHref}>
+            email {operator.contactEmail}
+          </a>{" "}
+          from the address you sign in with. We reply to that address to confirm it was
+          you, then delete the account and everything in it within {deletionDays} days.
+          Deletion cannot be undone. Any backups our providers keep expire on their own
+          schedule.
+        </p>
+        <p>Otherwise we keep your data for as long as your account exists.</p>
+
+        <h2>Questions and changes</h2>
+        <p>
+          Write to{" "}
+          <a className={link} href={`mailto:${operator.contactEmail}`}>
+            {operator.contactEmail}
+          </a>
+          . If this notice changes in a way that affects you, we will tell you before the
+          change applies.
+        </p>
+        <p>
+          <Link className={link} href="/">
+            Back to {product.name}
+          </Link>
+        </p>
+      </main>
+    </div>
+  );
+}

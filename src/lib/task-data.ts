@@ -71,6 +71,43 @@ async function loadSubjects(session: Session) {
   return subjects.sort((a, b) => a.name.localeCompare(b.name));
 }
 
+/** Counts the verified owner's planner events per subject id. */
+export async function loadSubjectEventCounts() {
+  const session = await taskClient();
+  if (!session) throw new Error("Planner unavailable");
+  const counts: Record<string, number> = {};
+  let last: string | undefined;
+  for (;;) {
+    let query = session.client
+      .from("planner_events")
+      .select("id,subject_id")
+      .eq("owner_id", session.owner)
+      .not("subject_id", "is", null)
+      .order("id")
+      .limit(100);
+    if (last) query = query.gt("id", last);
+    const { data, error } = await query;
+    if (error || !data) throw new Error("Planner events unavailable");
+    for (const { subject_id } of data)
+      if (subject_id) counts[subject_id] = (counts[subject_id] ?? 0) + 1;
+    last = data.at(-1)?.id;
+    if (data.length < 100) return counts;
+  }
+}
+
+/** Whether the verified owner has any planner event. */
+export async function hasPlannerEvent() {
+  const session = await taskClient();
+  if (!session) throw new Error("Planner unavailable");
+  const { data, error } = await session.client
+    .from("planner_events")
+    .select("id")
+    .eq("owner_id", session.owner)
+    .limit(1);
+  if (error || !data) throw new Error("Planner events unavailable");
+  return data.length > 0;
+}
+
 /**
  * Loads one local week for the verified owner: events overlapping the week and
  * live task deadlines inside it, read from tasks rather than copied.

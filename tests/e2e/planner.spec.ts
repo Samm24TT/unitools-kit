@@ -59,10 +59,7 @@ async function addEvent(
 }
 
 async function openEdit(page: Page, title: string) {
-  await page
-    .getByRole("button", { name: `Edit ${title}` })
-    .first()
-    .click();
+  await page.getByRole("button", { name: title, exact: true }).first().click();
   return page.getByRole("dialog", { name: "Edit event" });
 }
 
@@ -180,7 +177,7 @@ test("planner manages events, deadlines and week navigation", async ({ page }) =
   // An open sheet hides the page from assistive technology, so close it first.
   await page.keyboard.press("Escape");
   await expect(
-    page.getByRole("button", { name: "Edit Fictional lecture moved" }),
+    page.getByRole("button", { name: "Fictional lecture moved", exact: true }),
   ).toBeFocused();
   await expect(
     page.getByRole("heading", { name: "Fictional lecture moved", exact: true }),
@@ -380,7 +377,10 @@ test("planner layout, navigation, keyboard and themes work across widths", async
     await expect(page.locator(`html.${colorScheme}`)).toBeVisible();
     for (const width of [320, 360, 375, 390, 768, 1024, 1280]) {
       await page.setViewportSize({ width, height: 900 });
+      // Phones show one chosen day; wider screens show all of them.
+      if (width < 768) await page.getByRole("button", { name: /^Thu 17 Dec/ }).click();
       await expect(day(page, "Thu 17 Dec")).toBeVisible();
+      await expect(page.getByRole("region")).toHaveCount(width < 768 ? 1 : 7);
       expect(
         await page.evaluate(() => document.documentElement.scrollWidth),
       ).toBeLessThanOrEqual(width);
@@ -395,11 +395,12 @@ test("planner layout, navigation, keyboard and themes work across widths", async
       );
   await page.setViewportSize({ width: 1280, height: 900 });
   expect(new Set(await tops()).size).toBe(1);
-  await page.setViewportSize({ width: 375, height: 900 });
+  await page.setViewportSize({ width: 768, height: 900 });
   const agenda = await tops();
   expect(agenda).toEqual([...agenda].sort((a, b) => a - b));
   expect(new Set(agenda).size).toBe(7);
 
+  await page.setViewportSize({ width: 375, height: 900 });
   const mobile = page.getByRole("navigation", { name: "Mobile navigation" });
   await expect(mobile.getByRole("link", { name: "Planner" })).toHaveAttribute(
     "aria-current",

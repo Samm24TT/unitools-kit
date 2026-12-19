@@ -1,124 +1,138 @@
 "use client";
 
+import { Ellipsis, Pencil, Trash2 } from "lucide-react";
 import Link from "next/link";
-import { useActionState, useState } from "react";
-import { BookOpen } from "lucide-react";
+import { useActionState, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { subjectNameLimit, type SubjectStatistics } from "@/lib/subjects";
+import { ConfirmDialog, ConfirmRemoval } from "@/components/ui/confirm-dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet";
+import { focusFirst, useStatusToast } from "@/components/ui/status-toast";
+import { control } from "@/features/tasks/task-form";
+import {
+  subjectNameLimit,
+  subjectRemovalNote,
+  type SubjectStatistics,
+} from "@/lib/subjects";
 import { mutateSubject, type SubjectActionState } from "./actions";
 
-const control =
-  "min-h-11 w-full min-w-0 rounded-md border border-input bg-background px-3 py-2 text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
-
 type FormState = SubjectActionState & { name?: string; attempt?: number };
+type Panel = { kind: "rename" | "remove"; id: string };
 
-// React resets a form after its action settles. Correctable failures return the
-// submitted name, and a new key remounts the form so the reset restores it.
-async function submitSubject(previous: FormState, form: FormData): Promise<FormState> {
-  const result = await mutateSubject({}, form);
-  if (!result.retain) return result;
-  const name = form.get("name");
-  return {
-    ...result,
-    name: typeof name === "string" ? name : undefined,
-    attempt: (previous.attempt ?? 0) + 1,
-  };
-}
-
-function Feedback({ message, success }: { message?: string; success?: boolean }) {
-  return message ? <p role={success ? "status" : "alert"}>{message}</p> : null;
-}
-
-function taskCount(count: number) {
-  return `${count} ${count === 1 ? "task" : "tasks"}`;
-}
-
-function SubjectForm({ subject }: { subject?: SubjectStatistics }) {
-  const [state, action, pending] = useActionState(submitSubject, {});
+function SubjectForm({
+  subject,
+  onSaved,
+}: {
+  subject?: SubjectStatistics;
+  onSaved: () => void;
+}) {
+  // React resets a form after its action settles. Correctable failures return
+  // the submitted name, and a new key remounts the form so the reset restores it.
+  async function submit(previous: FormState, form: FormData): Promise<FormState> {
+    const result = await mutateSubject({}, form);
+    if (result.success) onSaved();
+    if (!result.retain) return result;
+    const name = form.get("name");
+    return {
+      ...result,
+      name: typeof name === "string" ? name : undefined,
+      attempt: (previous.attempt ?? 0) + 1,
+    };
+  }
+  const [state, action, pending] = useActionState(submit, {});
   return (
     <form
       key={state.attempt ?? 0}
       action={action}
-      className="grid min-w-0 gap-3"
+      className="grid min-w-0 gap-2"
       aria-busy={pending}
       aria-label={subject ? `Rename ${subject.name}` : "Add subject"}
     >
       <input type="hidden" name="operation" value={subject ? "rename" : "create"} />
       {subject && <input type="hidden" name="id" value={subject.id} />}
-      <label className="grid gap-1">
-        {subject ? "New name" : "Subject name"}
-        <input
-          className={control}
-          name="name"
-          required
-          maxLength={subjectNameLimit}
-          defaultValue={state.name ?? subject?.name ?? ""}
-        />
-      </label>
-      <Button className="min-h-11 w-fit" disabled={pending}>
-        {pending ? "Saving…" : subject ? "Save name" : "Add subject"}
-      </Button>
-      <Feedback {...state} />
+      <div className="flex min-w-0 flex-wrap items-end gap-2">
+        <label className="grid min-w-0 flex-1 basis-40 gap-1">
+          {subject ? "New name" : "Subject name"}
+          <input
+            className={control}
+            name="name"
+            required
+            autoComplete="off"
+            maxLength={subjectNameLimit}
+            defaultValue={state.name ?? subject?.name ?? ""}
+          />
+        </label>
+        <Button className="min-h-11" disabled={pending}>
+          {pending ? "Saving…" : subject ? "Save name" : "Add subject"}
+        </Button>
+      </div>
+      {state.message && !state.success && (
+        <p role="alert" className="text-destructive">
+          {state.message}
+        </p>
+      )}
     </form>
   );
 }
 
-function RemoveSubject({ subject }: { subject: SubjectStatistics }) {
-  const [state, action, pending] = useActionState(mutateSubject, {});
-  const [confirm, setConfirm] = useState(false);
+function RemoveSubject({
+  subject,
+  onRemoved,
+}: {
+  subject: SubjectStatistics;
+  onRemoved: () => void;
+}) {
+  const [state, action, pending] = useActionState(
+    async (_: SubjectActionState, form: FormData) => {
+      const result = await mutateSubject({}, form);
+      if (result.success) onRemoved();
+      return result;
+    },
+    {},
+  );
   return (
-    <div className="grid gap-2">
-      <Button
-        className="min-h-11 w-fit"
-        type="button"
-        variant="ghost"
-        disabled={pending}
-        aria-expanded={confirm}
-        onClick={() => setConfirm(!confirm)}
-      >
-        Remove subject
-      </Button>
-      {confirm && (
-        <form
-          action={action}
-          aria-busy={pending}
-          aria-label={`Confirm removal of ${subject.name}`}
-          className="flex flex-wrap items-center gap-2"
-        >
-          <input type="hidden" name="operation" value="remove" />
-          <input type="hidden" name="id" value={subject.id} />
-          <p className="basis-full break-words">
-            {subject.total
-              ? `Remove ${subject.name}? Its ${taskCount(subject.total)} will stay in your task list without a subject.`
-              : `Remove ${subject.name}? It has no tasks.`}{" "}
-            Task history is kept.
-          </p>
-          <Button disabled={pending} variant="destructive" className="min-h-11">
-            Confirm removal
-          </Button>
-          <Button
-            disabled={pending}
-            type="button"
-            variant="outline"
-            className="min-h-11"
-            onClick={() => setConfirm(false)}
-          >
-            Cancel
-          </Button>
-        </form>
+    <form
+      action={action}
+      aria-busy={pending}
+      aria-label={`Confirm removal of ${subject.name}`}
+      className="grid gap-3"
+    >
+      <input type="hidden" name="operation" value="remove" />
+      <input type="hidden" name="id" value={subject.id} />
+      {state.message && !state.success && (
+        <p role="alert" className="text-destructive">
+          {state.message}
+        </p>
       )}
-      {pending && <p role="status">Removing…</p>}
-      <Feedback {...state} />
-    </div>
+      <ConfirmRemoval pending={pending} />
+    </form>
   );
 }
 
-export function SubjectProgress({ subject }: { subject: SubjectStatistics }) {
+export function SubjectProgress({
+  subject,
+  showName = true,
+}: {
+  subject: SubjectStatistics;
+  /** Off where a heading already names the subject. */
+  showName?: boolean;
+}) {
   return (
     <div className="grid min-w-0 gap-1">
       <div className="subject-progress-label">
-        <span className="min-w-0 break-words">{subject.name}</span>
+        {showName && <span className="min-w-0 break-words">{subject.name}</span>}
         <span className="supporting">
           {subject.total ? `${subject.percent}% complete` : "No tasks yet"}
         </span>
@@ -128,7 +142,7 @@ export function SubjectProgress({ subject }: { subject: SubjectStatistics }) {
         aria-label={`${subject.name} completion`}
         aria-valuetext={
           subject.total
-            ? `${subject.completed} of ${taskCount(subject.total)} completed`
+            ? `${subject.completed} of ${subject.total} ${subject.total === 1 ? "task" : "tasks"} completed`
             : "No tasks yet"
         }
         value={subject.completed}
@@ -138,14 +152,79 @@ export function SubjectProgress({ subject }: { subject: SubjectStatistics }) {
   );
 }
 
-export function SubjectWorkspace({ subjects }: { subjects: SubjectStatistics[] }) {
+function SubjectMenu({
+  subject,
+  onChoose,
+}: {
+  subject: SubjectStatistics;
+  onChoose: (panel: Panel) => void;
+}) {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          className="-my-2 -mr-2 size-11"
+          aria-label={`Actions for ${subject.name}`}
+          data-subject-menu={subject.id}
+        >
+          <Ellipsis aria-hidden className="size-5" />
+        </Button>
+      </DropdownMenuTrigger>
+      {/* Both choices open a panel that takes focus, so the closing menu must not. */}
+      <DropdownMenuContent
+        align="end"
+        className="min-w-44"
+        onCloseAutoFocus={(event) => {
+          if (document.querySelector('[role="dialog"], [role="alertdialog"]'))
+            event.preventDefault();
+        }}
+      >
+        <DropdownMenuItem
+          className="min-h-11"
+          onSelect={() => onChoose({ kind: "rename", id: subject.id })}
+        >
+          <Pencil aria-hidden /> Rename
+        </DropdownMenuItem>
+        <DropdownMenuItem
+          className="min-h-11"
+          variant="destructive"
+          onSelect={() => onChoose({ kind: "remove", id: subject.id })}
+        >
+          <Trash2 aria-hidden /> Remove
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+export function SubjectWorkspace({
+  subjects,
+  eventCounts,
+}: {
+  subjects: SubjectStatistics[];
+  /** Planner events per subject id, or null when they could not be counted. */
+  eventCounts: Record<string, number> | null;
+}) {
+  const [panel, setPanel] = useState<Panel | null>(null);
+  const { announce, toast } = useStatusToast();
+  const returnTo = useRef<string | null>(null);
+  const selected = panel ? subjects.find(({ id }) => id === panel.id) : undefined;
+  const close = () => {
+    returnTo.current = panel && `[data-subject-menu="${panel.id}"]`;
+    setPanel(null);
+  };
+  const restoreFocus = (event: Event) => {
+    event.preventDefault();
+    focusFirst([returnTo.current, "#workspace-main input[name=name]"]);
+  };
+  const gone = "This subject was removed or is no longer available.";
   return (
     <div className="grid min-w-0 gap-4">
-      <Card className="min-w-0 gap-3 p-4">
-        <h2 className="flex items-center gap-2 font-semibold">
-          <BookOpen size={18} aria-hidden /> Add subject
-        </h2>
-        <SubjectForm />
+      <Card className="min-w-0 p-4">
+        <SubjectForm onSaved={() => announce("Subject added.")} />
       </Card>
       {subjects.length === 0 ? (
         <p role="status">No subjects yet. Add one to organize your tasks.</p>
@@ -153,9 +232,12 @@ export function SubjectWorkspace({ subjects }: { subjects: SubjectStatistics[] }
         <ul className="grid min-w-0 gap-3 lg:grid-cols-2" aria-label="Subjects">
           {subjects.map((subject) => (
             <li key={subject.id} className="min-w-0">
-              <Card className="min-w-0 gap-3 p-4">
-                <h2 className="break-words font-semibold">{subject.name}</h2>
-                <SubjectProgress subject={subject} />
+              <Card className="h-full min-w-0 gap-3 p-4">
+                <div className="flex min-w-0 items-start justify-between gap-2">
+                  <h2 className="min-w-0 break-words font-semibold">{subject.name}</h2>
+                  <SubjectMenu subject={subject} onChoose={setPanel} />
+                </div>
+                <SubjectProgress subject={subject} showName={false} />
                 <dl className="grid grid-cols-3 gap-2 text-sm">
                   {(
                     [
@@ -177,18 +259,63 @@ export function SubjectWorkspace({ subjects }: { subjects: SubjectStatistics[] }
                   View tasks
                   <span className="sr-only"> for {subject.name}</span>
                 </Link>
-                <details>
-                  <summary className="cursor-pointer rounded-sm py-2 focus-visible:outline-2 focus-visible:outline-ring">
-                    Rename subject
-                  </summary>
-                  <SubjectForm subject={subject} />
-                </details>
-                <RemoveSubject subject={subject} />
               </Card>
             </li>
           ))}
         </ul>
       )}
+      <Sheet open={panel?.kind === "rename"} onOpenChange={(open) => !open && close()}>
+        <SheetContent
+          className="w-full overflow-y-auto sm:max-w-md"
+          onCloseAutoFocus={restoreFocus}
+        >
+          <SheetHeader className="pr-14">
+            <SheetTitle>Rename subject</SheetTitle>
+            <SheetDescription className="break-words">
+              {selected ? `Now called ${selected.name}.` : gone}
+            </SheetDescription>
+          </SheetHeader>
+          <div className="px-4 pb-6">
+            {selected && (
+              <SubjectForm
+                key={selected.id}
+                subject={selected}
+                onSaved={() => {
+                  announce("Subject renamed.");
+                  close();
+                }}
+              />
+            )}
+          </div>
+        </SheetContent>
+      </Sheet>
+      <ConfirmDialog
+        open={panel?.kind === "remove"}
+        onClose={close}
+        onCloseAutoFocus={restoreFocus}
+        title={selected ? `Remove ${selected.name}?` : "Remove subject?"}
+        description={
+          selected
+            ? subjectRemovalNote(
+                selected.total,
+                eventCounts && (eventCounts[selected.id] ?? 0),
+              )
+            : gone
+        }
+      >
+        {selected && (
+          <RemoveSubject
+            subject={selected}
+            onRemoved={() => {
+              announce("Subject removed.");
+              // Its card is about to disappear, so focus must not go there.
+              returnTo.current = null;
+              setPanel(null);
+            }}
+          />
+        )}
+      </ConfirmDialog>
+      {toast}
     </div>
   );
 }

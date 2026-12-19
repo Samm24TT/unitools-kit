@@ -5,11 +5,13 @@ import { ApplicationShell } from "@/components/layout/application-shell";
 import { PageHeading } from "@/components/layout/presentation";
 import { LoadingBlocks } from "@/components/layout/skeleton";
 import { verifiedUserId } from "@/lib/auth";
+import { privatePage } from "@/lib/metadata";
 import { addDays, firstWeek, lastWeek, localDate, placeWeek } from "@/lib/planner";
 import { loadPlannerData } from "@/lib/task-data";
 import { PlannerWorkspace } from "./workspace";
 
 export const dynamic = "force-dynamic";
+export const metadata = privatePage("Planner");
 
 async function PlannerData({ week }: { week: string | undefined }) {
   const data = await loadPlannerData(week).catch(() => null);
