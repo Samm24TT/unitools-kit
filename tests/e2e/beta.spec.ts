@@ -135,6 +135,15 @@ test("phones plan one day at a time, starting today", async ({ page }) => {
   await page.keyboard.press("Escape");
   await expect(event).toBeFocused();
 
+  // Another week starts on its Monday, and this week opens on today again.
+  await page.getByRole("link", { name: "Next week" }).click();
+  await expect(strip.getByRole("button").first()).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("region")).toHaveCount(1);
+  await page.getByRole("link", { name: "This week" }).click();
+  await expect(strip.locator('[aria-pressed="true"]')).toHaveAccessibleName(
+    /\(today\), 1 item$/,
+  );
+
   // Wider screens show all seven days without the strip.
   await page.setViewportSize({ width: 1280, height: 844 });
   await expect(strip).toBeHidden();

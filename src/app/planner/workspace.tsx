@@ -19,6 +19,7 @@ import {
   eventKinds,
   type DayItem,
   type PlannerEvent,
+  shownDay,
   type WeekDay,
 } from "@/lib/planner";
 import { calendarDay, clockTime, localDate } from "@/lib/dates";
@@ -316,11 +317,11 @@ export function PlannerWorkspace({
   // save moves the event to another day.
   const [editing, setEditing] = useState<string | null>(null);
   // Phones show one day at a time, starting with today. Wider screens ignore it.
-  const [day, setDay] = useState(
-    days.some(({ date }) => date === today) ? today : monday,
-  );
+  const [chosenDay, setChosenDay] = useState<string | null>(null);
+  const dates = days.map(({ date }) => date);
+  const day = shownDay(dates, chosenDay, today);
   const showDay = (date: string) => {
-    if (days.some((weekDay) => weekDay.date === date)) setDay(date);
+    if (dates.includes(date)) setChosenDay(date);
   };
   const lastEdited = useRef<string | null>(null);
   const editingEvent = days
@@ -403,7 +404,7 @@ export function PlannerWorkspace({
             today: date === today,
           }))}
           selected={day}
-          onSelect={setDay}
+          onSelect={setChosenDay}
         />
       </div>
       {empty && <p role="status">No events or deadlines this week.</p>}

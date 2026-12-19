@@ -2,7 +2,13 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Brand } from "@/components/brand/brand";
 import { ThemeSelector } from "@/components/theme/theme-selector";
-import { deletionDays, deletionHref, operator, product } from "@/lib/product";
+import {
+  dataCopyHref,
+  deletionDays,
+  deletionHref,
+  operator,
+  product,
+} from "@/lib/product";
 
 export const metadata: Metadata = {
   title: "Privacy notice",
@@ -79,13 +85,17 @@ export default function Privacy() {
 
         <h2 id="deletion">Seeing, correcting or deleting your data</h2>
         <p>
-          You can view, edit and remove your tasks, subjects and events in the app. To get
-          a copy of your data, or to delete your account,{" "}
-          <a className={link} href={deletionHref}>
-            email {operator.contactEmail}
+          You can view, edit and remove your tasks, subjects and events in the app. For
+          anything else, write to {operator.contactEmail} from the address you sign in
+          with, and we reply to that address to confirm it was you. You can{" "}
+          <a className={link} href={dataCopyHref}>
+            ask for a copy of your data
           </a>{" "}
-          from the address you sign in with. We reply to that address to confirm it was
-          you, then delete the account and everything in it within {deletionDays} days.
+          or{" "}
+          <a className={link} href={deletionHref}>
+            ask us to delete your account
+          </a>
+          . We then delete the account and everything in it within {deletionDays} days.
           Deletion cannot be undone. Any backups our providers keep expire on their own
           schedule.
         </p>

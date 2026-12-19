@@ -9,6 +9,7 @@ import {
   weekDays,
   type PlannerDeadline,
   type PlannerEvent,
+  shownDay,
 } from "@/lib/planner";
 
 const hours = (start: number, end: number) => (end - start) / 3600000;
@@ -287,4 +288,15 @@ describe("week placement", () => {
       "At next Monday midnight",
     );
   });
+});
+
+it("always has a day to show on phones", () => {
+  const week = ["2026-12-14", "2026-12-15", "2026-12-20"];
+  expect(shownDay(week, null, "2026-12-15")).toBe("2026-12-15");
+  expect(shownDay(week, "2026-12-20", "2026-12-15")).toBe("2026-12-20");
+  // Another week has no today, so it starts at its first day.
+  expect(shownDay(week, null, "2026-12-30")).toBe("2026-12-14");
+  // A page left open past Sunday refreshes into a week without the chosen day.
+  const next = ["2026-12-21", "2026-12-22"];
+  expect(shownDay(next, "2026-12-20", "2026-12-21")).toBe("2026-12-21");
 });

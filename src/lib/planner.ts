@@ -44,6 +44,15 @@ export function isCalendarDate(value: string) {
   return Number.isFinite(time) && new Date(time).toISOString().slice(0, 10) === value;
 }
 
+/**
+ * The one day phones show: the chosen day while its week is open, otherwise
+ * today, otherwise the first day. An open page can move to a new week, so a
+ * chosen day may no longer be in it.
+ */
+export function shownDay(dates: string[], chosen: string | null, today: string) {
+  return [chosen, today].find((date) => date && dates.includes(date)) ?? dates[0];
+}
+
 /** The Monday on or before a YYYY-MM-DD date. */
 export function mondayOf(date: string) {
   const weekday = new Date(date + "T00:00:00Z").getUTCDay();

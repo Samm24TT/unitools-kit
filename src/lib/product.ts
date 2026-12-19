@@ -38,4 +38,5 @@ const mailto = (subject: string) =>
   `mailto:${operator.contactEmail}?subject=${encodeURIComponent(subject)}`;
 
 export const feedbackHref = mailto(`${product.name} feedback`);
+export const dataCopyHref = mailto(`Copy of my ${product.name} data`);
 export const deletionHref = mailto(`Delete my ${product.name} account`);

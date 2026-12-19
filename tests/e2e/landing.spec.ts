@@ -169,8 +169,11 @@ test("the privacy notice covers what is stored, who sees it and deletion", async
   ])
     await expect(main).toContainText(detail);
   await expect(
-    main.getByRole("link", { name: `email ${operator.contactEmail}` }),
+    main.getByRole("link", { name: "ask us to delete your account" }),
   ).toHaveAttribute("href", /^mailto:.+subject=Delete%20my%20AnyWeek%20account$/);
+  await expect(
+    main.getByRole("link", { name: "ask for a copy of your data" }),
+  ).toHaveAttribute("href", /^mailto:.+subject=Copy%20of%20my%20AnyWeek%20data$/);
   expect(
     await page.evaluate(
       () => document.documentElement.scrollWidth - document.documentElement.clientWidth,

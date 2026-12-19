@@ -1,7 +1,13 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
-import { deletionHref, feedbackHref, operator, product } from "@/lib/product";
+import {
+  dataCopyHref,
+  deletionHref,
+  feedbackHref,
+  operator,
+  product,
+} from "@/lib/product";
 
 function files(directory: string): string[] {
   return readdirSync(directory).flatMap((name) => {
@@ -34,6 +40,10 @@ describe("product metadata", () => {
     expect(operator.domain).not.toMatch(/[:/]/);
     expect(feedbackHref).toBe(
       `mailto:${operator.contactEmail}?subject=AnyWeek%20feedback`,
+    );
+    // A request for a copy must never read as a deletion request.
+    expect(dataCopyHref).toBe(
+      `mailto:${operator.contactEmail}?subject=Copy%20of%20my%20AnyWeek%20data`,
     );
     expect(deletionHref).toBe(
       `mailto:${operator.contactEmail}?subject=Delete%20my%20AnyWeek%20account`,
