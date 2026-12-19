@@ -5,7 +5,6 @@ import { useActionState, useRef, useState } from "react";
 import { CalendarDays, ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
 import {
   Sheet,
   SheetContent,
@@ -20,9 +19,11 @@ import {
   eventKinds,
   type DayItem,
   type PlannerEvent,
+  shownDay,
   type WeekDay,
 } from "@/lib/planner";
 import { calendarDay, clockTime, localDate } from "@/lib/dates";
+import { DayStrip } from "@/features/planner/day-strip";
 import { localMinute, statusLabels } from "@/lib/tasks";
 import { mutatePlannerEvent, type PlannerActionState } from "./actions";
 
@@ -34,16 +35,6 @@ type PlacedDay = WeekDay & { items: DayItem[] };
 type FormValues = Partial<Record<string, string>>;
 type FormState = PlannerActionState & { values?: FormValues; attempt?: number };
 
-// React resets a form after its action settles. Correctable failures return the
-// submitted values, and a new key remounts the form so the reset restores them.
-async function submitEvent(previous: FormState, form: FormData): Promise<FormState> {
-  const result = await mutatePlannerEvent({}, form);
-  if (!result.retain) return result;
-  const values: FormValues = {};
-  for (const [name, value] of form) if (typeof value === "string") values[name] = value;
-  return { ...result, values, attempt: (previous.attempt ?? 0) + 1 };
-}
-
 function Feedback({ message, success }: { message?: string; success?: boolean }) {
   return message ? <p role={success ? "status" : "alert"}>{message}</p> : null;
 }
@@ -52,12 +43,27 @@ function EventForm({
   event,
   subjects,
   timezone,
+  onSaved,
 }: {
   event?: PlannerEvent;
   subjects: Subjects;
   timezone: string;
+  /** Receives the local day the saved event starts on. */
+  onSaved: (date: string) => void;
 }) {
-  const [state, action, pending] = useActionState(submitEvent, {});
+  // React resets a form after its action settles. Correctable failures return
+  // the submitted values, and a new key remounts the form so the reset restores
+  // them.
+  async function submit(previous: FormState, form: FormData): Promise<FormState> {
+    const result = await mutatePlannerEvent({}, form);
+    const start = form.get("starts_at");
+    if (result.success && typeof start === "string") onSaved(start.slice(0, 10));
+    if (!result.retain) return result;
+    const values: FormValues = {};
+    for (const [name, value] of form) if (typeof value === "string") values[name] = value;
+    return { ...result, values, attempt: (previous.attempt ?? 0) + 1 };
+  }
+  const [state, action, pending] = useActionState(submit, {});
   const values = state.values;
   const local = (instant?: string) =>
     instant ? localMinute(new Date(instant), timezone) : "";
@@ -223,40 +229,33 @@ function EventItem({
     `${calendarDay(localDate(new Date(instant), timezone))}, ${clockTime(instant, timezone)}`;
   const subject = subjects.find(({ id }) => id === event.subject_id)?.name;
   return (
-    <Card className="min-w-0 gap-1 p-3">
-      <p className="text-sm text-muted-foreground">
+    <div className="event-item" data-kind={event.kind}>
+      <p className="supporting">
         {time}
         <span className="sr-only">
           {" "}
           (from {full(event.starts_at)} to {full(event.ends_at)})
         </span>
       </p>
-      <h4 className="break-words font-semibold">{event.title}</h4>
-      <div className="flex flex-wrap gap-1">
-        <Badge variant="secondary">
-          {eventKindLabels[event.kind as keyof typeof eventKindLabels]}
-        </Badge>
-        {subject && (
-          <Badge variant="outline" className="max-w-full whitespace-normal break-words">
-            {subject}
-          </Badge>
-        )}
-      </div>
+      <h4 className="break-words font-medium">
+        <button
+          type="button"
+          className="event-open"
+          data-edit-event={event.id}
+          aria-haspopup="dialog"
+          onClick={() => onEdit(event.id)}
+        >
+          {event.title}
+        </button>
+      </h4>
+      <p className="supporting break-words">
+        {eventKindLabels[event.kind as keyof typeof eventKindLabels]}
+        {subject && ` · ${subject}`}
+      </p>
       {event.description && (
-        <p className="whitespace-pre-wrap break-words text-sm text-muted-foreground">
-          {event.description}
-        </p>
+        <p className="supporting whitespace-pre-wrap break-words">{event.description}</p>
       )}
-      <Button
-        variant="outline"
-        className="mt-1 min-h-11 w-fit"
-        data-edit-event={event.id}
-        aria-haspopup="dialog"
-        onClick={() => onEdit(event.id)}
-      >
-        Edit<span className="sr-only"> {event.title}</span>
-      </Button>
-    </Card>
+    </div>
   );
 }
 
@@ -270,11 +269,8 @@ function DeadlineItem({
   const { task } = item;
   const completed = task.status === "completed";
   return (
-    <div
-      className="grid min-w-0 gap-1 rounded-md border border-dashed p-3"
-      data-status={task.status}
-    >
-      <p className="text-sm text-muted-foreground">Due {clockTime(item.at, timezone)}</p>
+    <div className="event-item" data-kind="deadline" data-status={task.status}>
+      <p className="supporting">Due {clockTime(item.at, timezone)}</p>
       <Link
         href="/tasks"
         className={
@@ -320,6 +316,13 @@ export function PlannerWorkspace({
   // One edit sheet for the workspace, keyed by event, so it stays open when a
   // save moves the event to another day.
   const [editing, setEditing] = useState<string | null>(null);
+  // Phones show one day at a time, starting with today. Wider screens ignore it.
+  const [chosenDay, setChosenDay] = useState<string | null>(null);
+  const dates = days.map(({ date }) => date);
+  const day = shownDay(dates, chosenDay, today);
+  const showDay = (date: string) => {
+    if (dates.includes(date)) setChosenDay(date);
+  };
   const lastEdited = useRef<string | null>(null);
   const editingEvent = days
     .flatMap((weekDay) => weekDay.items)
@@ -354,7 +357,7 @@ export function PlannerWorkspace({
               <SheetDescription>Times are in {timezone}.</SheetDescription>
             </SheetHeader>
             <div className="px-4 pb-6">
-              <EventForm subjects={subjects} timezone={timezone} />
+              <EventForm subjects={subjects} timezone={timezone} onSaved={showDay} />
             </div>
           </SheetContent>
         </Sheet>
@@ -362,11 +365,13 @@ export function PlannerWorkspace({
       <nav aria-label="Week navigation" className="flex flex-wrap gap-2">
         {previous ? (
           <Link className={navLink} href={`/planner?week=${previous}`}>
-            <ChevronLeft aria-hidden size={16} /> Previous week
+            <ChevronLeft aria-hidden size={16} /> Previous
+            <span className="max-sm:sr-only"> week</span>
           </Link>
         ) : (
           <span className={`${navLink} text-muted-foreground`} aria-disabled="true">
-            <ChevronLeft aria-hidden size={16} /> Previous week
+            <ChevronLeft aria-hidden size={16} /> Previous
+            <span className="max-sm:sr-only"> week</span>
           </span>
         )}
         <Link
@@ -378,14 +383,30 @@ export function PlannerWorkspace({
         </Link>
         {next ? (
           <Link className={navLink} href={`/planner?week=${next}`}>
-            Next week <ChevronRight aria-hidden size={16} />
+            Next<span className="max-sm:sr-only"> week</span>{" "}
+            <ChevronRight aria-hidden size={16} />
           </Link>
         ) : (
           <span className={`${navLink} text-muted-foreground`} aria-disabled="true">
-            Next week <ChevronRight aria-hidden size={16} />
+            Next<span className="max-sm:sr-only"> week</span>{" "}
+            <ChevronRight aria-hidden size={16} />
           </span>
         )}
       </nav>
+      <div className="md:hidden">
+        <DayStrip
+          days={days.map(({ date, items }) => ({
+            key: date,
+            weekday: dayLabel(date, { weekday: "short" }),
+            date: String(Number(date.slice(8))),
+            label: dayLabel(date, { weekday: "short", day: "numeric", month: "short" }),
+            items: items.length,
+            today: date === today,
+          }))}
+          selected={day}
+          onSelect={setChosenDay}
+        />
+      </div>
       {empty && <p role="status">No events or deadlines this week.</p>}
       <ol
         className="grid min-w-0 gap-3 xl:grid-cols-7"
@@ -394,7 +415,10 @@ export function PlannerWorkspace({
         {days.map((weekDay) => {
           const isToday = weekDay.date === today;
           return (
-            <li key={weekDay.date} className="min-w-0">
+            <li
+              key={weekDay.date}
+              className={weekDay.date === day ? "min-w-0" : "min-w-0 max-md:hidden"}
+            >
               <section
                 aria-labelledby={`day-${weekDay.date}`}
                 className={
@@ -473,6 +497,7 @@ export function PlannerWorkspace({
                   event={editingEvent.event}
                   subjects={subjects}
                   timezone={timezone}
+                  onSaved={showDay}
                 />
                 <RemoveEvent
                   key={`remove-${editingEvent.event.id}`}

@@ -1,5 +1,5 @@
 "use client";
-import { CircleUser, LogOut, Settings } from "lucide-react";
+import { CircleUser, LogOut, MessageSquare, Settings, ShieldCheck } from "lucide-react";
 import Link from "next/link";
 import { useTransition } from "react";
 import { signOut } from "@/app/dashboard/actions";
@@ -13,6 +13,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { feedbackHref } from "@/lib/product";
 
 /** Settings, appearance and sign-out for wide screens. Phones use More. */
 export function AccountMenu() {
@@ -35,6 +36,16 @@ export function AccountMenu() {
         <DropdownMenuItem asChild className="min-h-11">
           <Link href="/settings" prefetch={false}>
             <Settings aria-hidden /> Settings
+          </Link>
+        </DropdownMenuItem>
+        <DropdownMenuItem asChild className="min-h-11">
+          <a href={feedbackHref}>
+            <MessageSquare aria-hidden /> Send feedback
+          </a>
+        </DropdownMenuItem>
+        <DropdownMenuItem asChild className="min-h-11">
+          <Link href="/privacy" prefetch={false}>
+            <ShieldCheck aria-hidden /> Privacy
           </Link>
         </DropdownMenuItem>
         <DropdownMenuSeparator />

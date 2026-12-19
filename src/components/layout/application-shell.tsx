@@ -1,5 +1,13 @@
 "use client";
-import { ChevronRight, Ellipsis, LogOut, PanelLeft } from "lucide-react";
+import {
+  ChevronRight,
+  Ellipsis,
+  LogOut,
+  MessageSquare,
+  PanelLeft,
+  ShieldCheck,
+} from "lucide-react";
+import { feedbackHref } from "@/lib/product";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { signOut } from "@/app/dashboard/actions";
@@ -167,6 +175,20 @@ function MobileMore({ active, mode }: { active: Destination; mode: ShellMode }) 
                 </Link>
               </SheetClose>
             ))}
+          {mode === "authenticated" && (
+            <>
+              <a href={feedbackHref}>
+                <MessageSquare aria-hidden size={20} />
+                Send feedback
+              </a>
+              <SheetClose asChild>
+                <Link prefetch={false} href="/privacy">
+                  <ShieldCheck aria-hidden size={20} />
+                  Privacy
+                </Link>
+              </SheetClose>
+            </>
+          )}
           <Separator />
           <ThemeSelector showLabel />
           {mode === "authenticated" && (

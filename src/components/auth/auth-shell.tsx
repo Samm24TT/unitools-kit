@@ -1,3 +1,4 @@
+import Link from "next/link";
 import type { ReactNode } from "react";
 import { Brand } from "@/components/brand/brand";
 import { Card } from "@/components/ui/card";
@@ -16,7 +17,9 @@ export function AuthShell({
   return (
     <main className="mx-auto grid min-h-dvh w-full max-w-md content-center gap-4 px-4 py-6">
       <div className="flex items-center justify-between gap-2">
-        <Brand />
+        <Link href="/" prefetch={false} className="rounded-sm text-lg">
+          <Brand />
+        </Link>
         <ThemeSelector />
       </div>
       <Card className="gap-4 p-5">
@@ -26,6 +29,13 @@ export function AuthShell({
         </div>
         {children}
       </Card>
+      <Link
+        href="/privacy"
+        prefetch={false}
+        className="flex min-h-11 w-fit items-center justify-self-center text-muted-foreground underline underline-offset-4"
+      >
+        Privacy
+      </Link>
     </main>
   );
 }

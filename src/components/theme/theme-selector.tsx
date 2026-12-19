@@ -68,3 +68,26 @@ export function ThemeSelector({ showLabel = false }: { showLabel?: boolean }) {
     </DropdownMenu>
   );
 }
+
+/** Light, Dark and System side by side, for Settings. */
+export function ThemeOptions() {
+  const { mounted, theme, setTheme } = useThemeChoice();
+  return (
+    <fieldset className="theme-options">
+      <legend className="sr-only">Appearance</legend>
+      {choices.map(({ value, label, Icon }) => (
+        <label key={value}>
+          <input
+            type="radio"
+            name="theme"
+            value={value}
+            checked={mounted && theme === value}
+            onChange={() => setTheme(value)}
+          />
+          <Icon aria-hidden size={18} />
+          {label}
+        </label>
+      ))}
+    </fieldset>
+  );
+}

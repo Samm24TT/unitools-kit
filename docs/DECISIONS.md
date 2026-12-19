@@ -306,6 +306,26 @@ M5-01 decisions:
 
 On December 19, 2026, the product owner reviewed M5-01 in a local loopback build with the credential-free fixture and fictional data, and explicitly accepted the visual design.
 
+M5-01 closed after engineering approval, the protected [PR #15](https://github.com/Samm24TT/unitools-kit/pull/15) squash merge at `4c8b2e207bbfdef474c2fa99b81d66f75e2d205e` with a tree identical to the approved head `6e970d4ee1eb6b91631aedd202f2023409585312`, and successful post-merge CI.
+
+M5-02 decisions:
+
+- Details only the owner can supply, such as the contact address, domain, host and data region, live once in `operator` in [`product.ts`](../src/lib/product.ts). Values starting with `TODO-` are placeholders, and a unit test keeps them out of every other source file. They are public, so the contact address must be a dedicated one. This change must not be merged or deployed while any placeholder remains.
+- The landing page leads with the approved headline and a sample week. The sample is fictional, lives in memory, makes no request and stores nothing. It follows the report rules and has weekdays instead of dates, so it does not go stale. It shows the planner's real day layout, not the prototype's hourly grid, which the application does not have.
+- The privacy notice at `/privacy` describes what the application stores today. Any change to stored data, processors or retention must update it.
+- Getting started lists three steps, ticked from the student's own subjects, tasks and events. Dismissal is stored in the browser, which avoids a migration.
+- Below 768 px the planner shows one day, starting with today, behind a day strip. Saving an event shows the day it starts on. Selecting an event opens its editor.
+- Weekly email enrollment is closed while delivery is not configured. A student who opted in earlier still sees the state and can turn it off, and unsubscribe links are unchanged. Reports show email delivery only to such a student or when a delivery record exists.
+- Reports draw daily completions as a bar chart with the same figures as text for assistive technology. No metric changed.
+- Removing a subject now says how many planner events it leaves behind, and does not claim there are none when the planner cannot be read.
+- Signed-in pages are titled and excluded from search indexes. The landing page and privacy notice can be indexed.
+- Planner entries use indigo for classes, blue for study sessions and a dashed neutral edge for deadlines, each with a text label.
+
+On December 19, 2026, the product owner accepted the M5-02 visual design and confirmed two commitments in the privacy notice:
+
+- A deletion request must come from the account's own email address and be confirmed by reply. Deletion finishes within 7 days, set by `deletionDays` in `product.ts`.
+- Students can ask for a copy of their data and are told before a privacy change that affects them.
+
 ## Proposed engineering decisions
 
 | Proposal | Intended use |

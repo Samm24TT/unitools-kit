@@ -5,16 +5,24 @@ import { ApplicationShell } from "@/components/layout/application-shell";
 import { PageHeading } from "@/components/layout/presentation";
 import { LoadingBlocks } from "@/components/layout/skeleton";
 import { verifiedUserId } from "@/lib/auth";
+import { privatePage } from "@/lib/metadata";
 import { subjectStatistics } from "@/lib/subjects";
-import { loadTaskData } from "@/lib/task-data";
+import { loadSubjectEventCounts, loadTaskData } from "@/lib/task-data";
 import { SubjectWorkspace } from "./workspace";
 
 export const dynamic = "force-dynamic";
+export const metadata = privatePage("Subjects");
 
 async function SubjectData() {
-  const data = await loadTaskData(true).catch(() => null);
+  const [data, eventCounts] = await Promise.all([
+    loadTaskData(true).catch(() => null),
+    loadSubjectEventCounts().catch(() => null),
+  ]);
   return data ? (
-    <SubjectWorkspace subjects={subjectStatistics(data.subjects, data.tasks)} />
+    <SubjectWorkspace
+      subjects={subjectStatistics(data.subjects, data.tasks)}
+      eventCounts={eventCounts}
+    />
   ) : (
     <div className="grid gap-2">
       <p role="alert">Subjects are temporarily unavailable.</p>

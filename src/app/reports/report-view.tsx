@@ -1,8 +1,10 @@
 import { ChevronLeft, ChevronRight, History, Mail } from "lucide-react";
 import Link from "next/link";
+import { ActivityChart } from "@/components/charts/activity-chart";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { deliveryStatusView } from "@/lib/email-delivery";
+import { dayLabel } from "@/lib/planner";
 import type { ReportEmailState, ReportPage } from "@/lib/report-data";
 import {
   dayBucketLabel,
@@ -42,21 +44,13 @@ export function ReportStatus({ report }: { report: Report }) {
     <p className="flex flex-wrap items-center gap-2">
       <Badge variant="outline">Live</Badge>
       <span>
-        In progress. Figures update as tasks change until{" "}
-        {formatInstant(report.periodEnd, zone)}. As of{" "}
-        <time dateTime={report.cutoff}>{formatInstant(report.cutoff, zone)}</time>.
+        In progress. Figures update until {formatInstant(report.periodEnd, zone)}.
       </span>
     </p>
   ) : (
     <p className="flex flex-wrap items-center gap-2">
       <Badge>Final</Badge>
-      <span>
-        Finalized snapshot. Later task changes do not alter this report. Finalized{" "}
-        <time dateTime={report.finalizedAt}>
-          {formatInstant(report.finalizedAt, zone)}
-        </time>
-        .
-      </span>
+      <span>Finalized snapshot. Later task changes do not alter this report.</span>
     </p>
   );
 }
@@ -144,8 +138,7 @@ function DueProgress({ report }: { report: Report }) {
         </p>
       )}
       <p className="supporting">
-        Counts tasks whose deadline falls in this period. Tasks cancelled before
-        completion are excluded, and unfinished tasks count against both rates.
+        Covers tasks due in this period, except ones you removed unfinished.
       </p>
     </Card>
   );
@@ -153,37 +146,52 @@ function DueProgress({ report }: { report: Report }) {
 
 function DailyActivity({ report }: { report: Report }) {
   const days = report.metrics.dailyActivity;
-  const most = Math.max(1, ...days.map(({ completed }) => completed));
+  const labels = days.map((day) => ({
+    ...dayBucketLabel(day, report.reportingTimezone),
+    key: day.startsAt,
+    completed: day.completed,
+  }));
+  const live = report.status === "provisional" ? Date.parse(report.cutoff) : null;
   return (
     <Card className="min-w-0 gap-3 p-5">
       <h2 className="text-lg font-semibold" id="daily-activity">
         Daily completions
       </h2>
-      {!report.metrics.completedActivity && (
+      {report.metrics.completedActivity ? (
+        <ActivityChart
+          bars={days.map((day) => ({
+            key: day.startsAt,
+            // Weekday names repeat in a period longer than a week.
+            label:
+              days.length > 7
+                ? String(Number(day.date.slice(8)))
+                : dayLabel(day.date, { weekday: "short" }),
+            value: day.completed,
+            current:
+              live !== null &&
+              Date.parse(day.startsAt) <= live &&
+              live < Date.parse(day.endsAt),
+          }))}
+        />
+      ) : (
         <p>No tasks were completed in this period.</p>
       )}
-      <ol className="grid gap-2" aria-labelledby="daily-activity">
-        {days.map((day) => {
-          const { label, note } = dayBucketLabel(day, report.reportingTimezone);
-          return (
-            <li key={day.startsAt} className="grid min-w-0 gap-1">
-              <div className="subject-progress-label">
-                <span>
-                  {label}
-                  {note && <span className="supporting"> ({note})</span>}
-                </span>
-                <span className="shrink-0">{day.completed} completed</span>
-              </div>
-              <progress
-                className="dashboard-progress"
-                aria-hidden
-                value={day.completed}
-                max={most}
-              />
-            </li>
-          );
-        })}
+      {/* The chart's figures as text. */}
+      <ol className="sr-only" aria-labelledby="daily-activity">
+        {labels.map(({ key, label, completed }) => (
+          <li key={key}>
+            {label}: {completed} completed
+          </li>
+        ))}
       </ol>
+      {labels.map(
+        ({ key, label, note }) =>
+          note && (
+            <p key={key} className="supporting">
+              {label} <span>({note})</span>
+            </p>
+          ),
+      )}
     </Card>
   );
 }
@@ -245,8 +253,7 @@ function SubjectSections({ report }: { report: Report }) {
           <p>No due tasks to group by subject.</p>
         )}
         <p className="supporting">
-          Grouped by each task&apos;s subject at the end of the period, or before its
-          removal.
+          Grouped by each task&apos;s subject when the period ended.
         </p>
       </Card>
     </div>
@@ -294,8 +301,7 @@ function FinalizedHistory({ page }: { page: Extract<ReportPage, { kind: "report"
         </Link>
       )}
       <p className="supporting">
-        A period is finalized the first time it is opened after it ends. Use Previous
-        period to reach any earlier period.
+        A finished period appears here once you have opened it.
       </p>
     </Card>
   );
@@ -375,7 +381,12 @@ export function ReportView({ page }: { page: Extract<ReportPage, { kind: "report
       <DailyActivity report={report} />
       <SubjectSections report={report} />
       <FinalizedHistory page={page} />
-      <EmailDelivery email={page.email} report={report} />
+      {/* Weekly emails are closed during the beta, so this shows only to
+          students who opted in earlier or have a delivery to look up. */}
+      {(page.email.enabled ||
+        (page.email.delivery && page.email.delivery !== "unavailable")) && (
+        <EmailDelivery email={page.email} report={report} />
+      )}
     </div>
   );
 }

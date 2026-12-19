@@ -7,14 +7,16 @@ import { LoadingBlocks } from "@/components/layout/skeleton";
 import { Card } from "@/components/ui/card";
 import { Statistic } from "@/features/dashboard/statistic";
 import { verifiedUserId } from "@/lib/auth";
+import { privatePage } from "@/lib/metadata";
 import { loadCurrentReport } from "@/lib/report-data";
 import { periodTitle, reportSummary } from "@/lib/reports";
-import { loadTaskData } from "@/lib/task-data";
+import { hasPlannerEvent, loadTaskData } from "@/lib/task-data";
 import { subjectStatistics, type SubjectStatistics } from "@/lib/subjects";
 import { SubjectProgress } from "../subjects/workspace";
 import { DueTasks } from "./due-tasks";
 
 export const dynamic = "force-dynamic";
+export const metadata = privatePage("Dashboard");
 
 const Heading = () => (
   <PageHeading title="Dashboard" description="What needs your attention." />
@@ -92,14 +94,30 @@ function Subjects({ subjects }: { subjects: SubjectStatistics[] }) {
 }
 
 async function DashboardData() {
-  const data = await loadTaskData(true).catch(() => null);
+  const [data, hasEvent] = await Promise.all([
+    loadTaskData(true).catch(() => null),
+    hasPlannerEvent().catch(() => null),
+  ]);
   const weekly = (
     <Suspense fallback={<LoadingBlocks label="Loading weekly progress…" rows={1} />}>
       <WeeklyProgress />
     </Suspense>
   );
   return data ? (
-    <DueTasks {...data} now={new Date().toISOString()}>
+    <DueTasks
+      {...data}
+      now={new Date().toISOString()}
+      // Unknown when the planner could not be read, so the list stays hidden.
+      progress={
+        hasEvent === null
+          ? null
+          : {
+              subject: data.subjects.length > 0,
+              task: data.tasks.length > 0,
+              event: hasEvent,
+            }
+      }
+    >
       {weekly}
       <Subjects subjects={subjectStatistics(data.subjects, data.tasks)} />
     </DueTasks>

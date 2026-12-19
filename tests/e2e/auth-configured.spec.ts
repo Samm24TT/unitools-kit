@@ -203,11 +203,21 @@ async function createSubject(page: Page, name: string) {
   await expect(subjectCard(page, name)).toBeVisible();
 }
 
+async function chooseSubjectAction(page: Page, name: string, action: string) {
+  await page.getByRole("button", { name: `Actions for ${name}`, exact: true }).click();
+  await page.getByRole("menuitem", { name: action, exact: true }).click();
+}
+
+async function openSubjectRemoval(page: Page, name: string) {
+  await chooseSubjectAction(page, name, "Remove");
+  return page.getByRole("alertdialog", { name: `Remove ${name}?`, exact: true });
+}
+
 async function removeSubject(page: Page, name: string) {
-  const card = subjectCard(page, name);
-  await card.getByRole("button", { name: "Remove subject" }).click();
-  await card.getByRole("button", { name: "Confirm removal" }).click();
-  await expect(card).toHaveCount(0);
+  const confirm = await openSubjectRemoval(page, name);
+  await confirm.getByRole("button", { name: "Confirm removal" }).click();
+  await expect(confirm).toHaveCount(0);
+  await expect(subjectCard(page, name)).toHaveCount(0);
 }
 
 function stat(card: ReturnType<typeof subjectCard>, label: string) {
@@ -277,9 +287,14 @@ test("subjects organize tasks with live progress and survive-safe removal", asyn
   await expect(stat(history, "Open")).toHaveText("2");
   await expect(history).toContainText("0% complete");
 
-  await history.getByText("Rename subject", { exact: true }).click();
-  await history.getByLabel("New name").fill("Fictional World History");
-  await history.getByRole("button", { name: "Save name" }).click();
+  await chooseSubjectAction(page, "Fictional History", "Rename");
+  const renameForm = page.getByRole("form", { name: "Rename Fictional History" });
+  await renameForm.getByLabel("New name").fill("Fictional World History");
+  await renameForm.getByRole("button", { name: "Save name" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "Actions for Fictional World History" }),
+  ).toBeFocused();
   const world = subjectCard(page, "Fictional World History");
   await expect(world).toBeVisible();
 
@@ -298,13 +313,14 @@ test("subjects organize tasks with live progress and survive-safe removal", asyn
   await expect(progress).toContainText("2 open, 0 completed");
 
   await page.goto("/subjects");
-  const removing = subjectCard(page, "Fictional World History");
-  await removing.getByRole("button", { name: "Remove subject" }).click();
+  const removing = await openSubjectRemoval(page, "Fictional World History");
   await expect(removing).toContainText(
     "Its 2 tasks will stay in your task list without a subject. Task history is kept.",
   );
   await removing.getByRole("button", { name: "Confirm removal" }).click();
-  await expect(removing).toHaveCount(0);
+  await expect(subjectCard(page, "Fictional World History")).toHaveCount(0);
+  // The card is gone, so focus goes to the next useful control.
+  await expect(page.getByLabel("Subject name")).toBeFocused();
 
   await page.goto("/tasks");
   for (const title of ["Fictional essay outline", "Fictional timeline"]) {
@@ -334,26 +350,27 @@ test("subject operations reject another account's subject", async ({ page }) => 
   await expect(page.getByText("Fictional foreign subject")).toHaveCount(0);
   await createSubject(page, "Fictional Geography");
   const card = subjectCard(page, "Fictional Geography");
+  await expect(card).toBeVisible();
 
-  await card.getByText("Rename subject", { exact: true }).click();
-  const rename = card.getByRole("form", { name: "Rename Fictional Geography" });
+  await chooseSubjectAction(page, "Fictional Geography", "Rename");
+  const rename = page.getByRole("form", { name: "Rename Fictional Geography" });
   await rename.locator("input[name=id]").evaluate((input, id) => {
     (input as HTMLInputElement).value = id;
   }, foreign);
   await rename.getByLabel("New name").fill("Fictional takeover");
   await rename.getByRole("button", { name: "Save name" }).click();
   await expect(rename.getByRole("alert")).toContainText("unavailable");
+  await page.keyboard.press("Escape");
 
-  await card.getByRole("button", { name: "Remove subject" }).click();
-  const confirm = card.getByRole("form", {
-    name: "Confirm removal of Fictional Geography",
-  });
-  await confirm.locator("input[name=id]").evaluate((input, id) => {
+  const removal = await openSubjectRemoval(page, "Fictional Geography");
+  await removal.locator("input[name=id]").evaluate((input, id) => {
     (input as HTMLInputElement).value = id;
   }, foreign);
-  await confirm.getByRole("button", { name: "Confirm removal" }).click();
-  // Both the tampered rename and the tampered removal report the subject as unavailable.
-  await expect(card.getByRole("alert").filter({ hasText: "unavailable" })).toHaveCount(2);
+  await removal.getByRole("button", { name: "Confirm removal" }).click();
+  // The tampered removal reports the subject as unavailable and changes nothing.
+  await expect(removal.getByRole("alert")).toContainText("unavailable");
+  await page.keyboard.press("Escape");
+  await expect(card).toBeVisible();
 
   await page.goto("/tasks");
   const form = await openAddTask(page);

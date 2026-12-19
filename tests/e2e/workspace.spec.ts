@@ -53,7 +53,7 @@ test("pages carry the AnyWeek brand, soft borders and no empty alerts", async ({
     ]) {
       await page.goto(`/${path}`);
       await expect(page.locator("main .skeleton")).toHaveCount(0);
-      await expect(page).toHaveTitle("AnyWeek");
+      await expect(page).toHaveTitle(/ · AnyWeek$/);
       await expect(page.locator(".workspace-brand")).toContainText("AnyWeek");
       await expect(page.locator("main")).not.toContainText("UniTools");
       // Cards use the decorative border token, not the text color.
@@ -204,7 +204,7 @@ test("text on task rows keeps readable contrast in both themes", async ({ page }
 test("the dashboard groups deadlines and ticks tasks in place", async ({ page }) => {
   test.setTimeout(90_000);
   await signIn(page);
-  await expect(page.getByText("No tasks yet.")).toBeVisible();
+  await expect(region(page, "Set up your week")).toBeVisible();
   await createTask(page, "Fictional late essay", { deadline: klLocal(-day) });
   await createTask(page, "Fictional tonight quiz", { deadline: tonight() });
   await createTask(page, "Fictional tomorrow lab", {

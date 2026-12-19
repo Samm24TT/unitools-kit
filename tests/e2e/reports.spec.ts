@@ -76,11 +76,8 @@ test("reports show live and finalized periods with historical navigation", async
     "aria-disabled",
     "true",
   );
-  const email = page
-    .locator("[data-slot=card]")
-    .filter({ has: page.getByRole("heading", { name: "Email delivery" }) });
-  await expect(email).toContainText("Not configured");
-  await expect(email).toContainText("no report emails are sent");
+  // Weekly emails are closed, so a student who never opted in sees nothing here.
+  await expect(page.getByRole("heading", { name: "Email delivery" })).toHaveCount(0);
 
   // Previous finalized week, addressed by its canonical UTC start.
   await periods(page).getByRole("link", { name: "Previous period" }).click();

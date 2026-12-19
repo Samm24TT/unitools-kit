@@ -70,6 +70,14 @@ We evaluated shadcn CLI `4.24.1` with lockfile-only resolution in isolation. Its
 
 Form fields use 16 px text below 768 px, because iOS zooms the page for smaller text. Messages render only when there is something to say; never leave an empty alert. Loading states use [skeleton blocks](../src/components/layout/skeleton.tsx) inside the page's Suspense boundary.
 
+## Public pages, planner and settings
+
+The landing page is one column of sections without gradients or illustrations. Buttons stay black in light mode and indigo marks only the label, icons and today.
+
+Planner entries share one style on the landing page and in the application. Class uses the `--class-bg` tint with the brand edge, study the info colors, and deadlines a dashed control boundary. Color always repeats a text label. The [day strip](../src/features/planner/day-strip.tsx) picks one day below 768 px.
+
+[`ActivityChart`](../src/components/charts/activity-chart.tsx) hides its drawing from assistive technology, so give the same figures as text. Use [`ConfirmDialog`](../src/components/ui/confirm-dialog.tsx) before removing anything and [`useStatusToast`](../src/components/ui/status-toast.tsx) for the result. Settings shows Light, Dark and System as a radio group; menus keep the compact selector.
+
 ## Preview and accessibility
 
 `/preview` serves fictional dashboard data and placeholder destination panels only when the server starts with `ENABLE_UI_PREVIEW=true`. The default and other values return 404, including nested routes. The landing page links to no preview route. Playwright starts separate enabled and disabled production servers from the same build.

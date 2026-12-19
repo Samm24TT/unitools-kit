@@ -17,6 +17,7 @@
      Light-mode actions stay black. */
   --brand: #4f46e5;
   --current-day: #4f46e5;
+  --class-bg: #eeedff;
   --background: #fafafa;
   --foreground: #171717;
   --card: #ffffff;
@@ -60,6 +61,7 @@
 .dark {
   color-scheme: dark;
   --brand: #a5b4fc;
+  --class-bg: #20234a;
   --background: #0b0d12;
   --foreground: #f1f5f9;
   --card: #12151c;

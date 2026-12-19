@@ -5,11 +5,13 @@ import { ApplicationShell } from "@/components/layout/application-shell";
 import { PageHeading } from "@/components/layout/presentation";
 import { LoadingBlocks } from "@/components/layout/skeleton";
 import { verifiedUserId } from "@/lib/auth";
+import { privatePage } from "@/lib/metadata";
 import { loadTaskData } from "@/lib/task-data";
 import { uuidPattern } from "@/lib/tasks";
 import { TaskWorkspace } from "./workspace";
 
 export const dynamic = "force-dynamic";
+export const metadata = privatePage("Tasks");
 
 const Heading = () => (
   <PageHeading title="Tasks" description="Your coursework and deadlines." />

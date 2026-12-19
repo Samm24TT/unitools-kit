@@ -1,29 +1,21 @@
+import type { Metadata } from "next";
 import { redirect } from "next/navigation";
-import { Brand } from "@/components/brand/brand";
-import { Card } from "@/components/ui/card";
-import { ThemeSelector } from "@/components/theme/theme-selector";
+import { AuthShell } from "@/components/auth/auth-shell";
 import { verifiedUserId } from "@/lib/auth";
 import { LoginForm } from "./login-form";
 
 export const dynamic = "force-dynamic";
 
+export const metadata: Metadata = { title: "Sign in" };
+
 export default async function LoginPage() {
   if (await verifiedUserId()) redirect("/dashboard");
   return (
-    <main className="mx-auto grid min-h-dvh w-full max-w-md content-center gap-4 px-4 py-6">
-      <div className="flex items-center justify-between gap-2">
-        <Brand />
-        <ThemeSelector />
-      </div>
-      <Card className="gap-4 p-5">
-        <div className="grid gap-1">
-          <h1 className="text-2xl font-semibold">Sign in</h1>
-          <p className="text-muted-foreground">
-            Access is by invitation. Use the email address associated with your account.
-          </p>
-        </div>
-        <LoginForm />
-      </Card>
-    </main>
+    <AuthShell
+      title="Sign in"
+      description="Access is by invitation. Use the email address associated with your account."
+    >
+      <LoginForm />
+    </AuthShell>
   );
 }
