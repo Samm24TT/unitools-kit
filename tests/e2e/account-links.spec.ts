@@ -28,7 +28,7 @@ const arrange = (request: APIRequestContext, data: object) =>
 const state = async (request: APIRequestContext) =>
   (await (await request.get(`${fixture}/__fixture/auth`)).json()) as AuthState;
 const linkUrl = (type: string, hash: string) =>
-  `/auth/confirm?type=${type}&token_hash=${hash}`;
+  `/auth/confirm?type=${type}#token_hash=${hash}`;
 const send = (
   request: APIRequestContext,
   tokenHash: string,
@@ -51,6 +51,9 @@ async function choosePassword(page: Page, password: string, confirm = password) 
 }
 
 async function useLink(page: Page, type: string, hash: string, password: string) {
+  // An emailed link opens a new document. Going straight to a URL that differs
+  // only in its fragment would not.
+  await page.goto("about:blank");
   await page.goto(linkUrl(type, hash));
   await choosePassword(page, password);
 }
@@ -127,6 +130,8 @@ test("an invitation sets a first password and a scanner cannot use the link", as
   expect(scan.headers()["referrer-policy"]).toBe("no-referrer");
   expect(scan.headers()["x-robots-tag"]).toBe("noindex");
   expect(scan.headers()["cache-control"]).toContain("no-store");
+  // The page the server built knows nothing of the token.
+  expect(await scan.text()).not.toContain(inviteHash);
   await page.goto(linkUrl("invite", inviteHash));
   await expect(
     page.getByRole("heading", { name: "Accept your invitation" }),
@@ -258,7 +263,9 @@ test("expired, reused, tampered and mismatched links all fail the same way", asy
     linkUrl("signup", recoveryHash),
     linkUrl("magiclink", recoveryHash),
     "/auth/confirm?type=recovery",
-    "/auth/confirm?type=recovery&token_hash=short",
+    "/auth/confirm?type=recovery#token_hash=short",
+    // A token in the query would reach request logs, so it is not accepted.
+    `/auth/confirm?type=recovery&token_hash=${recoveryHash}`,
     "/auth/confirm",
   ]) {
     await page.goto(path);
@@ -333,6 +340,32 @@ test("a link signs in its own account, never the one already signed in", async (
   await context.clearCookies();
   await signIn(page, main, "fixture-password");
   await expect(page).toHaveURL(/\/dashboard$/);
+});
+
+test("the token reaches the server only in the submitted form", async ({
+  page,
+  request,
+}) => {
+  await send(request, secondHash, "recovery", member);
+  const seen: string[] = [];
+  let posts = 0;
+  page.on("request", (made) => {
+    // Playwright reports the fragment too, but HTTP never sends it.
+    const sent = made.url().split("#")[0] + JSON.stringify(made.headers());
+    if (sent.includes(secondHash)) seen.push(sent);
+    if (made.method() === "POST" && made.postData()?.includes(secondHash)) posts += 1;
+  });
+  // A second link opened in the same tab replaces the first one's form.
+  await page.goto(linkUrl("recovery", recoveryHash));
+  await page.getByLabel("New password", { exact: true }).fill("left-from-first-link");
+  await page.goto(linkUrl("recovery", secondHash));
+  await expect(page.getByLabel("New password", { exact: true })).toHaveValue("");
+  await choosePassword(page, "member-recovered-password");
+  await expect(page.getByRole("status").filter({ hasText: saved(member) })).toBeVisible();
+  await page.getByRole("link", { name: "Go to your dashboard" }).click();
+  await expect(page).toHaveURL(/\/dashboard$/);
+  expect(posts).toBe(1);
+  expect(seen).toEqual([]);
 });
 
 test("link pages keep the token private and reflow on narrow screens", async ({

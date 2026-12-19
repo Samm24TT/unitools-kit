@@ -23,6 +23,7 @@ import {
   type WeekDay,
 } from "@/lib/planner";
 import { calendarDay, clockTime, localDate } from "@/lib/dates";
+import { focusFirst } from "@/components/ui/status-toast";
 import { DayStrip } from "@/features/planner/day-strip";
 import { localMinute, statusLabels } from "@/lib/tasks";
 import { mutatePlannerEvent, type PlannerActionState } from "./actions";
@@ -212,7 +213,7 @@ function EventItem({
   item: Extract<DayItem, { type: "event" }>;
   subjects: Subjects;
   timezone: string;
-  onEdit: (id: string) => void;
+  onEdit: (id: string, opener: HTMLElement) => void;
 }) {
   const { event, startsBefore, endsAfter } = item;
   const start = clockTime(event.starts_at, timezone);
@@ -243,7 +244,7 @@ function EventItem({
           className="event-open"
           data-edit-event={event.id}
           aria-haspopup="dialog"
-          onClick={() => onEdit(event.id)}
+          onClick={({ currentTarget }) => onEdit(event.id, currentTarget)}
         >
           {event.title}
         </button>
@@ -323,12 +324,12 @@ export function PlannerWorkspace({
   const showDay = (date: string) => {
     if (dates.includes(date)) setChosenDay(date);
   };
-  const lastEdited = useRef<string | null>(null);
+  const lastEdited = useRef<{ id: string; opener: HTMLElement } | null>(null);
   const editingEvent = days
     .flatMap((weekDay) => weekDay.items)
     .find((item) => item.type === "event" && item.event.id === editing);
-  const startEditing = (id: string) => {
-    lastEdited.current = id;
+  const startEditing = (id: string, opener: HTMLElement) => {
+    lastEdited.current = { id, opener };
     setEditing(id);
   };
   const navLink =
@@ -475,14 +476,14 @@ export function PlannerWorkspace({
         <SheetContent
           className="overflow-y-auto"
           onCloseAutoFocus={(event) => {
-            // Return focus to the event's Edit button wherever it now appears,
-            // or to Add event when it was removed or left this week.
+            // Return focus to the entry that was opened, or to the event wherever
+            // it now appears, or to Add event when it was removed or left this week.
             event.preventDefault();
-            const target =
-              document.querySelector<HTMLElement>(
-                `[data-edit-event="${lastEdited.current}"]`,
-              ) ?? document.querySelector<HTMLElement>("[data-add-event]");
-            target?.focus();
+            focusFirst([
+              lastEdited.current?.opener ?? null,
+              `[data-edit-event="${lastEdited.current?.id}"]`,
+              "[data-add-event]",
+            ]);
           }}
         >
           <SheetHeader>

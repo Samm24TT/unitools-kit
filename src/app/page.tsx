@@ -5,7 +5,7 @@ import { Brand } from "@/components/brand/brand";
 import { ThemeSelector } from "@/components/theme/theme-selector";
 import { Button } from "@/components/ui/button";
 import { SampleWeek } from "@/features/landing/sample-week";
-import { deletionDays, operator, product } from "@/lib/product";
+import { deletionDays, operator, product, shown } from "@/lib/product";
 
 export const metadata: Metadata = { alternates: { canonical: "/" } };
 
@@ -45,7 +45,7 @@ const questions = [
   },
   {
     question: "Can I delete my account?",
-    answer: `Yes. Email ${operator.contactEmail} from the address you sign in with. Once we confirm it was you, your account and data are deleted within ${deletionDays} days.`,
+    answer: `Yes. Email ${shown("contactEmail")} from the address you sign in with. Once we confirm it was you, your account and data are deleted within ${deletionDays} days.`,
   },
 ];
 

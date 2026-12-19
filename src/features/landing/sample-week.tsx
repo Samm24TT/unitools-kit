@@ -88,8 +88,18 @@ const tasks: SampleTask[] = [
 ];
 const tones = { High: "error", Medium: "warning", Low: "info" } as const;
 
-/** The weekday each finished task was completed on, or null while it is open. */
-const initial: (number | null)[] = [0, 1, null, null, null];
+/**
+ * Whether each task is finished now, and the weekday it was last completed on.
+ * Reopening a task keeps that day, because reports count completion activity.
+ */
+type Progress = { finished: boolean; completedOn: number | null };
+const initial: Progress[] = [
+  { finished: true, completedOn: 0 },
+  { finished: true, completedOn: 1 },
+  { finished: false, completedOn: null },
+  { finished: false, completedOn: null },
+  { finished: false, completedOn: null },
+];
 const passed = (task: SampleTask) =>
   task.day < now.day || (task.day === now.day && task.hour < now.hour);
 
@@ -102,24 +112,34 @@ const views = [
 export function SampleWeek() {
   const [view, setView] = useState<(typeof views)[number]["id"]>("planner");
   const [day, setDay] = useState(today);
-  const [done, setDone] = useState(initial);
+  const [progress, setProgress] = useState(initial);
 
   const toggle = (index: number) =>
-    setDone((previous) =>
-      previous.map((value, position) =>
-        position === index ? (value === null ? now.day : null) : value,
+    setProgress((previous) =>
+      previous.map((item, position) =>
+        position !== index
+          ? item
+          : item.finished
+            ? { ...item, finished: false }
+            : { finished: true, completedOn: now.day },
       ),
     );
 
-  // The same rules as a real weekly report: rates cover every task due in the
-  // week, and a task is on time when it was finished before its deadline.
-  const completed = done.filter((value) => value !== null).length;
+  // The same rules as a real weekly report. Activity counts each task completed
+  // at least once, on its latest completion day, even if it is open again. Rates
+  // cover every task due in the week and use its current status, and a task is on
+  // time when it was finished before its deadline.
+  const activity = weekdays.map(
+    (_, day) => progress.filter((item) => item.completedOn === day).length,
+  );
+  const completedActivity = activity.reduce((total, count) => total + count, 0);
+  const dueCompleted = progress.filter((item) => item.finished).length;
   const onTime = tasks.filter((task, index) => {
-    const finished = done[index];
-    return finished !== null && (finished < now.day || !passed(task));
+    const { finished, completedOn } = progress[index];
+    return finished && completedOn !== null && (completedOn < now.day || !passed(task));
   }).length;
   const overdue = tasks.filter(
-    (task, index) => done[index] === null && passed(task),
+    (task, index) => !progress[index].finished && passed(task),
   ).length;
 
   return (
@@ -179,7 +199,8 @@ export function SampleWeek() {
                     .filter((item) => item.day === index)
                     .sort((a, b) => a.hour - b.hour)
                     .map((item) => {
-                      const finished = item.position >= 0 && done[item.position] !== null;
+                      const finished =
+                        item.position >= 0 && progress[item.position].finished;
                       return (
                         <li
                           key={`${item.title}-${item.hour}`}
@@ -215,7 +236,7 @@ export function SampleWeek() {
           </p>
           <ul className="task-list" aria-label="Sample tasks">
             {tasks.map((task, index) => {
-              const finished = done[index] !== null;
+              const { finished } = progress[index];
               return (
                 <li
                   key={task.title}
@@ -262,8 +283,8 @@ export function SampleWeek() {
         <div className="sample-report">
           <dl aria-label="Sample report">
             {[
-              ["Tasks completed", String(completed)],
-              ["Completion rate", formatRate(completed / tasks.length)],
+              ["Tasks completed", String(completedActivity)],
+              ["Completion rate", formatRate(dueCompleted / tasks.length)],
               ["On-time rate", formatRate(onTime / tasks.length)],
               ["Overdue now", String(overdue)],
             ].map(([label, value]) => (
@@ -277,15 +298,12 @@ export function SampleWeek() {
             <h3 className="font-medium">Tasks completed by day</h3>
             <ActivityChart
               caption={weekdays
-                .map(
-                  (name, index) =>
-                    `${name} ${done.filter((value) => value === index).length}`,
-                )
+                .map((name, index) => `${name} ${activity[index]}`)
                 .join(", ")}
               bars={weekdays.map((name, index) => ({
                 key: name,
                 label: name.slice(0, 3),
-                value: done.filter((value) => value === index).length,
+                value: activity[index],
                 current: index === today,
               }))}
             />
@@ -303,7 +321,7 @@ export function SampleWeek() {
           variant="ghost"
           className="min-h-11"
           onClick={() => {
-            setDone(initial);
+            setProgress(initial);
             setDay(today);
           }}
         >

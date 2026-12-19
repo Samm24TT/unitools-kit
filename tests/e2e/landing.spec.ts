@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { operator, product } from "../../src/lib/product";
+import { operator, product, shown, unconfirmed } from "../../src/lib/product";
 
 test("renders the landing page without browser or layout errors", async ({
   page,
@@ -102,30 +102,47 @@ test("the sample week follows the report rules, saves nothing and resets", async
     ].entries())
       await expect(figure(label), label).toHaveText(values[index]);
   };
+  const activity = (monday: number, tuesday: number, wednesday: number) =>
+    expect(sample.getByRole("figure")).toHaveAccessibleName(
+      `Monday ${monday}, Tuesday ${tuesday}, Wednesday ${wednesday}, Thursday 0, Friday 0, Saturday 0, Sunday 0`,
+    );
 
   await expect(sample).toContainText("Fictional data. Nothing you change is saved.");
   await expect(sample).toContainText("SQL quiz");
   await report(["2", "40%", "40%", "0"]);
-  await expect(sample.getByRole("figure")).toHaveAccessibleName(/^Monday 1, Tuesday 1/);
+  await activity(1, 1, 0);
 
   // Finishing a task before its deadline counts as on time.
   await view("Tasks").click();
   await sample.getByRole("checkbox", { name: "Complete SQL quiz" }).check();
   await report(["3", "60%", "60%", "0"]);
-  await expect(sample.getByRole("figure")).toHaveAccessibleName(/Wednesday 1/);
+  await activity(1, 1, 1);
 
-  // Reopening a past task makes it overdue, and finishing it again is late.
+  // Reopening a past task makes it overdue but keeps its completion activity.
   await view("Tasks").click();
   const notes = sample.getByRole("checkbox", { name: "Complete Lab notes" });
   await notes.uncheck();
   await expect(sample.getByText("Overdue: Mon, 4:00 PM")).toBeVisible();
-  await report(["2", "40%", "40%", "1"]);
+  await report(["3", "40%", "40%", "1"]);
+  await activity(1, 1, 1);
+
+  // Finishing it again is late and moves its activity to today, counted once.
   await view("Tasks").click();
   await notes.check();
   await report(["3", "60%", "40%", "0"]);
+  await activity(0, 1, 2);
+  await view("Tasks").click();
+  await notes.uncheck();
+  await notes.check();
+  await report(["3", "60%", "40%", "0"]);
+  await activity(0, 1, 2);
 
+  // Reset forgets activity too, including a task that is open again.
+  await view("Tasks").click();
+  await notes.uncheck();
   await sample.getByRole("button", { name: "Reset" }).click();
   await report(["2", "40%", "40%", "0"]);
+  await activity(1, 1, 0);
 
   // Phones choose a day; wider screens show the whole week.
   await view("Planner").click();
@@ -161,13 +178,18 @@ test("the privacy notice covers what is stored, who sees it and deletion", async
   // Each of the owner's details appears where a reader needs it.
   for (const detail of [
     operator.name,
-    operator.contactEmail,
-    operator.host,
-    operator.dataRegion,
-    operator.emailProvider,
-    operator.privacyDate,
+    shown("contactEmail"),
+    shown("host"),
+    shown("dataRegion"),
+    shown("emailProvider"),
   ])
     await expect(main).toContainText(detail);
+  // Until every detail is confirmed the notice is a draft without a date.
+  await expect(main.getByRole("note")).toHaveCount(unconfirmed.length ? 1 : 0);
+  await expect(main.getByText("This notice took effect on")).toHaveCount(
+    unconfirmed.length ? 0 : 1,
+  );
+  await expect(page.locator("body")).not.toContainText("TODO-");
   await expect(
     main.getByRole("link", { name: "ask us to delete your account" }),
   ).toHaveAttribute("href", /^mailto:.+subject=Delete%20my%20AnyWeek%20account$/);

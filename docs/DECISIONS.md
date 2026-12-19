@@ -310,7 +310,7 @@ M5-01 closed after engineering approval, the protected [PR #15](https://github.c
 
 M5-02 decisions:
 
-- Details only the owner can supply, such as the contact address, domain, host and data region, live once in `operator` in [`product.ts`](../src/lib/product.ts). Values starting with `TODO-` are placeholders, and a unit test keeps them out of every other source file. They are public, so the contact address must be a dedicated one. This change must not be merged or deployed while any placeholder remains.
+- Details only the owner can supply, such as the contact address, domain, host and data region, live once in `operator` in [`product.ts`](../src/lib/product.ts). Values starting with `TODO-` are placeholders, and a unit test keeps them out of every other source file. They are public, so the contact address must be a dedicated one. PR #16 was merged while they were still placeholders, so the rule is that the application must not be opened to students while any detail is a placeholder or unconfirmed.
 - The landing page leads with the approved headline and a sample week. The sample is fictional, lives in memory, makes no request and stores nothing. It follows the report rules and has weekdays instead of dates, so it does not go stale. It shows the planner's real day layout, not the prototype's hourly grid, which the application does not have.
 - The privacy notice at `/privacy` describes what the application stores today. Any change to stored data, processors or retention must update it.
 - Getting started lists three steps, ticked from the student's own subjects, tasks and events. Dismissal is stored in the browser, which avoids a migration.
@@ -326,6 +326,23 @@ On December 19, 2026, the product owner accepted the M5-02 visual design and con
 - A deletion request must come from the account's own email address and be confirmed by reply. Deletion finishes within 7 days, set by `deletionDays` in `product.ts`.
 - Students can ask for a copy of their data and are told before a privacy change that affects them.
 
+The protected [PR #16](https://github.com/Samm24TT/unitools-kit/pull/16) was squash merged at `ace7d7ee7664e16da04b8fb44d96be8071981031` with a tree identical to its head `50516e7aedc256c1f35c021e35d41a329703f2a6`, and post-merge CI succeeded. It was merged before an independent engineering review was recorded. That review came later, with PR #17, as recorded below.
+
+## M5-02 follow-up
+
+On December 20, 2026, the product owner chose the beta services: Vercel Hobby, a separate Supabase Free project in Singapore, Gmail SMTP for invitations and password recovery, the operator name Samuel, the contact address `anyweek.support@gmail.com` and the proposed address `anyweek-app.vercel.app`, at RM 0 per month. Weekly report emails stay deferred until after the beta. None of it has been created or verified; the [deployment plan](DEPLOYMENT.md) tracks each check.
+
+- Details that nobody has checked against a real account are listed in `unconfirmed` in `product.ts`. Public pages mark them "to be confirmed", and the privacy notice says it is a draft, without an effective date, until the list is empty.
+- Emailed links carry the token after `#` instead of in the query, because Vercel's request logs include query parameters. This replaces the M2-03B link format before any template was configured. Verification, the single request and the failure messages are unchanged. The page now needs JavaScript to read the link.
+- Closing an event returns focus to the entry that was opened. An event that spans days appears once per day, and focus could go to a day hidden on phones.
+- `vercel.json` turns off automatic Git deployments, so approving a merge never approves a deployment. Functions run in Singapore, near the planned database, on the Node.js 22 line that CI tests.
+- The privacy notice now mentions Supabase's sign-in records, email sent to the support address, and handling outside Malaysia.
+- The landing page sample counts completion activity as real reports do: each task completed at least once, on its latest completion day, even if it is open again. Rates and overdue counts use the current status.
+
+On December 20, 2026, independent engineering acceptance was granted for PR #16 and for [PR #17](https://github.com/Samm24TT/unitools-kit/pull/17) at `9b7e5cc608ab2591ba1b29b3dfc69edb4d820f1d`, after the review's one correction, to the sample report, was made and accepted. M5-02 closes with the protected PR #17 merge and successful post-merge CI.
+
+This acceptance covers the code only. Production readiness and the qualified privacy review remain open, and the application must not be opened to students until every check in the [deployment plan](DEPLOYMENT.md) is complete.
+
 ## Proposed engineering decisions
 
 | Proposal | Intended use |
@@ -337,6 +354,7 @@ M2 engineering review will choose how to persist reliable task lifecycle informa
 
 ## Unresolved infrastructure questions
 
-- Vercel is the preferred hosting candidate. Verify commercial-use eligibility and confirm that hosting, database, scheduling, and email together fit the RM 30 monthly cap before selecting plans or provisioning services.
+- The beta services are chosen and planned at RM 0 per month. Hobby is limited to personal or non-commercial use, so any future charge needs a different plan and a new check against the RM 30 monthly cap.
+- Decide how often production data is exported, where exports are kept and for how long.
 - Select an authenticated scheduler with enough frequency for delivery near 8 AM across user timezones. Verify retry handling and operational limits.
-- Confirm Supabase plan suitability and email arrangements for invitations and password recovery. Verify report provider requirements for sender verification, quotas, and delivery reconciliation.
+- Verify Gmail delivery of invitations and password recovery on the production project. Verify report provider requirements for sender verification, quotas, and delivery reconciliation.

@@ -268,4 +268,5 @@ Codex discovers the [project-local skills](.agents/skills/) when opened in this 
 - [Security](docs/SECURITY.md)
 - [Decisions](docs/DECISIONS.md)
 - [Invitation and password recovery setup](docs/AUTH_SETUP.md)
+- [Beta deployment preparation](docs/DEPLOYMENT.md)
 - [Technical debt](docs/TECHNICAL_DEBT.md)

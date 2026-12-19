@@ -5,7 +5,7 @@ M2-03B built the application side. Nothing below has been applied to a hosted pr
 ## How it works
 
 1. The owner invites a student in the Supabase Dashboard (Authentication, Users, Invite user). A student who forgot a password asks for a link on `/forgot-password`.
-2. The email links to `<site-url>/auth/confirm?type=…&token_hash=…`. Opening that page only shows the new-password form, so mail scanners that follow links with GET cannot use the token up.
+2. The email links to `<site-url>/auth/confirm?type=…#token_hash=…`. Browsers never send the part after `#`, so the token stays out of request URLs and hosting logs. The page reads it in the browser and sends it only in the submitted form. A token in the query is not accepted. Opening that page only shows the new-password form, so mail scanners that follow links with GET cannot use the token up.
 3. Submitting the form is one POST. The server checks the password, then verifies the token with `verifyOtp`, which needs no earlier browser session, and saves the password for the account the link was sent to, all in that request. It then signs out the account's other sessions. Nothing carries over between requests: no cookie, session or earlier sign-in can stand in for the link, and a used link cannot be used again.
 4. If Supabase refuses the password after the link was verified, for example because the password matches the old one, the link is already used. The page says so and offers a new link. The password is checked locally first, so an invalid form never uses the link up.
 
@@ -31,14 +31,14 @@ In the Supabase Dashboard, under Authentication:
 
 ## 2. Email templates
 
-Authentication, Emails, Templates. Paste each body exactly. The links use `{{ .SiteURL }}` and `{{ .TokenHash }}`, not `{{ .ConfirmationURL }}`, because the default link would put the session in a URL fragment that the server cannot read.
+Set up SMTP (section 3) first: a Free project created on or after June 3, 2026 cannot edit templates while it uses the built-in sender. Then, under Authentication, Emails, Templates, paste each body exactly. The token must follow `#`, not `&`. The links use `{{ .SiteURL }}` and `{{ .TokenHash }}`, not `{{ .ConfirmationURL }}`, because the default link would put the session in a URL fragment that the server cannot read.
 
 **Invite user.** Subject: `You are invited to AnyWeek`
 
 ```html
 <h2>You are invited to AnyWeek</h2>
 <p>Follow the link below to choose a password and finish setting up your account.</p>
-<p><a href="{{ .SiteURL }}/auth/confirm?type=invite&token_hash={{ .TokenHash }}">Accept your invitation</a></p>
+<p><a href="{{ .SiteURL }}/auth/confirm?type=invite#token_hash={{ .TokenHash }}">Accept your invitation</a></p>
 <p>The link works once and expires. If you were not expecting this invitation, ignore this email.</p>
 ```
 
@@ -47,7 +47,7 @@ Authentication, Emails, Templates. Paste each body exactly. The links use `{{ .S
 ```html
 <h2>Reset your password</h2>
 <p>Follow the link below to choose a new password for your AnyWeek account.</p>
-<p><a href="{{ .SiteURL }}/auth/confirm?type=recovery&token_hash={{ .TokenHash }}">Reset your password</a></p>
+<p><a href="{{ .SiteURL }}/auth/confirm?type=recovery#token_hash={{ .TokenHash }}">Reset your password</a></p>
 <p>The link works once and expires. If you did not ask for this, ignore this email. Your password will not change.</p>
 ```
 
@@ -55,13 +55,13 @@ The Confirm sign up, Magic link and Change email templates are unused: the appli
 
 ## 3. SMTP (needed before inviting anyone)
 
-Supabase's built-in sender only reaches project team addresses and is limited to a few emails per hour, so students need a custom sender. Sending real email also needs a verified domain, a purchase the owner decides.
+Supabase's built-in sender only reaches project team addresses and is limited to a few emails per hour, so students need a custom sender. The owner chose the dedicated Gmail account, which costs nothing and needs no domain. **Unverified:** the account, its app password and delivery to INTI addresses have not been tested.
 
-1. Choose the sending domain and verify it with the provider (SPF, DKIM and DMARC records). Resend is the proposed provider.
-2. In the provider, create a key limited to sending.
-3. Dashboard, Authentication, Emails, SMTP Settings, turn on Enable custom SMTP. For Resend: host `smtp.resend.com`, port `465`, username `resend`, password the key. The owner types the key; it is never shared or committed.
-4. Sender: a no-reply address on the verified domain with the name `AnyWeek`.
-5. Under Rate Limits, set emails per hour to a value that fits the beta, such as 30.
+1. On the dedicated Google account, turn on 2-Step Verification and create an app password. Google advises against app passwords where an alternative exists, so use this account for AnyWeek only.
+2. Dashboard, Authentication, Emails, SMTP Settings, turn on Enable custom SMTP: host `smtp.gmail.com`, port `465`, username and sender address the Gmail address, sender name `AnyWeek`, password the app password. The owner types it; it is never shared or committed. Changing the Google password revokes it.
+3. Under Rate Limits, keep 30 emails per hour. A personal Gmail account may send 500 a day.
+
+If Gmail delivery fails the checklist, stop and tell the owner. Other providers need a purchased domain: Resend delivers only to its own account's address without one, and Brevo and SMTP2GO do not send as a Gmail address. A verified domain is also still required before weekly report emails.
 
 Live weekly report emails are separate and deferred until after the initial private beta; see the [decisions](DECISIONS.md#m2-03b-invitation-acceptance-and-password-recovery).
 
@@ -71,8 +71,9 @@ Use a fictional address the owner can read and a fictional account. Do not use a
 
 - [ ] Sign-up and anonymous sign-ins are off; the Site URL and Redirect URLs match section 1.
 - [ ] Both templates are pasted from section 2 and SMTP is working.
-- [ ] Invite the fictional address. In a clean browser, open the link: the page shows the password form and nothing else changes. Fetch the same link with `curl`; the link still works afterwards.
+- [ ] Invite the fictional address. The email arrives from the AnyWeek sender and is not in spam. In a clean browser, open the link: the page shows the password form and nothing else changes. Fetch the same link with `curl`; the link still works afterwards.
 - [ ] Both password-update settings in section 1 exist in the hosted project and are on. If either does not, tell the engineer: nothing then limits a direct API call from a signed-in session.
+- [ ] With the owner's approval, send one invitation to a real INTI address whose holder agreed to help, and open it from INTI mail. University link scanning must keep the part after `#`. Delete the account afterwards.
 - [ ] Submit a short password and a mismatched pair: the page rejects them and the link still works afterwards.
 - [ ] Choose a password twice, and sign in with it. Confirm the account sees only its own data and that saving worked with both settings on.
 - [ ] Open the used link again: the page reports an invalid link.

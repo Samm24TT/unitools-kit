@@ -48,6 +48,11 @@ export function parseEmailLink(type: unknown, tokenHash: unknown) {
   return linkType ? { type: linkType, tokenHash } : null;
 }
 
+/** Reads the token from a link's `#token_hash=…`, the part browsers never send. */
+export function tokenFromFragment(fragment: string) {
+  return new URLSearchParams(fragment.replace(/^#/, "")).get("token_hash");
+}
+
 export const passwordRules = { minLength: 8, maxBytes: 72 } as const;
 
 /** What the emailed-link form shows after a submission. */
