@@ -258,6 +258,27 @@ Decisions:
 - Regression tests pin the conditions above: the default output directory, no image configuration or `next/image`, local fonts only, path-only Proxy matchers, fixed internal redirect targets and non-streaming Route Handlers. Browser tests confirm that repeated query parameters still send anonymous requests to sign-in, that the image optimizer refuses remote URLs, and that a HEAD request to one-click unsubscribe changes nothing.
 - On December 19, 2026, GitHub's global advisory database, which `pnpm audit` uses, did not yet list these advisories. Future security reviews check the repository advisories directly.
 
+## SEC-01 closure
+
+SEC-01 closed after engineering acceptance, the protected [PR #12](https://github.com/Samm24TT/unitools-kit/pull/12) squash merge at `de447737cafa59b0205bcc2c68392f8fe1c35459` with a tree identical to the approved head `e9431cc632ed7de88d15ec4ee670670b5692c641`, and successful post-merge CI. Next.js and its ESLint plugin remain pinned to 16.5.3. The December Next.js security requirement is closed; later Next.js security releases are reviewed under the same policies.
+
+## M2-03B invitation acceptance and password recovery
+
+Invited students set their first password, and students who forgot one recover it, through emailed links. The [setup guide](AUTH_SETUP.md) holds the email templates, Supabase settings, SMTP steps and hosted checklist.
+
+- Invitations stay manual in the Supabase Dashboard, and sign-up stays off. The templates link to `/auth/confirm` with the token hash, as the current Supabase server-side guidance describes, so a Dashboard invitation works in a browser that never started the flow.
+- Opening a link changes nothing: the page shows only the password form, so mail scanners that follow links cannot use the token up. Only `invite` and `recovery` links are accepted, and the failure message never says why a link failed.
+- Submitting the form is one request that checks the password, verifies the token with `verifyOtp` and saves the password for that account. Nothing is kept between requests, so no cookie, session or earlier sign-in can stand in for the link, and a used link cannot be reused. Two earlier drafts were rejected in review. A cookie holding the session id could be forged by anyone who could read the session. A rule that read `recovery` and `invite` from the signed `amr` claim was wrong: upstream `verifyPost` issues every `verifyOtp` session as `otp`, which Supabase also issues for magic links and one-time codes, and an access token stays valid after sign-out, so no later permission can be ended.
+- The password is checked before the link is touched, so a rejected form does not use the link up. If Supabase refuses the password afterwards, for example because it matches the old one, the link is used, the half-made session is closed and the page offers a new link. The earlier two-page flow let a student retry but needed state the server could not authenticate.
+- Saving a password signs out the account's other sessions. Their refresh tokens are revoked and server-side calls refused, but an access token already issued keeps verifying until it expires.
+- The restriction is the application's: Supabase Auth itself accepts a password update from any signed-in session called directly with the publishable key. The Auth settings `require_current_password` and `secure_password_change` are the platform's controls, and the owner must turn them on and verify them in the hosted project. Upstream treats `otp`, magic link and recovery sessions alike when it decides whether the current password is needed, so the session an emailed link creates is exempt.
+- A password needs 8 characters and at most 72 bytes, the most the Auth service hashes. Saving it signs out the account's other sessions.
+- Reset requests give one response for every address, including refusals and rate limits from Auth, which can occur only for real accounts. Only a failure to reach Auth is reported differently. The application passes no redirect and reads none from a request.
+- The link pages send no referrer, are marked noindex and are not cached. No service-role key is involved, and the existing session refresh, RLS and ownership checks are unchanged.
+- The credential-free Auth fixture plays verification as `otp` sessions, recovery requests, password changes and scoped sign-out, and keeps an issued access token verifying after its session ends. Unit tests cover the actions and browser tests both flows and each failure.
+- Nothing hosted changed: no template, redirect URL, SMTP setting, email or domain.
+- Live weekly report emails are deferred until after the initial private beta. The sender stays undeployed, and the deferred-attempt blocker still applies before they are enabled.
+
 ## Proposed engineering decisions
 
 | Proposal | Intended use |
