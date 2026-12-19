@@ -9,27 +9,47 @@ export const product = {
 } as const;
 
 /**
- * Details the owner fills in once, here and nowhere else. Every value that
- * still starts with TODO- is a placeholder and must be replaced before this
- * reaches students. All of them are public: they appear on the site, so use a
- * dedicated address rather than a personal one.
+ * Details of the service, here and nowhere else. All of them are public: they
+ * appear on the site. A value that starts with TODO- is a placeholder.
  */
 export const operator = {
   /** One address for feedback, privacy questions and deletion requests. */
-  contactEmail: "TODO-CONTACT-EMAIL",
+  contactEmail: "anyweek.support@gmail.com",
   /** The person or team responsible for AnyWeek, as named in the privacy notice. */
-  name: "TODO-OPERATOR-NAME",
+  name: "Samuel",
   /** The production domain, without https:// or a trailing slash. */
-  domain: "TODO-DOMAIN",
-  /** The company that hosts the website, for example "Example Host, Inc.". */
-  host: "TODO-HOST",
-  /** Where the database is, for example "Singapore". */
-  dataRegion: "TODO-DATA-REGION",
+  domain: "anyweek-app.vercel.app",
+  /** The company that hosts the website. */
+  host: "Vercel",
+  /** Where the database is. */
+  dataRegion: "Singapore",
   /** The company that sends invitation and password reset emails. */
-  emailProvider: "TODO-EMAIL-PROVIDER",
-  /** When the privacy notice took effect, for example "28 December 2026". */
+  emailProvider: "Google (Gmail)",
+  /** When the privacy notice takes effect, for example "28 December 2026". */
   privacyDate: "TODO-PRIVACY-DATE",
 } as const;
+
+type Detail = keyof typeof operator;
+
+/**
+ * Planned details that nobody has checked against a real account or service
+ * yet. Public pages mark them, and the privacy notice stays a draft until this
+ * is empty. Remove one only after its check in docs/DEPLOYMENT.md.
+ */
+export const unconfirmed: readonly Detail[] = [
+  "contactEmail",
+  "domain",
+  "host",
+  "dataRegion",
+  "emailProvider",
+  "privacyDate",
+];
+
+/** A detail as public pages show it, marked while it is unconfirmed. */
+export const shown = (detail: Detail) =>
+  unconfirmed.includes(detail)
+    ? `${operator[detail]} (to be confirmed)`
+    : operator[detail];
 
 /** The longest a verified account deletion request may take. */
 export const deletionDays = 7;

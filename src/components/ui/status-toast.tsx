@@ -29,10 +29,19 @@ export function useStatusToast() {
   return { announce, toast };
 }
 
-/** Focuses the first listed control that is on the page. */
-export function focusFirst(selectors: (string | null)[]) {
-  for (const selector of selectors) {
-    const target = selector && document.querySelector<HTMLElement>(selector);
-    if (target && target.getClientRects().length) return target.focus();
+/**
+ * Focuses the first listed control that is visible. A selector can match
+ * several, such as an event shown on two days, so hidden matches are skipped.
+ */
+export function focusFirst(targets: (HTMLElement | string | null)[]) {
+  for (const target of targets) {
+    const matches =
+      typeof target === "string"
+        ? [...document.querySelectorAll<HTMLElement>(target)]
+        : target
+          ? [target]
+          : [];
+    const visible = matches.find((element) => element.getClientRects().length);
+    if (visible) return visible.focus();
   }
 }

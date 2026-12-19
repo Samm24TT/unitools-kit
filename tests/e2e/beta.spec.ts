@@ -154,6 +154,46 @@ test("phones plan one day at a time, starting today", async ({ page }) => {
   await expect(edit.getByRole("status")).toContainText("This event was removed");
 });
 
+test("closing an event that spans days returns focus to the day it was opened from", async ({
+  page,
+}) => {
+  test.setTimeout(60_000);
+  const title = "Fictional overnight study";
+  await signIn(page);
+  await page.goto("/planner?week=2026-12-14");
+  await page.getByRole("button", { name: "Add event" }).click();
+  const form = page.getByRole("dialog").getByRole("form", { name: "Add event" });
+  await form.getByLabel("Title").fill(title);
+  await form.getByLabel(/^Starts/).fill("2026-12-15T22:00");
+  await form.getByLabel(/^Ends/).fill("2026-12-16T01:00");
+  await form.getByRole("button", { name: "Add event" }).click();
+  await expect(form.getByRole("status")).toHaveText("Event saved.");
+  await page.keyboard.press("Escape");
+  const edit = page.getByRole("dialog", { name: "Edit event" });
+  const entry = page
+    .getByRole("region", { name: /^Wed 16 Dec/ })
+    .getByRole("button", { name: title, exact: true });
+  try {
+    // Phones hide the first day's entry; wide screens show both.
+    for (const width of [390, 1280]) {
+      await page.setViewportSize({ width, height: 844 });
+      if (width < 768) await page.getByRole("button", { name: /^Wed 16 Dec/ }).click();
+      await entry.focus();
+      await page.keyboard.press("Enter");
+      await expect(edit).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(edit).toHaveCount(0);
+      await expect(entry).toBeFocused();
+    }
+  } finally {
+    await page.setViewportSize({ width: 1280, height: 844 });
+    await entry.click();
+    await edit.getByRole("button", { name: "Remove event" }).click();
+    await edit.getByRole("button", { name: "Confirm removal" }).click();
+    await expect(edit.getByRole("status")).toContainText("This event was removed");
+  }
+});
+
 test("feedback and privacy are reachable from every place that promises them", async ({
   page,
 }) => {

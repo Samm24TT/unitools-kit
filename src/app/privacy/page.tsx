@@ -8,6 +8,8 @@ import {
   deletionHref,
   operator,
   product,
+  shown,
+  unconfirmed,
 } from "@/lib/product";
 
 export const metadata: Metadata = {
@@ -30,10 +32,17 @@ export default function Privacy() {
       </header>
       <main className="prose">
         <h1>Privacy notice</h1>
+        {unconfirmed.length > 0 && (
+          <p role="note" className="rounded-md border p-3">
+            <strong>Draft.</strong> This notice is not in effect yet. Details marked “to
+            be confirmed” are planned and may change.
+          </p>
+        )}
         <p>
           {product.name} is a student productivity app in a small, invite-only beta. It is
-          run by {operator.name}, who is responsible for your information. This notice
-          took effect on {operator.privacyDate}.
+          run by {operator.name}, who is responsible for your information.
+          {unconfirmed.length === 0 &&
+            ` This notice took effect on ${operator.privacyDate}.`}
         </p>
 
         <h2>What we store</h2>
@@ -70,23 +79,27 @@ export default function Privacy() {
         </p>
         <ul>
           <li>
-            Supabase stores accounts and app data. The data is in {operator.dataRegion}.
+            Supabase stores accounts and app data in {shown("dataRegion")}. It also keeps
+            sign-in records, such as the time, IP address and browser.
           </li>
           <li>
-            {operator.host} hosts the website and receives technical details of each
+            {shown("host")} hosts the website and receives technical details of each
             visit, such as your IP address and browser.
           </li>
           <li>
-            {operator.emailProvider} sends invitation and password reset emails, so it
-            receives your email address.
+            {shown("emailProvider")} sends invitation and password reset emails, so it
+            receives your email address. It also holds any email you send us.
           </li>
         </ul>
-        <p>Weekly report emails are not sent during the beta.</p>
+        <p>
+          These companies may handle your data outside Malaysia. Weekly report emails are
+          not sent during the beta.
+        </p>
 
         <h2 id="deletion">Seeing, correcting or deleting your data</h2>
         <p>
           You can view, edit and remove your tasks, subjects and events in the app. For
-          anything else, write to {operator.contactEmail} from the address you sign in
+          anything else, write to {shown("contactEmail")} from the address you sign in
           with, and we reply to that address to confirm it was you. You can{" "}
           <a className={link} href={dataCopyHref}>
             ask for a copy of your data
