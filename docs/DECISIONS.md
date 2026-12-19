@@ -319,6 +319,9 @@ M5-02 decisions:
 - Reports draw daily completions as a bar chart with the same figures as text for assistive technology. No metric changed.
 - Removing a subject now says how many planner events it leaves behind, and does not claim there are none when the planner cannot be read.
 - Signed-in pages are titled and excluded from search indexes. The landing page and privacy notice can be indexed.
+- Planner entries use indigo for classes, blue for study sessions and a dashed neutral edge for deadlines, each with a text label.
+
+On December 19, 2026, the product owner accepted the M5-02 visual design.
 
 ## Proposed engineering decisions
 
@@ -326,8 +329,6 @@ M5-02 follows these recommendations from the approved specification, which the p
 
 - A deletion request must come from the account's own email address and be confirmed by reply. Deletion finishes within 7 days, set by `deletionDays` in `product.ts`.
 - The privacy notice offers a copy of a student's data on request and notice before a change that affects students.
-- Planner entries use indigo for classes, blue for study sessions and a dashed neutral edge for deadlines, each with a text label.
-
 
 | Proposal | Intended use |
 | --- | --- |
