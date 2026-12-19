@@ -321,14 +321,12 @@ M5-02 decisions:
 - Signed-in pages are titled and excluded from search indexes. The landing page and privacy notice can be indexed.
 - Planner entries use indigo for classes, blue for study sessions and a dashed neutral edge for deadlines, each with a text label.
 
-On December 19, 2026, the product owner accepted the M5-02 visual design.
-
-## Proposed engineering decisions
-
-M5-02 follows these recommendations from the approved specification, which the product owner has not confirmed individually:
+On December 19, 2026, the product owner accepted the M5-02 visual design and confirmed two commitments in the privacy notice:
 
 - A deletion request must come from the account's own email address and be confirmed by reply. Deletion finishes within 7 days, set by `deletionDays` in `product.ts`.
-- The privacy notice offers a copy of a student's data on request and notice before a change that affects students.
+- Students can ask for a copy of their data and are told before a privacy change that affects them.
+
+## Proposed engineering decisions
 
 | Proposal | Intended use |
 | --- | --- |
