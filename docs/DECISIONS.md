@@ -330,7 +330,7 @@ The protected [PR #16](https://github.com/Samm24TT/unitools-kit/pull/16) was squ
 
 ## M5-02 follow-up
 
-On December 20, 2026, the product owner chose the beta services: Vercel Hobby, a separate Supabase Free project in Singapore, Gmail SMTP for invitations and password recovery, the operator name Samuel, the contact address `anyweek.support@gmail.com` and the proposed address `anyweek-app.vercel.app`, at RM 0 per month. Weekly report emails stay deferred until after the beta. None of it has been created or verified; the [deployment plan](DEPLOYMENT.md) tracks each check.
+On December 20, 2026, the product owner chose the beta services: Vercel Hobby, a separate Supabase Free project in Singapore, Gmail SMTP for invitations and password recovery, the operator name Samuel, the contact address `anyweek.support@gmail.com` and the proposed address `anyweek-app.vercel.app`, at RM 0 per month. Weekly report emails stay deferred until after the beta. None of it had been created or verified at that point; the [deployment plan](DEPLOYMENT.md) tracks each check.
 
 - Details that nobody has checked against a real account are listed in `unconfirmed` in `product.ts`. Public pages mark them "to be confirmed", and the privacy notice says it is a draft, without an effective date, until the list is empty.
 - Emailed links carry the token after `#` instead of in the query, because Vercel's request logs include query parameters. This replaces the M2-03B link format before any template was configured. Verification, the single request and the failure messages are unchanged. The page now needs JavaScript to read the link.
@@ -339,9 +339,27 @@ On December 20, 2026, the product owner chose the beta services: Vercel Hobby, a
 - The privacy notice now mentions Supabase's sign-in records, email sent to the support address, and handling outside Malaysia.
 - The landing page sample counts completion activity as real reports do: each task completed at least once, on its latest completion day, even if it is open again. Rates and overdue counts use the current status.
 
-On December 20, 2026, independent engineering acceptance was granted for PR #16 and for [PR #17](https://github.com/Samm24TT/unitools-kit/pull/17) at `9b7e5cc608ab2591ba1b29b3dfc69edb4d820f1d`, after the review's one correction, to the sample report, was made and accepted. M5-02 closes with the protected PR #17 merge and successful post-merge CI.
+On December 20, 2026, independent engineering acceptance was granted for PR #16 and for [PR #17](https://github.com/Samm24TT/unitools-kit/pull/17) at `9b7e5cc608ab2591ba1b29b3dfc69edb4d820f1d`, after the review's one correction, to the sample report, was made and accepted. M5-02 closed after the protected PR #17 squash merge at `b21a4b9fc85fcc2b105da6cd97dd57d1bbd311a3`, with a tree identical to its head `39fcee6e3569d184438c448e89db5411a59a7a54`, and successful post-merge CI.
 
 This acceptance covers the code only. Production readiness and the qualified privacy review remain open, and the application must not be opened to students until every check in the [deployment plan](DEPLOYMENT.md) is complete.
+
+## M6 production database
+
+On December 20, 2026, the owner created `anyweek-prod`, a production project on Supabase Free that is separate from `unitools-kit-dev`. This completes M6-01. A read-only preflight confirmed its region, Singapore (`ap-southeast-1`), PostgreSQL 17.12 and an empty database.
+
+The owner then authorized applying exactly the four approved migrations to it, which completes M6-02. History, schema, row-level security, permissions and triggers passed read-only checks, and the database holds no users or application data. The development database and retained account R were not touched. See the [production record](../supabase/README.md#m6-02-production-database-migration).
+
+- Production migrations are applied from an export of the reviewed commit whose checksums are verified first, because a Windows checkout can change line endings. The target is always named explicitly, and the CLI stays linked to development.
+- Each future production migration still needs its own preflight and authorization.
+
+These requirements stay open, and no student may be invited until they are complete:
+
+- Hosted isolation testing with two fictional accounts.
+- Authentication security settings.
+- Gmail SMTP and email template verification.
+- A backup and recovery strategy.
+- The qualified privacy review and the privacy effective date.
+- The Vercel deployment and production verification.
 
 ## Proposed engineering decisions
 
@@ -355,6 +373,6 @@ M2 engineering review will choose how to persist reliable task lifecycle informa
 ## Unresolved infrastructure questions
 
 - The beta services are chosen and planned at RM 0 per month. Hobby is limited to personal or non-commercial use, so any future charge needs a different plan and a new check against the RM 30 monthly cap.
-- Decide how often production data is exported, where exports are kept and for how long.
+- Decide the backup and recovery strategy for `anyweek-prod`, which has no backups: how often its data is exported, where exports are kept, for how long and how a restore is tested.
 - Select an authenticated scheduler with enough frequency for delivery near 8 AM across user timezones. Verify retry handling and operational limits.
 - Verify Gmail delivery of invitations and password recovery on the production project. Verify report provider requirements for sender verification, quotas, and delivery reconciliation.

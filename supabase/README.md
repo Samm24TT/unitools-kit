@@ -249,3 +249,31 @@ User A received a default profile through backfill. User B, created afterward, r
 The owner deleted A first. Only B's Auth identity, profile, subject, task, and creation revision remained, and B's task and subject values were intact. After deleting B, read-only counts confirmed zero Auth users, identities, sessions, subjects, tasks, profiles, history rows, and stored objects. No production infrastructure was modified.
 
 The public-schema types live in `src/lib/supabase/database.types.ts` and are used by the browser, server, and session-refresh clients. The schema migration remains the source of truth for grants and invariants.
+
+### M6-02 production database migration
+
+The owner created `anyweek-prod` on Supabase Free for production (M6-01). On December 20, 2026, the owner authorized applying exactly the four approved migrations to it from `main` at `b21a4b9fc85fcc2b105da6cd97dd57d1bbd311a3`.
+
+The read-only preflight confirmed a clean tree matching `origin/main`, a single healthy `anyweek-prod` project in Singapore (`ap-southeast-1`), separate from `unitools-kit-dev`, and PostgreSQL 17.12. The Auth columns, functions, roles and privileges that the migrations need were present. The database had no application schema, migration history, Auth users, identities, sessions or stored files, and no backups. The dry run listed only these files, in this order:
+
+| Migration | SHA-256 of the committed text |
+| --- | --- |
+| `20261215100000_database_foundation.sql` | `75c422db434ced3d65a9a18a01ecc114b149ba571ecfb64a50fac552208181d4` |
+| `20261216100000_planner_events.sql` | `5406ed01c9cbcbbb90ba3efd4129ca1791c750930340986b1dfcda198ae90998` |
+| `20261216200000_weekly_reports.sql` | `fd2ab889b9c5e2b506513ce617d252c152a261c58d8f1c6ba2bdc4f595b4d60a` |
+| `20261217100000_email_deliveries.sql` | `738c68cc8ebf3f7b9395ccdd24c79b1eecc78d978ad945e5bcb82977d626bf5b` |
+
+The files were exported from the reviewed commit and matched these checksums byte for byte, because the Windows checkout had CRLF line endings. Immediately before the apply, a script rechecked the checksums, the target's name, region and status, and the dry run. All four migrations were then applied with `supabase db push`, naming the production target explicitly and skipping vault secrets.
+
+Read-only checks afterward confirmed:
+
+- Schema: history lists exactly the four migrations. All 48 functions in the `public` and private schemas match the files and have an empty search path, with no missing or extra function. There are seven public and three private tables, and every constraint is validated.
+- Row-level security: enabled on all seven public tables, with the six expected policies, all for `authenticated` only. `task_history` has no policy and no client access.
+- Permissions: `anon` has no table access and may call only the unsubscribe function. `authenticated` has only the approved table and column privileges and seven functions. `service_role` may call only the four sender functions and the unsubscribe function, and cannot read or write rows in any of these tables. It keeps the platform's default truncate, references, trigger and maintain privileges on every public table except `email_deliveries`. No client role can use the private schema.
+- Triggers: all 14 are present and enabled, including the one that creates a profile for each new Auth user.
+- Data: no Auth users, identities or sessions, and every application table is empty.
+- Email: `pg_cron` and `pg_net` are not installed, so nothing is scheduled or sent.
+
+These checks read the catalog. Isolation between two signed-in accounts has not been tested on production, and production was not compared with the development database. `unitools-kit-dev`, retained account R, the CLI's development link and the local environment file were not touched.
+
+`migration list` and `db push`, including its dry run, create a short-lived login role named `cli_login_postgres` on the target. It is not a superuser, but it is a member of `postgres`, and its login expires after about five minutes. Expect it in the catalog after any such command.

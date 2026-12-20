@@ -1,6 +1,6 @@
 # Beta deployment preparation
 
-This is the M6 plan for the private beta at RM 0 per month. Nothing below has been created, configured or deployed. Each step needs the owner's approval, and only the owner types passwords and keys.
+This is the M6 plan for the private beta at RM 0 per month. The production database exists and is migrated, as section 1 records. Nothing else below has been verified, and the application is not deployed. Each step needs the owner's approval, and only the owner types passwords and keys.
 
 ## Planned services
 
@@ -11,18 +11,19 @@ The product owner chose these on December 20, 2026. A row stays unverified until
 | `contactEmail` | `anyweek.support@gmail.com` | **Unverified** | The owner controls the mailbox, and a message from another address arrives. |
 | `domain` | `anyweek-app.vercel.app` | **Unverified** | The name is assigned to the owner's Vercel project. `anyweek.vercel.app` belongs to an unrelated app. |
 | `host` | Vercel Hobby | **Unverified** | The account exists and section 2 is complete. |
-| `dataRegion` | Separate Supabase Free project in Singapore (`ap-southeast-1`) | **Unverified** | The project's settings show the region. |
+| `dataRegion` | Separate Supabase Free project in Singapore (`ap-southeast-1`) | Verified December 20, 2026 | The project's settings show the region. Public pages keep the mark until an application change removes it. |
 | `emailProvider` | Gmail SMTP | **Unverified** | The [hosted checklist](AUTH_SETUP.md#4-hosted-verification-checklist) passes, including delivery to a real INTI address. |
 | `privacyDate` | Not chosen | **Owner to decide** | The owner sets the date after the privacy review. |
 
 ## 1. Production database
 
-1. Confirm the Supabase account has a free project slot. Free allows two active projects, and `unitools-kit-dev` uses one.
-2. Create the production project in Singapore. Keep `unitools-kit-dev`, its test data and account R as they are.
-3. With approval, apply the four existing migrations in order and confirm the catalog. Do not push `supabase/config.jsonc`: it holds local defaults that are weaker than the hosted settings.
-4. Follow the [authentication setup](AUTH_SETUP.md) in its order: settings, SMTP, then templates.
+- [x] The owner created the production project, `anyweek-prod`, in Singapore. `unitools-kit-dev`, its test data and account R are unchanged.
+- [x] With approval, the four migrations were applied in order and the catalog was confirmed. See the [production record](../supabase/README.md#m6-02-production-database-migration).
+- [ ] Follow the [authentication setup](AUTH_SETUP.md) in its order: settings, SMTP, then templates. Check every setting in its table against the project.
 
-Free projects can pause after about a week of low activity, such as a semester break, and have no daily backups to rely on. Before inviting students, the owner decides how often to export the data, where exports are kept and for how long. The privacy notice must then say so, and a deletion request must cover the exports.
+Do not push `supabase/config.jsonc`: it holds local defaults that are weaker than the hosted settings need to be.
+
+Free projects can pause after about a week of low activity, such as a semester break, and have no daily backups to rely on. The preflight found no backup or point-in-time recovery for `anyweek-prod`. Before inviting students, the owner decides how often to export the data, where exports are kept and for how long. The privacy notice must then say so, and a deletion request must cover the exports.
 
 ## 2. Vercel project
 
