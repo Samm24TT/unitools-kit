@@ -233,7 +233,6 @@ try {
     $link = Join-Path $Repo "supabase\.temp\project-ref"
     if ((Test-Path $link) -and ((Get-Content -Raw $link).Trim() -eq $ref)) { Fail "That is the development project." }
     $script:ProjectRef = $ref; $script:Secrets.Add($ref)
-    $remote = $ref
     Write-Step "Target confirmed: anyweek-prod."
     if ((Read-Host -Prompt "Type anyweek-prod to continue") -ne "anyweek-prod") { Fail "Target not confirmed." }
   }
@@ -247,7 +246,15 @@ try {
   New-Item -ItemType Directory -Path $folder | Out-Null
   Invoke-Native -File "icacls.exe" -Arguments @($folder, "/inheritance:r", "/grant:r", "$($env:USERDOMAIN)\$($env:USERNAME):(OI)(CI)F") -Label "Folder permissions" | Out-Null
   $script:CliWorkdir = Join-Path $folder "cli"
-  New-Item -ItemType Directory -Path (Join-Path $script:CliWorkdir "supabase") | Out-Null
+  New-Item -ItemType Directory -Path (Join-Path $script:CliWorkdir "supabase\.temp") | Out-Null
+  if (-not $Fixture) {
+    # The Supabase CLI reads SUPABASE_DB_PASSWORD only for the linked project;
+    # for an ad-hoc project reference it ignores it and creates a temporary
+    # login role in the database instead. Production is therefore linked in this
+    # private, temporary CLI folder only; the repository's own link is untouched.
+    [IO.File]::WriteAllText((Join-Path $script:CliWorkdir "supabase\.temp\project-ref"), $script:ProjectRef)
+    $remote = $null
+  }
   Write-Step "Backup folder: $folder"
 
   # 4. Secrets, read privately.
@@ -272,13 +279,14 @@ try {
 
   # 6. Export, as in Supabase's guide, plus the auth schema.
   $network = @(); if ($Fixture) { $network = @("--network-id", $FixtureNetwork) }
+  $target = $(if ($remote) { "--remote=$remote" } else { "--remote" })
   $dumps = @(
-    @(@("db", "dump", "--remote=$remote", "--role-only", "-f", (Join-Path $folder "roles.sql")), "Roles export"),
-    @(@("db", "dump", "--remote=$remote", "-f", (Join-Path $folder "schema.sql")), "Schema export"),
-    @(@("db", "dump", "--remote=$remote", "--data-only", "--use-copy", "-x", "storage.buckets_vectors", "-x", "storage.vector_indexes", "-f", (Join-Path $folder "data.sql")), "Data export"),
-    @(@("db", "dump", "--remote=$remote", "--schema", "supabase_migrations", "-f", (Join-Path $folder "history_schema.sql")), "Migration history schema export"),
-    @(@("db", "dump", "--remote=$remote", "--data-only", "--use-copy", "--schema", "supabase_migrations", "-f", (Join-Path $folder "history_data.sql")), "Migration history data export"),
-    @(@("db", "dump", "--remote=$remote", "--schema", "auth", "-f", (Join-Path $folder "auth_schema.sql")), "Auth schema export")
+    @(@("db", "dump", $target, "--role-only", "-f", (Join-Path $folder "roles.sql")), "Roles export"),
+    @(@("db", "dump", $target, "-f", (Join-Path $folder "schema.sql")), "Schema export"),
+    @(@("db", "dump", $target, "--data-only", "--use-copy", "-x", "storage.buckets_vectors", "-x", "storage.vector_indexes", "-f", (Join-Path $folder "data.sql")), "Data export"),
+    @(@("db", "dump", $target, "--schema", "supabase_migrations", "-f", (Join-Path $folder "history_schema.sql")), "Migration history schema export"),
+    @(@("db", "dump", $target, "--data-only", "--use-copy", "--schema", "supabase_migrations", "-f", (Join-Path $folder "history_data.sql")), "Migration history data export"),
+    @(@("db", "dump", $target, "--schema", "auth", "-f", (Join-Path $folder "auth_schema.sql")), "Auth schema export")
   )
   foreach ($dump in $dumps) {
     Write-Step $dump[1]
@@ -287,9 +295,19 @@ try {
 
   # 7. Read-only catalog after the export: nothing may have changed meanwhile.
   $after = Get-Catalog "Catalog after export"
+  if ((ConvertTo-Json @($before.cli_login_roles) -Depth 3 -Compress) -ne (ConvertTo-Json @($after.cli_login_roles) -Depth 3 -Compress)) {
+    Fail "The Supabase CLI created or renewed a temporary login role during the export. Stop and report this; do not retry."
+  }
   if ((ConvertTo-Json $before.data -Depth 5 -Compress) -ne (ConvertTo-Json $after.data -Depth 5 -Compress)) {
     Fail "Data changed during the export. Run the backup again when nobody is using AnyWeek."
   }
+  # Temporary CLI login roles are not part of AnyWeek and must not be restored.
+  $rolesPath = Join-Path $folder "roles.sql"
+  $roleLines = [IO.File]::ReadAllLines($rolesPath)
+  $kept = @($roleLines | Where-Object { $_ -notmatch 'cli_login_' })
+  [IO.File]::WriteAllLines($rolesPath, [string[]]$kept)
+  $droppedRoleLines = $roleLines.Count - $kept.Count
+  if ($droppedRoleLines) { Write-Step "Left out $droppedRoleLines line(s) about temporary CLI login roles from roles.sql." }
 
   # 8. Coverage, checked against the catalog without printing any row.
   Write-Step "Checking coverage."
@@ -345,7 +363,7 @@ try {
   Add-Check "Functions (public, private)" $functionNames.Count ($functionNames.Count - $missing.Count) $missing
 
   $grants = @($before.table_grants)
-  $missing = @($grants | Where-Object { $schema -notmatch ('GRANT [^;]* ON TABLE ' + (Q $_.s) + '\.' + (Q $_.t) + ' TO ' + (Q $_.r) + ';') } | ForEach-Object { "$($_.s).$($_.t) to $($_.r)" })
+  $missing = @($grants | Where-Object { $schema -notmatch ('GRANT [^;]*\b(' + $_.p + '|ALL)\b[^;(]* ON TABLE ' + (Q $_.s) + '\.' + (Q $_.t) + ' TO ' + (Q $_.r) + ';') } | ForEach-Object { "$($_.p) on $($_.s).$($_.t) to $($_.r)" })
   Add-Check "Table grants" $grants.Count ($grants.Count - $missing.Count) $missing
 
   $columnGrants = @($before.column_grants)

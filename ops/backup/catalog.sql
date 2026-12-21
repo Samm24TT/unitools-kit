@@ -29,7 +29,7 @@ select json_build_object(
       or (n.nspname = 'auth' and pn.nspname not in ('auth', 'pg_catalog', 'extensions')))),
   'functions', (select coalesce(json_agg(json_build_object('s', n.nspname, 'f', p.proname) order by n.nspname, p.proname), '[]')
     from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname in ('public', 'unitools_private')),
-  'table_grants', (select coalesce(json_agg(distinct jsonb_build_object('s', table_schema, 't', table_name, 'r', grantee)), '[]')
+  'table_grants', (select coalesce(json_agg(distinct jsonb_build_object('s', table_schema, 't', table_name, 'r', grantee, 'p', privilege_type)), '[]')
     from information_schema.role_table_grants
     where table_schema in ('public', 'unitools_private') and grantee in ('PUBLIC', 'anon', 'authenticated', 'service_role')),
   -- Column-level grants that no table-level grant of the same privilege covers.
@@ -59,5 +59,8 @@ select json_build_object(
     'refresh_tokens', (select count(*) from auth.refresh_tokens),
     'one_time_tokens', (select count(*) from auth.one_time_tokens),
     'orphan_identities', (select count(*) from auth.identities i where not exists (select 1 from auth.users u where u.id = i.user_id))),
+  -- Temporary login roles the Supabase CLI creates when it has no password.
+  'cli_login_roles', (select coalesce(json_agg(json_build_object('n', rolname, 'v', rolvaliduntil) order by rolname), '[]')
+    from pg_roles where rolname like 'cli\_login\_%'),
   'outbound_extensions', (select coalesce(json_agg(extname order by extname), '[]') from pg_extension where extname in ('pg_net', 'http', 'dblink', 'postgres_fdw'))
 ) as r;

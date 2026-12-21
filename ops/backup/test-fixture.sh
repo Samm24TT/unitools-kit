@@ -38,6 +38,9 @@ docker run --rm --network "$network" -e GOTRUE_DB_DRIVER=postgres \
   -e API_EXTERNAL_URL=http://localhost -e GOTRUE_SITE_URL=http://localhost \
   -e GOTRUE_JWT_SECRET="$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')" \
   "$AUTH_IMAGE" gotrue migrate >/dev/null 2>&1
+# An expired temporary CLI login role, like the one a password-less CLI run left
+# on production. Backups must leave it out and restores must not recreate it.
+admin -c "create role cli_login_postgres login valid until '2026-01-01'; grant postgres to cli_login_postgres;"
 # The migration history table, as the Supabase CLI creates it.
 pg <<'SQL'
 create schema if not exists supabase_migrations;

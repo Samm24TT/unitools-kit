@@ -217,6 +217,7 @@ try {
   Add-Result "Refresh tokens after purge" 0 $restored.auth_state.refresh_tokens
   Add-Result "One-time tokens after purge" 0 $restored.auth_state.one_time_tokens
   Add-Result "Outbound-capable extensions installed" "" ((@($restored.outbound_extensions)) -join ",")
+  Add-Result "Temporary CLI login roles restored" 0 @($restored.cli_login_roles).Count
   Add-Result "Tables" (& $key $source.tables @("s", "t", "rls")) (& $key $restored.tables @("s", "t", "rls"))
   Add-Result "Policies" (& $key $source.policies @("s", "t", "p")) (& $key $restored.policies @("s", "t", "p"))
   Add-Result "Triggers (incl. auth.users)" (& $key $source.triggers @("s", "t", "g")) (& $key $restored.triggers @("s", "t", "g"))
