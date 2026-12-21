@@ -1,0 +1,83 @@
+#!/usr/bin/env bash
+# Disposable FICTIONAL source database for testing anyweek-backup.ps1.
+# Usage: test-fixture.sh up   -> prints the container and network names
+#        test-fixture.sh down <container> <network>
+# The container publishes no ports and sits on an internal Docker network, so
+# only Docker (the Supabase CLI's dump container and docker exec) can reach it.
+set -euo pipefail
+IMAGE="public.ecr.aws/supabase/postgres:17.12.0.006"
+REPO="$(cd "$(dirname "$0")/../.." && pwd)"
+
+if [[ "${1:-}" == "down" ]]; then
+  [[ "$2" =~ ^anyweek-fixture-src-[a-z0-9]+$ && "$3" =~ ^anyweek-fixture-net-[a-z0-9]+$ ]] || { echo "refusing names"; exit 2; }
+  docker rm -f -v "$2" >/dev/null 2>&1 || true
+  docker network rm "$3" >/dev/null 2>&1 || true
+  echo "fixture removed"; exit 0
+fi
+
+id=$(head -c 4 /dev/urandom | od -An -tx1 | tr -d ' \n')
+container="anyweek-fixture-src-$id"; network="anyweek-fixture-net-$id"
+password=$(head -c 16 /dev/urandom | od -An -tx1 | tr -d ' \n')
+docker network create --internal "$network" >/dev/null
+docker run -d --name "$container" --network "$network" -e POSTGRES_PASSWORD="$password" "$IMAGE" >/dev/null
+[[ -z "$(docker port "$container")" ]] || { echo "fixture publishes ports"; exit 1; }
+for i in $(seq 1 90); do
+  docker exec "$container" psql -U supabase_admin -d postgres -X -qAt -c "select 1" >/dev/null 2>&1 && break; sleep 2
+done
+sleep 3
+admin() { docker exec -i "$container" psql -U supabase_admin -d postgres -X -q -v ON_ERROR_STOP=1 "$@"; }
+pg() { docker exec -i "$container" psql -U postgres -d postgres -X -q -v ON_ERROR_STOP=1 "$@"; }
+
+# Like a new Supabase project: the official Auth service (GoTrue, the version
+# matching production's Auth migrations) applies its migrations, then exits.
+# It runs once on the internal network; no Auth server stays up, no SMTP exists.
+AUTH_IMAGE="public.ecr.aws/supabase/gotrue:v2.199.0"
+admin -c "alter role supabase_auth_admin with password '$password';"
+docker run --rm --network "$network" -e GOTRUE_DB_DRIVER=postgres \
+  -e "GOTRUE_DB_DATABASE_URL=postgres://supabase_auth_admin:$password@$container:5432/postgres" \
+  -e API_EXTERNAL_URL=http://localhost -e GOTRUE_SITE_URL=http://localhost \
+  -e GOTRUE_JWT_SECRET="$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')" \
+  "$AUTH_IMAGE" gotrue migrate >/dev/null 2>&1
+# The migration history table, as the Supabase CLI creates it.
+pg <<'SQL'
+create schema if not exists supabase_migrations;
+create table if not exists supabase_migrations.schema_migrations (version text primary key, statements text[], name text);
+SQL
+for f in "$REPO"/supabase/migrations/*.sql; do
+  base=$(basename "$f" .sql); version=${base%%_*}; name=${base#*_}
+  pg < "$f"
+  pg -c "insert into supabase_migrations.schema_migrations(version, name) values ('$version', '$name');"
+done
+
+# Fictional accounts and data. Account deletion paths are not exercised here.
+pg <<'SQL'
+begin;
+insert into auth.users (id, aud, role, email, encrypted_password, email_confirmed_at, raw_app_meta_data, raw_user_meta_data, created_at, updated_at)
+values ('f1c70000-0000-4000-8000-0000000000a1', 'authenticated', 'authenticated', 'fictional.a@example.com', 'fictional-not-a-real-hash', now(), '{"provider":"email"}', '{}', now() - interval '20 days', now()),
+       ('f1c70000-0000-4000-8000-0000000000b2', 'authenticated', 'authenticated', 'fictional.b@example.com', 'fictional-not-a-real-hash', now(), '{"provider":"email"}', '{}', now() - interval '20 days', now());
+insert into auth.identities (provider_id, user_id, identity_data, provider, last_sign_in_at, created_at, updated_at)
+select u.id::text, u.id, jsonb_build_object('sub', u.id::text, 'email', u.email, 'email_verified', true), 'email', now(), now(), now() from auth.users u;
+-- A live session with its refresh token, and a pending one-time token, so the
+-- recovery runbook's purge step can be tested.
+insert into auth.sessions (id, user_id, created_at, updated_at, aal)
+values ('f1c70000-0000-4000-8000-0000000000e1', 'f1c70000-0000-4000-8000-0000000000a1', now(), now(), 'aal1');
+insert into auth.refresh_tokens (token, user_id, revoked, created_at, updated_at, session_id)
+values ('fictional-refresh-token', 'f1c70000-0000-4000-8000-0000000000a1', false, now(), now(), 'f1c70000-0000-4000-8000-0000000000e1');
+insert into auth.one_time_tokens (id, user_id, token_type, token_hash, relates_to, created_at, updated_at)
+values (gen_random_uuid(), 'f1c70000-0000-4000-8000-0000000000b2', 'recovery_token', 'fictional-token-hash', 'fictional.b@example.com', now(), now());
+insert into public.subjects (id, owner_id, name) values
+  ('f1c70000-0000-4000-8000-0000000000c1', 'f1c70000-0000-4000-8000-0000000000a1', 'Fictional Algebra'),
+  ('f1c70000-0000-4000-8000-0000000000c2', 'f1c70000-0000-4000-8000-0000000000b2', 'Fictional Physics');
+insert into public.tasks (owner_id, subject_id, title, due_at) values
+  ('f1c70000-0000-4000-8000-0000000000a1', 'f1c70000-0000-4000-8000-0000000000c1', 'Fictional quiz', now() + interval '2 days'),
+  ('f1c70000-0000-4000-8000-0000000000a1', null, 'Fictional reading', null),
+  ('f1c70000-0000-4000-8000-0000000000b2', 'f1c70000-0000-4000-8000-0000000000c2', 'Fictional lab', now() + interval '1 day');
+insert into public.planner_events (owner_id, title, starts_at, ends_at) values
+  ('f1c70000-0000-4000-8000-0000000000a1', 'Fictional study block', now() + interval '1 day', now() + interval '1 day 1 hour');
+insert into public.weekly_reports (owner_id, period_start, period_end, reporting_timezone, local_start_date, local_end_date, metrics, metrics_version, finalized_at)
+values ('f1c70000-0000-4000-8000-0000000000a1', '2026-12-06 16:00+00', '2026-12-13 16:00+00', 'Asia/Kuala_Lumpur', '2026-12-07', '2026-12-13', '{"completed_activity": 0}', 1, '2026-12-14 01:00+00');
+insert into unitools_private.email_unsubscribe_tokens (token_hash, owner_id, delivery_id, created_at, expires_at)
+values (decode(repeat('ab', 32), 'hex'), 'f1c70000-0000-4000-8000-0000000000b2', 'f1c70000-0000-4000-8000-0000000000d1', now(), now() + interval '365 days');
+commit;
+SQL
+echo "$container $network"

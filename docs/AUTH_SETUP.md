@@ -69,19 +69,21 @@ Live weekly report emails are separate and deferred until after the initial priv
 
 Use a fictional address the owner can read and a fictional account. Do not use account R.
 
-- [ ] Sign-up and anonymous sign-ins are off; the Site URL and Redirect URLs match section 1.
-- [ ] Both templates are pasted from section 2 and SMTP is working.
-- [ ] Invite the fictional address. The email arrives from the AnyWeek sender and is not in spam. In a clean browser, open the link: the page shows the password form and nothing else changes. Fetch the same link with `curl`; the link still works afterwards.
-- [ ] Both password-update settings in section 1 exist in the hosted project and are on. If either does not, tell the engineer: nothing then limits a direct API call from a signed-in session.
-- [ ] With the owner's approval, send one invitation to a real INTI address whose holder agreed to help, and open it from INTI mail. University link scanning must keep the part after `#`. Delete the account afterwards.
-- [ ] Submit a short password and a mismatched pair: the page rejects them and the link still works afterwards.
-- [ ] Choose a password twice, and sign in with it. Confirm the account sees only its own data and that saving worked with both settings on.
-- [ ] Open the used link again: the page reports an invalid link.
-- [ ] Request a reset for the account and for an address with no account. Both pages show the same message; only the real address receives an email.
-- [ ] Use the reset link, confirm other sessions are signed out and the old password is refused. Supabase signs out sessions by revoking their refresh tokens, so an access token already issued may keep working until it expires (one hour by default); shorten the JWT expiry in Supabase if that matters.
-- [ ] Use a second reset link and submit the account's current password. The page must say the link was used and offer a new one.
-- [ ] With an ordinary session of the fictional account, try a direct password update through the Auth API without the current password. It must be refused.
-- [ ] Request a reset for an invited address that has not accepted yet, and note which email arrives. If it is the Confirm sign up template, ask the owner whether to support that link type.
-- [ ] Open a reset link while signed in as another account and save a password: the confirmation names the link's account, and the other account's password is unchanged.
-- [ ] Hosting and Supabase logs hold no `token_hash`, password or full link.
+Status on December 21, 2026, for `anyweek-prod`: items marked deferred were postponed until after the private beta by the owner.
+
+- [x] Sign-up and anonymous sign-ins are off; the Site URL and Redirect URLs match section 1.
+- [x] Both templates are pasted from section 2 and SMTP is working.
+- [x] Invite the fictional address. The email arrives from the AnyWeek sender and is not in spam. (It can land in spam; accepted for the beta. Opening the link showed only the form. The `curl` fetch was not run; university link scanning did not use the link up.) In a clean browser, open the link: the page shows the password form and nothing else changes. Fetch the same link with `curl`; the link still works afterwards.
+- [x] Both password-update settings in section 1 exist in the hosted project and are on. If either does not, tell the engineer: nothing then limits a direct API call from a signed-in session.
+- [x] With the owner's approval, send one invitation to a real INTI address whose holder agreed to help, and open it from INTI mail. University link scanning must keep the part after `#`. Delete the account afterwards.
+- [ ] (Deferred) Submit a short password and a mismatched pair: the page rejects them and the link still works afterwards.
+- [x] Choose a password twice, and sign in with it. Confirm the account sees only its own data and that saving worked with both settings on.
+- [x] Open the used link again: the page reports an invalid link. (The link is verified on submission, so this was checked by submitting it again.)
+- [x] Request a reset for the account and for an address with no account. Both pages show the same message; only the real address receives an email.
+- [x] Use the reset link, confirm other sessions are signed out and the old password is refused. Supabase signs out sessions by revoking their refresh tokens, so an access token already issued may keep working until it expires (one hour by default); shorten the JWT expiry in Supabase if that matters.
+- [ ] (Deferred) Use a second reset link and submit the account's current password. The page must say the link was used and offer a new one.
+- [x] With an ordinary session of the fictional account, try a direct password update through the Auth API without the current password. It must be refused.
+- [ ] (Deferred) Request a reset for an invited address that has not accepted yet, and note which email arrives. If it is the Confirm sign up template, ask the owner whether to support that link type.
+- [ ] (Deferred) Open a reset link while signed in as another account and save a password: the confirmation names the link's account, and the other account's password is unchanged.
+- [x] Hosting and Supabase logs hold no `token_hash`, password or full link.
 - [ ] Delete the fictional account afterwards. Account R and its retained data are unchanged.

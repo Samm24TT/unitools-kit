@@ -38,9 +38,7 @@ type Detail = keyof typeof operator;
  */
 export const unconfirmed: readonly Detail[] = [
   "contactEmail",
-  "domain",
   "host",
-  "dataRegion",
   "emailProvider",
   "privacyDate",
 ];
@@ -53,6 +51,12 @@ export const shown = (detail: Detail) =>
 
 /** The longest a verified account deletion request may take. */
 export const deletionDays = 7;
+
+/** How long encrypted database backups are kept before they are deleted. */
+export const backupRetentionDays = 28;
+
+/** Sent invitation and password reset emails older than this are deleted each month. */
+export const authEmailRetentionDays = 30;
 
 const mailto = (subject: string) =>
   `mailto:${operator.contactEmail}?subject=${encodeURIComponent(subject)}`;

@@ -356,15 +356,24 @@ On December 20, 2026, the owner configured the authentication settings and Gmail
 
 On December 21, 2026, retained account R's naturally finalized report on `unitools-kit-dev` matched its documented figures and stayed unchanged after a later task change. Engineering accepted the hosted finalization, metrics and immutability results. Final reports now also show when they were finalized. See the [README record](../README.md#m4-02b-execution-and-verification).
 
+Later on December 21, 2026, engineering accepted these results, and the owner decided the rest of M6's open points:
+
+- Authentication on production passed the checks the beta needs, including a reset that changed only its own account and ended its other sessions, a refused used link, a direct password update refused with `current_password_required`, and no tokens or passwords in Vercel or Supabase logs. Four checks are deferred until after the beta, as the [technical debt](TECHNICAL_DEBT.md) lists.
+- Invitations can land in spam. The owner accepted this for the private beta; students are told beforehand to check spam. A verified sending domain fixes it after the beta.
+- A read-only isolation script with ordinary sessions passed 32 checks on production. Four stored-report checks and two email checks stay unverified.
+- Backups: an encrypted export every week and before every migration, kept 28 days on the owner's encrypted laptop and an offline USB drive. The [backup and recovery runbook](BACKUP.md) and its scripts passed on fictional data, including the official Auth migrations, `auth.identities`, effective privileges and the purge of restored sessions. A restore without the saved privileges would have let anyone call the email sender's functions, so restores always apply `acl.sql`.
+- Sent authentication emails and resolved requests are deleted from the AnyWeek mailbox each month once they are more than 30 days old. The privacy notice now states this and the 28-day backup retention.
+- An automated accessibility pass found no issues, and the retention review found nothing beyond the two privacy statements above.
+- Account R was deleted from `unitools-kit-dev`, and read-only counts found nothing left.
+- The production account used to check the operator's own sign-in is permanent and is never used for deletion tests. Deletion is tested with a fictional account.
+
 These requirements stay open, and no student may be invited until they are complete:
 
-- Inbox placement of invitation and recovery emails.
-- The remaining hosted authentication checks.
-- Data-level isolation between two fictional accounts and account deletion on production.
-- A backup and recovery strategy, with one export and restore test.
+- The first production export and restore test.
+- Account deletion on production, tested with a fictional account.
 - The qualified privacy review and the privacy effective date.
-- Confirmation of the remaining service details and the Next.js advisory review.
-- Deletion of account R, confirmed with read-only counts.
+- Confirmation of the contact mailbox, the host settings and the email provider, and a record of the deployed commit.
+- Deployment of the reviewed `main` and a production smoke test.
 - The owner's approval to go live.
 
 ## Proposed engineering decisions

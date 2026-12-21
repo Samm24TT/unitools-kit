@@ -1,0 +1,63 @@
+-- Read-only catalog and data fingerprint for the AnyWeek backup checks.
+-- Returns one JSON value: object names, row counts and md5 fingerprints only.
+with app_tables as (
+  select n.nspname s, c.relname t, c.relrowsecurity rls
+  from pg_class c join pg_namespace n on n.oid = c.relnamespace
+  where c.relkind in ('r', 'p') and n.nspname in ('public', 'unitools_private')
+), data_tables as (
+  select s, t from app_tables
+  union all
+  select n.nspname, c.relname from pg_class c join pg_namespace n on n.oid = c.relnamespace
+  where c.relkind = 'r' and ((n.nspname = 'auth' and c.relname in ('users', 'identities'))
+    or (n.nspname = 'supabase_migrations' and c.relname = 'schema_migrations'))
+), measured as (
+  select s, t,
+    (xpath('/row/c/text()', query_to_xml(format('select count(*) c from %I.%I', s, t), false, true, '')))[1]::text::bigint n,
+    (xpath('/row/c/text()', query_to_xml(format('select md5(coalesce(string_agg(x::text, %L order by x::text), %L)) c from %I.%I x', '|', '', s, t), false, true, '')))[1]::text fp
+  from data_tables
+)
+select json_build_object(
+  'tables', (select coalesce(json_agg(json_build_object('s', s, 't', t, 'rls', rls) order by s, t), '[]') from app_tables),
+  'data', (select coalesce(json_agg(json_build_object('s', s, 't', t, 'n', n, 'fp', fp) order by s, t), '[]') from measured),
+  'migrations', (select coalesce(json_agg(version order by version), '[]') from supabase_migrations.schema_migrations),
+  'policies', (select coalesce(json_agg(json_build_object('s', schemaname, 't', tablename, 'p', policyname) order by 1), '[]')
+    from pg_policies where schemaname in ('public', 'unitools_private')),
+  'triggers', (select coalesce(json_agg(json_build_object('s', n.nspname, 't', c.relname, 'g', t.tgname) order by n.nspname, c.relname, t.tgname), '[]')
+    from pg_trigger t join pg_class c on c.oid = t.tgrelid join pg_namespace n on n.oid = c.relnamespace
+    join pg_proc p on p.oid = t.tgfoid join pg_namespace pn on pn.oid = p.pronamespace
+    where not t.tgisinternal and (n.nspname in ('public', 'unitools_private')
+      or (n.nspname = 'auth' and pn.nspname not in ('auth', 'pg_catalog', 'extensions')))),
+  'functions', (select coalesce(json_agg(json_build_object('s', n.nspname, 'f', p.proname) order by n.nspname, p.proname), '[]')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname in ('public', 'unitools_private')),
+  'table_grants', (select coalesce(json_agg(distinct jsonb_build_object('s', table_schema, 't', table_name, 'r', grantee)), '[]')
+    from information_schema.role_table_grants
+    where table_schema in ('public', 'unitools_private') and grantee in ('PUBLIC', 'anon', 'authenticated', 'service_role')),
+  -- Column-level grants that no table-level grant of the same privilege covers.
+  'column_grants', (select coalesce(json_agg(distinct jsonb_build_object('s', table_schema, 't', table_name, 'r', grantee, 'p', privilege_type)), '[]')
+    from information_schema.column_privileges cp
+    where table_schema in ('public', 'unitools_private') and grantee in ('PUBLIC', 'anon', 'authenticated', 'service_role')
+      and not exists (select 1 from information_schema.role_table_grants g
+        where g.table_schema = cp.table_schema and g.table_name = cp.table_name
+          and g.grantee = cp.grantee and g.privilege_type = cp.privilege_type)),
+  'function_grants', (select coalesce(json_agg(distinct jsonb_build_object('s', routine_schema, 'f', routine_name, 'r', grantee)), '[]')
+    from information_schema.routine_privileges
+    where routine_schema in ('public', 'unitools_private') and grantee in ('PUBLIC', 'anon', 'authenticated', 'service_role')),
+  -- Effective privileges per API role, including those inherited from PUBLIC.
+  'effective_tables', (select coalesce(json_agg(json_build_object('s', a.s, 't', a.t, 'r', r.rolname,
+      'p', (select coalesce(string_agg(x, ',' order by x), '') from unnest(array['SELECT','INSERT','UPDATE','DELETE','TRUNCATE','REFERENCES','TRIGGER']) x
+            where has_table_privilege(r.rolname, format('%I.%I', a.s, a.t), x)),
+      'c', (select coalesce(string_agg(x, ',' order by x), '') from unnest(array['SELECT','INSERT','UPDATE']) x
+            where has_any_column_privilege(r.rolname, format('%I.%I', a.s, a.t), x))) order by a.s, a.t, r.rolname), '[]')
+    from app_tables a cross join (select rolname from pg_roles where rolname in ('anon', 'authenticated', 'service_role')) r),
+  'effective_functions', (select coalesce(json_agg(json_build_object('f', n.nspname || '.' || p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ')',
+      'x', (select coalesce(string_agg(r.rolname, ',' order by r.rolname), '') from pg_roles r
+            where r.rolname in ('anon', 'authenticated', 'service_role') and has_function_privilege(r.rolname, p.oid, 'EXECUTE'))) order by 1), '[]')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname in ('public', 'unitools_private')),
+  'auth_version', (select max(version) from auth.schema_migrations),
+  'auth_state', json_build_object(
+    'sessions', (select count(*) from auth.sessions),
+    'refresh_tokens', (select count(*) from auth.refresh_tokens),
+    'one_time_tokens', (select count(*) from auth.one_time_tokens),
+    'orphan_identities', (select count(*) from auth.identities i where not exists (select 1 from auth.users u where u.id = i.user_id))),
+  'outbound_extensions', (select coalesce(json_agg(extname order by extname), '[]') from pg_extension where extname in ('pg_net', 'http', 'dblink', 'postgres_fdw'))
+) as r;
