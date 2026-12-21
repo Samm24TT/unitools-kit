@@ -60,7 +60,13 @@ select json_build_object(
     'one_time_tokens', (select count(*) from auth.one_time_tokens),
     'orphan_identities', (select count(*) from auth.identities i where not exists (select 1 from auth.users u where u.id = i.user_id))),
   -- Temporary login roles the Supabase CLI creates when it has no password.
-  'cli_login_roles', (select coalesce(json_agg(json_build_object('n', rolname, 'v', rolvaliduntil) order by rolname), '[]')
-    from pg_roles where rolname like 'cli\_login\_%'),
+  -- Any creation, re-creation (new oid), reactivation (expiry), login change or
+  -- new membership shows here. Password changes are not visible in pg_roles;
+  -- the backup catches those from the CLI's own messages instead.
+  'cli_login_roles', (select coalesce(json_agg(json_build_object('n', r.rolname, 'oid', r.oid, 'login', r.rolcanlogin,
+      'v', r.rolvaliduntil, 'conn', r.rolconnlimit,
+      'member_of', (select coalesce(json_agg(b.rolname order by b.rolname), '[]') from pg_auth_members m join pg_roles b on b.oid = m.roleid where m.member = r.oid))
+      order by r.rolname), '[]')
+    from pg_roles r where r.rolname like 'cli\_login\_%'),
   'outbound_extensions', (select coalesce(json_agg(extname order by extname), '[]') from pg_extension where extname in ('pg_net', 'http', 'dblink', 'postgres_fdw'))
 ) as r;

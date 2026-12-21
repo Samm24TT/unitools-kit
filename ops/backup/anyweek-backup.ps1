@@ -149,10 +149,14 @@ function Read-Secret([string]$Prompt) {
   finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($bstr); $secure.Dispose() }
 }
 
+# The CLI's own words when it falls back to a temporary login role in the database.
+$LoginRolePattern = 'temporary login role|Initialising login role|login role\.\.\.|cli_login_'
 function Invoke-Supabase([string[]]$Arguments, [string]$Label) {
   $env2 = @{ SUPABASE_TELEMETRY_DISABLED = "1"; DO_NOT_TRACK = "1" }
   if ($script:DbPassword) { $env2["SUPABASE_DB_PASSWORD"] = $script:DbPassword }
-  Invoke-Native -File $Node -Arguments (@($SupabaseJs) + $Arguments + @("--agent", "no", "--workdir", $script:CliWorkdir)) -Label $Label -Environment $env2 | Out-Null
+  $result = Invoke-Native -File $Node -Arguments (@($SupabaseJs) + $Arguments + @("--agent", "no", "--workdir", $script:CliWorkdir)) -Label $Label -Environment $env2
+  if ($result.Err -match $LoginRolePattern) { Fail "${Label}: the Supabase CLI used a temporary login role instead of the password. Stop and report this; do not retry." }
+  return $result
 }
 
 function Get-Catalog([string]$Label) {
@@ -273,6 +277,13 @@ try {
   if ($passphrase.Length -lt 16) { Fail "The passphrase must have at least 16 characters." }
   $script:Secrets.Add($passphrase)
 
+  # Before connecting, a dry run must show that the CLI will use the password.
+  if (-not $Fixture) {
+    $probe = Invoke-Supabase -Arguments @("db", "dump", "--remote", "--dry-run", "--debug", "-f", (Join-Path $script:CliWorkdir "dry-run.sql")) -Label "Password check (dry run)"
+    if ($probe.Err -notmatch 'Using database password from SUPABASE_DB_PASSWORD') { Fail "The Supabase CLI did not confirm that it will use the database password. Nothing was exported." }
+    Write-Step "The CLI will connect with the database password, not a temporary login role."
+  }
+
   # 5. Read-only catalog before the export.
   Write-Step "Reading the catalog (read-only)."
   $before = Get-Catalog "Catalog before export"
@@ -290,7 +301,7 @@ try {
   )
   foreach ($dump in $dumps) {
     Write-Step $dump[1]
-    Invoke-Supabase -Arguments ($dump[0] + $network) -Label $dump[1]
+    Invoke-Supabase -Arguments ($dump[0] + $network) -Label $dump[1] | Out-Null
   }
 
   # 7. Read-only catalog after the export: nothing may have changed meanwhile.
