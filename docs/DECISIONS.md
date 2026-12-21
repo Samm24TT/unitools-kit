@@ -352,14 +352,20 @@ The owner then authorized applying exactly the four approved migrations to it, w
 - Production migrations are applied from an export of the reviewed commit whose checksums are verified first, because a Windows checkout can change line endings. The target is always named explicitly, and the CLI stays linked to development.
 - Each future production migration still needs its own preflight and authorization.
 
+On December 20, 2026, the owner configured the authentication settings and Gmail SMTP, which a read-only comparison confirmed, and both email templates, and deployed the application to Vercel. The owner then confirmed invitation acceptance, sign-in and sign-out, password recovery with the old password refused, and two-account isolation in the interface. An invitation landed in spam.
+
+On December 21, 2026, retained account R's naturally finalized report on `unitools-kit-dev` matched its documented figures and stayed unchanged after a later task change. Engineering accepted the hosted finalization, metrics and immutability results. Final reports now also show when they were finalized. See the [README record](../README.md#m4-02b-execution-and-verification).
+
 These requirements stay open, and no student may be invited until they are complete:
 
-- Hosted isolation testing with two fictional accounts.
-- Authentication security settings.
-- Gmail SMTP and email template verification.
-- A backup and recovery strategy.
+- Inbox placement of invitation and recovery emails.
+- The remaining hosted authentication checks.
+- Data-level isolation between two fictional accounts and account deletion on production.
+- A backup and recovery strategy, with one export and restore test.
 - The qualified privacy review and the privacy effective date.
-- The Vercel deployment and production verification.
+- Confirmation of the remaining service details and the Next.js advisory review.
+- Deletion of account R, confirmed with read-only counts.
+- The owner's approval to go live.
 
 ## Proposed engineering decisions
 
