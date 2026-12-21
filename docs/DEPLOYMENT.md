@@ -1,6 +1,6 @@
 # Beta deployment preparation
 
-This is the M6 plan for the private beta at RM 0 per month. The production database exists and is migrated, as section 1 records. Nothing else below has been verified, and the application is not deployed. Each step needs the owner's approval, and only the owner types passwords and keys.
+This is the M6 plan for the private beta at RM 0 per month. The production database is migrated, authentication is configured and the application is deployed, as sections 1 and 2 record. Section 3 lists what must still pass before the first invitation. Each step needs the owner's approval, and only the owner types passwords and keys.
 
 ## Planned services
 
@@ -9,7 +9,7 @@ The product owner chose these on December 20, 2026. A row stays unverified until
 | Detail | Plan | Status | Check |
 | --- | --- | --- | --- |
 | `contactEmail` | `anyweek.support@gmail.com` | **Unverified** | The owner controls the mailbox, and a message from another address arrives. |
-| `domain` | `anyweek-app.vercel.app` | **Unverified** | The name is assigned to the owner's Vercel project. `anyweek.vercel.app` belongs to an unrelated app. |
+| `domain` | `anyweek-app.vercel.app` | Verified December 20, 2026 | The name is assigned to the owner's Vercel project, which serves the application there. `anyweek.vercel.app` belongs to an unrelated app. Public pages keep the mark until an application change removes it. |
 | `host` | Vercel Hobby | **Unverified** | The account exists and section 2 is complete. |
 | `dataRegion` | Separate Supabase Free project in Singapore (`ap-southeast-1`) | Verified December 20, 2026 | The project's settings show the region. Public pages keep the mark until an application change removes it. |
 | `emailProvider` | Gmail SMTP | **Unverified** | The [hosted checklist](AUTH_SETUP.md#4-hosted-verification-checklist) passes, including delivery to a real INTI address. |
@@ -19,7 +19,7 @@ The product owner chose these on December 20, 2026. A row stays unverified until
 
 - [x] The owner created the production project, `anyweek-prod`, in Singapore. `unitools-kit-dev`, its test data and account R are unchanged.
 - [x] With approval, the four migrations were applied in order and the catalog was confirmed. See the [production record](../supabase/README.md#m6-02-production-database-migration).
-- [ ] Follow the [authentication setup](AUTH_SETUP.md) in its order: settings, SMTP, then templates. Check every setting in its table against the project.
+- [x] Follow the [authentication setup](AUTH_SETUP.md) in its order: settings, SMTP, then templates. Check every setting in its table against the project. The owner configured all three on December 20, 2026. A read-only comparison that day matched the settings table, including both password-update settings, the Site URL and the single redirect URL.
 
 Do not push `supabase/config.jsonc`: it holds local defaults that are weaker than the hosted settings need to be.
 
@@ -41,6 +41,8 @@ Free projects can pause after about a week of low activity, such as a semester b
 
 5. With approval, deploy a reviewed `main` commit by hand from the Vercel Dashboard.
 
+On December 20, 2026, the owner deployed the application to production at `https://anyweek-app.vercel.app`. The first invitation then failed with "Your password could not be saved" without using the link. Read-only production logs showed that no request reached Supabase Auth, and a local reproduction gave the same message only when the Supabase variables were missing or invalid, so check both variables and redeploy after changing them. The owner's later tests passed.
+
 Hobby is for personal or non-commercial use. Charging students, now or later, needs a paid plan.
 
 ## 3. Before the first invitation
@@ -49,9 +51,10 @@ Hobby is for personal or non-commercial use. Charging students, now or later, ne
 - [ ] Every detail above is confirmed and `unconfirmed` is empty.
 - [ ] A qualified person has reviewed the privacy notice, including storage outside Malaysia, students under 18, and that Vercel's data processing agreement covers only its Pro and Enterprise plans.
 - [ ] The [Next.js advisories](https://github.com/vercel/next.js/security/advisories) list nothing newer than the installed release fixes.
-- [ ] The hosted authentication checklist passes.
-- [ ] Two fictional accounts cannot read or change each other's data.
+- [ ] The hosted authentication checklist passes. The owner confirmed invitation acceptance with password creation, sign-in and sign-out, and password recovery with the old password refused. The other items, including delivery to an INTI address, a refused direct password update and logs without tokens, are open.
+- [ ] Invitation emails reach the inbox. On December 20, 2026, a production invitation from the Gmail sender landed in spam. Unresolved.
+- [ ] Two fictional accounts cannot read or change each other's data. The owner confirmed this in the interface on production. Direct Data API requests between the accounts have not been tested.
 - [ ] Deleting a fictional account in Supabase removes its data.
-- [ ] A finalized weekly report is verified on a hosted project. A fictional production account created before Monday, December 28, 2026 reaches its first finished period that day, so account R is not needed.
+- [x] A finalized weekly report is verified on a hosted project. On December 21, 2026, retained account R's report on `unitools-kit-dev` finalized naturally, matched its documented figures and stayed unchanged after a later task change. See the [README record](../README.md#m4-02b-execution-and-verification).
 - [ ] The export decision in section 1 is made and followed once.
 - [ ] The owner approves going live. Invite one or two students first.

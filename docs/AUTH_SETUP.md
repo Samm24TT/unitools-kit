@@ -1,6 +1,6 @@
 # Invitation and password recovery setup
 
-M2-03B built the application side. Nothing below has been applied to a hosted project. Each step needs the owner, and a person other than Claude must enter passwords and keys.
+M2-03B built the application side. On December 20, 2026, the owner applied sections 1 to 3 to the production project. Section 4 is partly complete; the [deployment plan](DEPLOYMENT.md#3-before-the-first-invitation) records which checks passed. Each step needs the owner, and a person other than Claude must enter passwords and keys.
 
 ## How it works
 

@@ -50,7 +50,13 @@ export function ReportStatus({ report }: { report: Report }) {
   ) : (
     <p className="flex flex-wrap items-center gap-2">
       <Badge>Final</Badge>
-      <span>Finalized snapshot. Later task changes do not alter this report.</span>
+      <span>
+        Snapshot finalized{" "}
+        <time dateTime={report.finalizedAt}>
+          {formatInstant(report.finalizedAt, zone)}
+        </time>
+        . Later task changes do not alter this report.
+      </span>
     </p>
   );
 }

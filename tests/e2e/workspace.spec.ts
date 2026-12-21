@@ -273,6 +273,17 @@ test("the dashboard groups deadlines and ticks tasks in place", async ({ page })
   await page.getByLabel("Status").selectOption("All statuses");
   await expect(page.locator("details.completed-tasks")).toHaveCount(0);
   await expect(taskItem(page, "Fictional tonight quiz")).toBeVisible();
+  // Ticking an open task on Tasks also keeps it in the open list, by design,
+  // and it moves to Completed once the page reloads.
+  const openList = page.getByRole("list", { name: "Open tasks" });
+  await setCompleted(page, "Fictional tonight quiz", true);
+  await expect(page.getByText("Task completed.")).toBeVisible();
+  await expect(taskItem(page, "Fictional tonight quiz")).toHaveCount(1);
+  await expect(openList).toContainText("Fictional tonight quiz");
+  await expect(page.locator("details.completed-tasks")).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByText("Completed (1)")).toBeVisible();
+  await expect(openList).not.toContainText("Fictional tonight quiz");
 
   for (const title of [
     "Fictional late essay",

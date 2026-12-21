@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { formatInstant } from "../../src/lib/reports";
 
 // The fixture scripts three Kuala Lumpur periods relative to the current time:
 // an irregular 160-hour first period, a finalized week and the live week.
@@ -50,6 +51,7 @@ test("reports show live and finalized periods with historical navigation", async
   await expect(page.getByRole("heading", { name: /^Week of / })).toBeVisible();
   await expect(page.getByText("Live", { exact: true })).toBeVisible();
   await expect(page.getByText(/^In progress\. Figures update/)).toBeVisible();
+  await expect(page.getByText(/Snapshot finalized/)).toHaveCount(0);
   expect(await figures(page, "Report summary")).toEqual({
     "Tasks completed": "3",
     "Completion rate": "50%",
@@ -83,7 +85,17 @@ test("reports show live and finalized periods with historical navigation", async
   await periods(page).getByRole("link", { name: "Previous period" }).click();
   await expect(page).toHaveURL(/\/reports\?period=\d{4}-\d{2}-\d{2}T16%3A00%3A00\.000Z$/);
   await expect(page.getByText("Final", { exact: true })).toBeVisible();
-  await expect(page.getByText(/^Finalized snapshot\./)).toBeVisible();
+  // The fixture finalized the week nine hours after it ended. The time is
+  // shown in the reporting timezone, and Live periods never show one.
+  const previousStart = decodeURIComponent(
+    new URL(page.url()).searchParams.get("period")!,
+  );
+  const finalizedAt = new Date(Date.parse(previousStart) + 177 * 3600000).toISOString();
+  const finalized = page.getByText(/^Snapshot finalized /);
+  await expect(finalized).toHaveText(
+    `Snapshot finalized ${formatInstant(finalizedAt, "Asia/Kuala_Lumpur")}. Later task changes do not alter this report.`,
+  );
+  await expect(finalized.locator("time")).toHaveAttribute("datetime", finalizedAt);
   expect(await figures(page, "Report summary")).toEqual({
     "Tasks completed": "5",
     "Completion rate": "66.7%",
