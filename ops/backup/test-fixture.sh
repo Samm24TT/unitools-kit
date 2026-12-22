@@ -4,22 +4,38 @@
 #        test-fixture.sh down <container> <network>
 # The container publishes no ports and sits on an internal Docker network, so
 # only Docker (the Supabase CLI's dump container and docker exec) can reach it.
+# Both carry a label unique to the run that made them: "down" and the cleanup
+# after a failed "up" remove only resources with that label, then verify.
 set -euo pipefail
 IMAGE="public.ecr.aws/supabase/postgres:17.12.0.006"
 REPO="$(cd "$(dirname "$0")/../.." && pwd)"
 
+# Removes the containers and networks labelled with one run's id, and checks.
+remove_owned() {
+  local label="anyweek.fixture.owner=$1" ids
+  ids=$(docker ps -aq --filter "label=$label")
+  [[ -z "$ids" ]] || docker rm -f -v $ids >/dev/null 2>&1 || true
+  ids=$(docker network ls -q --filter "label=$label")
+  [[ -z "$ids" ]] || docker network rm $ids >/dev/null 2>&1 || true
+  [[ -z "$(docker ps -aq --filter "label=$label")$(docker network ls -q --filter "label=$label")" ]]
+}
+
 if [[ "${1:-}" == "down" ]]; then
-  [[ "$2" =~ ^anyweek-fixture-src-[a-z0-9]+$ && "$3" =~ ^anyweek-fixture-net-[a-z0-9]+$ ]] || { echo "refusing names"; exit 2; }
-  docker rm -f -v "$2" >/dev/null 2>&1 || true
-  docker network rm "$3" >/dev/null 2>&1 || true
-  echo "fixture removed"; exit 0
+  [[ "$2" =~ ^anyweek-fixture-src-([a-z0-9]+)$ && "$3" == "anyweek-fixture-net-${BASH_REMATCH[1]}" ]] || { echo "refusing names"; exit 2; }
+  owner=$(docker inspect -f '{{index .Config.Labels "anyweek.fixture.owner"}}' "$2" 2>/dev/null || true)
+  [[ "$owner" =~ ^[a-f0-9]{32}$ ]] || { echo "not a fixture container made by this script; left untouched"; exit 2; }
+  remove_owned "$owner" || { echo "fixture cleanup FAILED"; exit 1; }
+  echo "fixture removed and verified"; exit 0
 fi
 
 id=$(head -c 4 /dev/urandom | od -An -tx1 | tr -d ' \n')
+owner=$(head -c 16 /dev/urandom | od -An -tx1 | tr -d ' \n')
 container="anyweek-fixture-src-$id"; network="anyweek-fixture-net-$id"
 password=$(head -c 16 /dev/urandom | od -An -tx1 | tr -d ' \n')
-docker network create --internal "$network" >/dev/null
-docker run -d --name "$container" --network "$network" -e POSTGRES_PASSWORD="$password" "$IMAGE" >/dev/null
+# A failed "up" removes whatever it had created, and only that.
+trap 'status=$?; if [[ $status -ne 0 ]]; then remove_owned "$owner" && echo "fixture setup failed; its resources were removed" >&2 || echo "fixture setup failed; cleanup FAILED" >&2; fi' EXIT
+docker network create --internal --label "anyweek.fixture.owner=$owner" "$network" >/dev/null
+docker run -d --name "$container" --label "anyweek.fixture.owner=$owner" --network "$network" -e POSTGRES_PASSWORD="$password" "$IMAGE" >/dev/null
 [[ -z "$(docker port "$container")" ]] || { echo "fixture publishes ports"; exit 1; }
 for i in $(seq 1 90); do
   docker exec "$container" psql -U supabase_admin -d postgres -X -qAt -c "select 1" >/dev/null 2>&1 && break; sleep 2
@@ -33,7 +49,7 @@ pg() { docker exec -i "$container" psql -U postgres -d postgres -X -q -v ON_ERRO
 # It runs once on the internal network; no Auth server stays up, no SMTP exists.
 AUTH_IMAGE="public.ecr.aws/supabase/gotrue:v2.199.0"
 admin -c "alter role supabase_auth_admin with password '$password';"
-docker run --rm --network "$network" -e GOTRUE_DB_DRIVER=postgres \
+docker run --rm --label "anyweek.fixture.owner=$owner" --network "$network" -e GOTRUE_DB_DRIVER=postgres \
   -e "GOTRUE_DB_DATABASE_URL=postgres://supabase_auth_admin:$password@$container:5432/postgres" \
   -e API_EXTERNAL_URL=http://localhost -e GOTRUE_SITE_URL=http://localhost \
   -e GOTRUE_JWT_SECRET="$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')" \
@@ -83,4 +99,5 @@ insert into unitools_private.email_unsubscribe_tokens (token_hash, owner_id, del
 values (decode(repeat('ab', 32), 'hex'), 'f1c70000-0000-4000-8000-0000000000b2', 'f1c70000-0000-4000-8000-0000000000d1', now(), now() + interval '365 days');
 commit;
 SQL
+trap - EXIT
 echo "$container $network"

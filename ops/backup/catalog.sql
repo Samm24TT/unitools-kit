@@ -32,13 +32,14 @@ select json_build_object(
   'table_grants', (select coalesce(json_agg(distinct jsonb_build_object('s', table_schema, 't', table_name, 'r', grantee, 'p', privilege_type)), '[]')
     from information_schema.role_table_grants
     where table_schema in ('public', 'unitools_private') and grantee in ('PUBLIC', 'anon', 'authenticated', 'service_role')),
-  -- Column-level grants that no table-level grant of the same privilege covers.
-  'column_grants', (select coalesce(json_agg(distinct jsonb_build_object('s', table_schema, 't', table_name, 'r', grantee, 'p', privilege_type)), '[]')
-    from information_schema.column_privileges cp
-    where table_schema in ('public', 'unitools_private') and grantee in ('PUBLIC', 'anon', 'authenticated', 'service_role')
-      and not exists (select 1 from information_schema.role_table_grants g
-        where g.table_schema = cp.table_schema and g.table_name = cp.table_name
-          and g.grantee = cp.grantee and g.privilege_type = cp.privilege_type)),
+  -- Column-level grants, exactly: one entry per column, role and privilege, read
+  -- from the column ACLs themselves (table-level grants never appear there).
+  'column_grants', (select coalesce(json_agg(jsonb_build_object('s', n.nspname, 't', c.relname, 'c', a.attname, 'r', coalesce(g.rolname, 'PUBLIC'),
+      'p', x.privilege_type, 'o', x.is_grantable) order by n.nspname, c.relname, a.attname, coalesce(g.rolname, 'PUBLIC'), x.privilege_type), '[]')
+    from pg_attribute a join pg_class c on c.oid = a.attrelid join pg_namespace n on n.oid = c.relnamespace
+    cross join lateral aclexplode(a.attacl) x left join pg_roles g on g.oid = x.grantee
+    where a.attacl is not null and a.attnum > 0 and not a.attisdropped and n.nspname in ('public', 'unitools_private')
+      and coalesce(g.rolname, 'PUBLIC') in ('PUBLIC', 'anon', 'authenticated', 'service_role')),
   'function_grants', (select coalesce(json_agg(distinct jsonb_build_object('s', routine_schema, 'f', routine_name, 'r', grantee)), '[]')
     from information_schema.routine_privileges
     where routine_schema in ('public', 'unitools_private') and grantee in ('PUBLIC', 'anon', 'authenticated', 'service_role')),
@@ -61,8 +62,9 @@ select json_build_object(
     'orphan_identities', (select count(*) from auth.identities i where not exists (select 1 from auth.users u where u.id = i.user_id))),
   -- Temporary login roles the Supabase CLI creates when it has no password.
   -- Any creation, re-creation (new oid), reactivation (expiry), login change or
-  -- new membership shows here. Password changes are not visible in pg_roles;
-  -- the backup catches those from the CLI's own messages instead.
+  -- new membership shows here, after the fact. Password changes are not visible
+  -- in pg_roles; the backup watches for the CLI's own messages instead.
+  -- login-roles.sql runs the same query on its own, around every CLI call.
   'cli_login_roles', (select coalesce(json_agg(json_build_object('n', r.rolname, 'oid', r.oid, 'login', r.rolcanlogin,
       'v', r.rolvaliduntil, 'conn', r.rolconnlimit,
       'member_of', (select coalesce(json_agg(b.rolname order by b.rolname), '[]') from pg_auth_members m join pg_roles b on b.oid = m.roleid where m.member = r.oid))

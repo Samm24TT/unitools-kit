@@ -25,13 +25,19 @@ powershell -ExecutionPolicy Bypass -File ops\backup\anyweek-backup.ps1
 
 The script:
 
-1. Checks the tools, that the backup folder is outside the repository and OneDrive, and that BitLocker protects the drive. It stops otherwise.
+1. Checks the tools, that the backup folder is outside the repository and OneDrive, and that BitLocker protects the drive of the backup folder and of the temporary folder, in every mode, test mode included. It stops otherwise.
 2. Accepts only the anyweek-prod project reference, checked against a stored hash, rejects the development project, and asks for `anyweek-prod` to be typed.
-3. Asks privately for the database password and the passphrase. They reach only the export process, through its environment, and GnuPG, through its standard input, and are cleared even if the script fails. The CLI uses `SUPABASE_DB_PASSWORD` for the project linked in its working folder, so the script links production only in its own temporary folder; the repository stays linked to development. Without a password, the CLI would instead create or reactivate a temporary login role in the database. So before connecting, a dry run must confirm that the CLI will use the password; every export stops if the CLI reports a temporary login role; and the script compares `cli_login_*` roles before and after, including their expiry, login flag, memberships and identity, and stops on any difference. Such roles are also left out of the backup.
-4. Exports with the project's Supabase CLI, following Supabase's [Backup and Restore using the CLI](https://supabase.com/docs/guides/platform/migrating-within-supabase/backup-restore) guide: roles, schema, data, and the migration history. It also exports the `auth` schema, because AnyWeek adds a trigger to `auth.users`, which the guide says must be restored separately.
-5. Reads the catalog before and after, read-only, and stops if anything changed in between. It then checks that the export holds every table, row-level security setting, policy, trigger, function and grant with its privilege, and exactly the rows of every application, private and Auth table, including the migration history.
-6. Saves `acl.sql`. A new Supabase project grants `anon`, `authenticated` and `service_role` privileges on new tables and functions by default, and a dump never revokes them. Restored without it, anyone could call the email sender's functions. `acl.sql` removes those defaults in the application schemas and reapplies exactly the dumped privileges.
-7. Bundles the files with a manifest, encrypts the bundle, proves that it decrypts to the identical bundle and refuses a wrong passphrase, and only then deletes every plaintext file. On any failure it deletes the plaintext and keeps nothing.
+3. Asks privately for the database password and the passphrase. They reach only the export process, through its environment, and GnuPG, through its standard input, and are cleared even if the script fails. Error messages are masked: passwords, also URL-encoded, connection strings, access tokens, JWTs, emails and the project reference. The one call that runs in debug mode never prints its output, not even on failure.
+4. Keeps the CLI on the password. Without a password, or for a project other than the one linked in its working folder, the Supabase CLI creates or renews a temporary `cli_login_*` role in the database instead. The script prevents that the only way it can: it gives the CLI the password and links production in the script's own temporary folder, the setup in which the CLI uses the password. The repository stays linked to development. It then watches for the fallback in three ways. Each can only see it once the CLI has chosen it, so none of them guarantees that no role was created:
+   - The CLI is stopped the moment it announces a temporary login role. In tests with a fictitious project, that was always before its first request to Supabase.
+   - Before anything is exported, a dry run in debug mode must announce that the CLI uses the password.
+   - A read-only snapshot of the `cli_login_*` roles, taken before the first call, is compared after every CLI call that can reach the database, and once more after the export. It covers each role's identity, expiry, login flag, connection limit and memberships. A password change alone does not show in it; only the CLI's own messages reveal that.
+
+   The catalog queries use the CLI's read-only query through the Supabase Management API, which needs no database login, and are watched the same way. If any of these checks fires, the backup stops with a message to report it and not to retry. A role may by then exist or have been renewed on production, so disabling it is a production change for the owner to approve. Such roles are never included in the backup.
+5. Exports with the project's Supabase CLI, following Supabase's [Backup and Restore using the CLI](https://supabase.com/docs/guides/platform/migrating-within-supabase/backup-restore) guide: roles, schema, data, and the migration history. It also exports the `auth` schema, because AnyWeek adds a trigger to `auth.users`, which the guide says must be restored separately.
+6. Reads the catalog before and after, read-only, and stops if anything changed in between. It then checks that the export holds every table, row-level security setting, policy, trigger, function, table grant with its privilege, column grant with its exact column, and exactly the rows of every application, private and Auth table, including the migration history.
+7. Saves `acl.sql`. A new Supabase project grants `anon`, `authenticated` and `service_role` privileges on new tables and functions by default, and a dump never revokes them. Restored without it, anyone could call the email sender's functions. `acl.sql` removes those defaults in the application schemas and reapplies exactly the dumped privileges.
+8. Bundles the files with a manifest, encrypts the bundle, proves that it decrypts to the identical bundle and refuses a wrong passphrase, and only then deletes every plaintext file. On any failure it deletes the plaintext and keeps nothing. It deletes only inside the folder it created itself, refuses a folder that already exists, and checks afterwards that nothing but the encrypted file and its checksum is left. It reports success only if that check passes.
 
 The result is a unique folder, readable only by the owner, with the `.gpg` file and its `.sha256` checksum. Copy both to the USB drive.
 
@@ -41,13 +47,38 @@ The result is a unique folder, readable only by the owner, with the `.gpg` file 
 powershell -ExecutionPolicy Bypass -File ops\backup\anyweek-restore-test.ps1 -Archive <path to the .gpg file>
 ```
 
-The test builds a stand-in for a new Supabase project from official components: the Supabase Postgres image, whose Auth schema the official Auth service image (`gotrue`, the version matching production's Auth migrations) brings up to date with its `migrate` command before exiting. Both run on an internal Docker network with no published ports and no route to the internet. No Auth server stays up and no mail service exists, so nothing can send a request or an email.
+Every archive is treated as production data, whatever its file name. Before decrypting anything, the test checks that BitLocker protects the drive of the temporary folder and the drive of Docker Desktop's data disk, where the restored database lives. It accepts only the local Docker Desktop engine.
 
-It restores in the guide's order: roles, schema, `acl.sql`, the custom auth triggers, replica mode and data in one transaction, then the migration history. It purges sign-in state as below, and compares the result with the catalog recorded at backup time: row counts and content of every table, including `auth.users`, `auth.identities` and their link, triggers, policies, row-level security, functions, grants, and the effective privileges of `anon`, `authenticated` and `service_role`, including those inherited from `PUBLIC`. It also checks that only `service_role` can call the four email sender functions, that `anon` can call `unsubscribe_report_emails`, and that nothing private is reachable by `anon` or `authenticated`. The containers, network and decrypted files are always removed.
+The test builds a stand-in for a new Supabase project from official components: the Supabase Postgres image, whose Auth schema the official Auth service image (`gotrue`, the version matching production's Auth migrations) brings up to date with its `migrate` command before exiting. Both run on an internal Docker network with no published ports. No Auth server stays up and no mail service exists.
 
-On fictional data it passed every check. A control run without `acl.sql` failed exactly where expected: `anon` could call the email sender functions and reach seven public tables.
+Before any backup data is loaded, [`isolation-probe.sh`](../ops/backup/isolation-probe.sh) runs inside the database container. The test continues only if every result shows isolation:
+- a control connection inside the network succeeds, which shows the probe can connect at all;
+- the container has no default route;
+- public addresses are unreachable;
+- a public host name does not resolve.
 
-`ops/backup/test-fixture.sh` builds the fictional source database used for those tests.
+A missing tool, a failed or incomplete probe, or any unexpected result counts as inconclusive. It stops the test before the restore, as a reachable outside does.
+
+It restores in the guide's order: roles, schema, `acl.sql`, the custom auth triggers, replica mode and data in one transaction, then the migration history. It purges sign-in state as below, and compares the result with the catalog recorded at backup time:
+- row counts and content of every table, including `auth.users`, `auth.identities` and their link;
+- triggers, policies, row-level security and functions;
+- table and function grants, and column grants column by column;
+- the effective privileges of `anon`, `authenticated` and `service_role`, including those inherited from `PUBLIC`.
+
+It also checks that only `service_role` can call the four email sender functions, that `anon` can call `unsubscribe_report_emails`, and that nothing private is reachable by `anon` or `authenticated`.
+
+Every container and network the test creates carries a label unique to that run, and its temporary folder must not exist beforehand. Cleanup, which also runs on failure or Ctrl+C, removes only those, with the containers' volumes and the decrypted files. It then checks that none is left. The test passes only if every check passed and that cleanup was verified.
+
+On fictional data it passed every check. Negative tests failed safely, each leaving no resource of its own behind:
+- name collisions with an existing folder, network or container, which were left untouched;
+- failures after partial creation;
+- a network that was not internal, a missing probe tool, a failed, incomplete or broken probe, and a failed control connection, all stopped before the restore;
+- a temporary folder or Docker data disk on an unprotected drive, with archives under any name, refused before decrypting;
+- a backup whose `acl.sql` granted a different column with the same privilege, which failed on the exact column comparison.
+
+A control run without `acl.sql` failed exactly where expected: `anon` could call the email sender functions and reach seven public tables.
+
+`ops/backup/test-fixture.sh` builds the fictional source database used for those tests. It labels its own resources, and both its cleanup after a failed setup and its `down` command remove only those and verify the removal.
 
 ## Recovering production
 

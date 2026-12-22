@@ -12,9 +12,23 @@ the encrypted file decrypts to the identical bundle, and only then deletes every
 plaintext file.
 
 It prints counts, object names and results only: never passwords,
-passphrases, row contents or personal data. Passwords and the passphrase are
-read privately and cleared in a finally block, even when the script fails.
-If anything fails, it stops and deletes the plaintext it created.
+passphrases, tokens, row contents or personal data. Passwords and the
+passphrase are read privately and cleared in a finally block, even when the
+script fails. Error messages are masked, and the one debug-mode call never
+prints its output. If anything fails, it stops and deletes the plaintext it
+created. It only ever deletes inside the backup folder it created itself, and
+checks afterwards that nothing but the encrypted file and its checksum is left.
+
+Temporary login roles: given the database password and a linked project, the
+Supabase CLI uses the password. Without them it would create or renew a
+temporary cli_login_* role on the database. The script provides both, then
+watches for the fallback in three ways, all of which can only notice it once
+the CLI has chosen it: it stops the CLI the moment the CLI announces a
+temporary login role (before the CLI asks Supabase for one, in testing); a
+debug-mode dry run must announce the password before anything is exported; and
+a read-only snapshot of cli_login_* roles is compared after every CLI call. Any
+of them stops the backup with a message to report it: a role may by then have
+been created or renewed on production.
 
 Usage (Windows PowerShell 5.1, from any folder):
   powershell -ExecutionPolicy Bypass -File anyweek-backup.ps1
@@ -39,8 +53,11 @@ $ProductionUrlSha256 = "3d61ad918587c198c76569f67c32bced8f1702c561de79947bc212c7
 $Gpg = "C:\Program Files\Git\usr\bin\gpg.exe"
 $GpgConf = "C:\Program Files\Git\usr\bin\gpgconf.exe"
 $Tar = Join-Path $env:SystemRoot "System32\tar.exe"
-$Node = (Get-Command node -ErrorAction Stop).Source
-$SupabaseJs = Join-Path $Repo "node_modules\supabase\dist\supabase.js"
+# The project's pinned Supabase CLI binary, run directly rather than through its
+# npm wrapper (which only starts this binary), so it can be stopped instantly.
+$SupabaseExe = @(Resolve-Path (Join-Path $Repo "node_modules\.pnpm\@supabase+cli-windows-x64@*\node_modules\@supabase\cli-windows-x64\bin\supabase.exe") -ErrorAction SilentlyContinue | ForEach-Object { $_.Path })
+if ($SupabaseExe.Count -ne 1) { throw "Expected exactly one installed Supabase CLI binary (found $($SupabaseExe.Count)). Run pnpm install." }
+$SupabaseExe = $SupabaseExe[0]
 $Fixture = [bool]$FixtureContainer
 $DumpFiles = @("roles.sql", "schema.sql", "acl.sql", "data.sql", "history_schema.sql", "history_data.sql", "auth_schema.sql", "auth_custom.sql")
 
@@ -57,20 +74,30 @@ function Format-Arg([string]$Value) {
 $script:Secrets = New-Object System.Collections.Generic.List[string]
 function Hide([string]$Text) {
   if ($null -eq $Text) { return "" }
-  foreach ($secret in $script:Secrets) { if ($secret) { $Text = $Text.Replace($secret, "<hidden>") } }
+  foreach ($secret in $script:Secrets) {
+    if ($secret) { $Text = $Text.Replace($secret, "<hidden>").Replace([Uri]::EscapeDataString($secret), "<hidden>") }
+  }
   $Text = $Text -replace 'postgres(ql)?://[^\s"]+', '<connection>'
+  $Text = $Text -replace '(?i)\b([A-Z_]*(PASSWORD|SECRET|TOKEN|KEY|PASSPHRASE))\s*[=:]\s*[^\s"]+', '$1=<hidden>'
+  $Text = $Text -replace '(?i)\bBearer\s+[^\s"]+', 'Bearer <hidden>'
+  $Text = $Text -replace '(?i)\bAuthorization:\s+(?!Bearer <hidden>)[^\s"]+', 'Authorization: <hidden>'
+  $Text = $Text -replace 'eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+', '<jwt>'
+  $Text = $Text -replace 'sbp_[A-Za-z0-9_]+', '<token>'
   $Text = $Text -replace '[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}', '<email>'
   $Text = $Text -replace '\b[a-z]{20}\b', '<ref>'
   return $Text
 }
 
 # Runs a program without a shell. Secrets go only to the child's environment
-# or standard input. Fails on a non-zero exit, showing a masked error tail.
+# or standard input. Fails on a non-zero exit, showing a masked error tail, or
+# no output at all with -HideErrors. With -AbortPattern it reads the error
+# stream line by line and kills the process at the first matching line.
 function Invoke-Native {
   param(
     [string]$File, [string[]]$Arguments, [string]$Label,
     [hashtable]$Environment = @{}, [string]$InputText,
-    [string]$WorkingDirectory = $Repo, [switch]$HashOutput, [switch]$AllowFailure
+    [string]$WorkingDirectory = $Repo, [switch]$HashOutput, [switch]$AllowFailure,
+    [string]$AbortPattern, [switch]$HideErrors
   )
   $psi = New-Object System.Diagnostics.ProcessStartInfo
   $psi.FileName = $File
@@ -83,6 +110,26 @@ function Invoke-Native {
   $psi.WorkingDirectory = $WorkingDirectory
   foreach ($key in $Environment.Keys) { $psi.EnvironmentVariables[$key] = $Environment[$key] }
   $process = [System.Diagnostics.Process]::Start($psi)
+  $aborted = $false
+  if ($AbortPattern) {
+    $outTask = $process.StandardOutput.ReadToEndAsync()
+    if ($InputText) { $process.StandardInput.Write($InputText) }
+    $process.StandardInput.Close()
+    $lines = New-Object System.Text.StringBuilder
+    while ($null -ne ($line = $process.StandardError.ReadLine())) {
+      [void]$lines.AppendLine($line)
+      if ($line -match $AbortPattern) { $aborted = $true; try { $process.Kill() } catch { }; break }
+    }
+    if ($aborted) { [void]$lines.Append($process.StandardError.ReadToEnd()) }
+    $process.WaitForExit()
+    $code = $process.ExitCode; $stdout = $outTask.Result; $stderr = $lines.ToString()
+    $process.Dispose()
+    if ($code -ne 0 -and -not $AllowFailure) {
+      if ($HideErrors) { Fail "$Label failed (exit $code); its output is not shown because it ran in debug mode." }
+      Fail "$Label failed (exit $code): $(((Hide $stderr).Trim() -split "`n" | Select-Object -Last 3) -join ' | ')"
+    }
+    return [pscustomobject]@{ Out = $stdout; Err = $stderr; Code = $code; Aborted = $aborted }
+  }
   $errTask = $process.StandardError.ReadToEndAsync()
   $hash = $null; $outTask = $null; $stdout = $null
   if (-not $HashOutput) { $outTask = $process.StandardOutput.ReadToEndAsync() }
@@ -100,11 +147,12 @@ function Invoke-Native {
   $code = $process.ExitCode
   $process.Dispose()
   if ($code -ne 0 -and -not $AllowFailure) {
+    if ($HideErrors) { Fail "$Label failed (exit $code); its output is not shown." }
     $tail = (Hide $stderr).Trim() -split "`n" | Select-Object -Last 3
     Fail "$Label failed (exit $code): $($tail -join ' | ')"
   }
   if ($HashOutput) { return [pscustomobject]@{ Hash = $hash; Err = $stderr; Code = $code } }
-  return [pscustomobject]@{ Out = $stdout; Err = $stderr; Code = $code }
+  return [pscustomobject]@{ Out = $stdout; Err = $stderr; Code = $code; Aborted = $false }
 }
 
 function Get-FileSha256([string]$Path) { (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToLowerInvariant() }
@@ -151,29 +199,48 @@ function Read-Secret([string]$Prompt) {
 
 # The CLI's own words when it falls back to a temporary login role in the database.
 $LoginRolePattern = 'temporary login role|Initialising login role|login role\.\.\.|cli_login_'
-function Invoke-Supabase([string[]]$Arguments, [string]$Label) {
-  $env2 = @{ SUPABASE_TELEMETRY_DISABLED = "1"; DO_NOT_TRACK = "1" }
-  if ($script:DbPassword) { $env2["SUPABASE_DB_PASSWORD"] = $script:DbPassword }
-  $result = Invoke-Native -File $Node -Arguments (@($SupabaseJs) + $Arguments + @("--agent", "no", "--workdir", $script:CliWorkdir)) -Label $Label -Environment $env2
-  if ($result.Err -match $LoginRolePattern) { Fail "${Label}: the Supabase CLI used a temporary login role instead of the password. Stop and report this; do not retry." }
-  return $result
-}
+$LoginRoleStop = "Stop and report this; do not retry. A temporary cli_login_* role may now exist or have been renewed on production, so it has to be disabled there."
 
-function Get-Catalog([string]$Label) {
-  $sqlPath = Join-Path $Here "catalog.sql"
+# Runs a read-only SQL file and returns its single JSON value. Fixture mode uses
+# psql in the fixture container; production uses the CLI's read-only query
+# through the Supabase Management API, which needs no database login (and is
+# watched for the login-role fallback all the same).
+function Invoke-ReadOnlyQuery([string]$SqlFile, [string]$Label) {
+  $sqlPath = Join-Path $Here $SqlFile
   if ($Fixture) {
     $result = Invoke-Native -File "docker" -Arguments @("exec", "-i", $FixtureContainer, "psql", "-U", "postgres", "-d", "postgres", "-X", "-qAt", "-v", "ON_ERROR_STOP=1") -InputText ([IO.File]::ReadAllText($sqlPath)) -Label $Label
-    $json = $result.Out.Trim()
-  } else {
-    $env2 = @{ SUPABASE_TELEMETRY_DISABLED = "1"; DO_NOT_TRACK = "1" }
-    $result = Invoke-Native -File $Node -Arguments @($SupabaseJs, "db", "query", "--read-only", "--remote=$($script:ProjectRef)", "-f", $sqlPath, "--output-format", "json", "--agent", "no", "--workdir", $script:CliWorkdir) -Environment $env2 -Label $Label
-    $text = $result.Out
-    $start = $text.IndexOf("["); $end = $text.LastIndexOf("]")
-    if ($start -lt 0 -or $end -le $start) { Fail "$Label returned no JSON." }
-    $rows = ConvertFrom-Json $text.Substring($start, $end - $start + 1)
-    return @($rows)[0].r
+    return ConvertFrom-Json $result.Out.Trim()
   }
-  return ConvertFrom-Json $json
+  $env2 = @{ SUPABASE_TELEMETRY_DISABLED = "1"; DO_NOT_TRACK = "1" }
+  $result = Invoke-Native -File $SupabaseExe -Arguments @("db", "query", "--read-only", "--remote=$($script:ProjectRef)", "-f", $sqlPath, "--output-format", "json", "--agent", "no", "--workdir", $script:CliWorkdir) -Environment $env2 -Label $Label -AbortPattern $LoginRolePattern
+  if ($result.Aborted -or $result.Err -match $LoginRolePattern) { Fail "${Label}: the Supabase CLI announced a temporary login role. $LoginRoleStop" }
+  $text = $result.Out
+  $start = $text.IndexOf("["); $end = $text.LastIndexOf("]")
+  if ($start -lt 0 -or $end -le $start) { Fail "$Label returned no JSON." }
+  $rows = ConvertFrom-Json $text.Substring($start, $end - $start + 1)
+  return @($rows)[0].r
+}
+function Get-Catalog([string]$Label) { return Invoke-ReadOnlyQuery "catalog.sql" $Label }
+function Get-LoginRoles([string]$Label) { return (ConvertTo-Json @((Invoke-ReadOnlyQuery "login-roles.sql" $Label).cli_login_roles) -Depth 4 -Compress) }
+
+# Runs one CLI command that can reach the database. The CLI is stopped at the
+# first sign of the login-role fallback; afterwards, whatever happened, the
+# cli_login_* roles must still match the snapshot taken before the first call.
+function Invoke-Supabase([string[]]$Arguments, [string]$Label, [switch]$HideErrors) {
+  $env2 = @{ SUPABASE_TELEMETRY_DISABLED = "1"; DO_NOT_TRACK = "1" }
+  if ($script:DbPassword) { $env2["SUPABASE_DB_PASSWORD"] = $script:DbPassword }
+  $result = Invoke-Native -File $SupabaseExe -Arguments ($Arguments + @("--agent", "no", "--workdir", $script:CliWorkdir)) -Label $Label -Environment $env2 -AbortPattern $LoginRolePattern -HideErrors:$HideErrors -AllowFailure
+  if ($result.Aborted -or $result.Err -match $LoginRolePattern) {
+    Fail "${Label}: the Supabase CLI announced that it would use a temporary login role instead of the password, and was stopped at once. $LoginRoleStop"
+  }
+  if ((Get-LoginRoles "$Label (login-role check)") -ne $script:LoginRoles) {
+    Fail "${Label}: a temporary cli_login_* role was created, renewed or changed in the database during this step. This was detected afterwards. $LoginRoleStop"
+  }
+  if ($result.Code -ne 0) {
+    if ($HideErrors) { Fail "$Label failed (exit $($result.Code)); its output is not shown because it ran in debug mode." }
+    Fail "$Label failed (exit $($result.Code)): $(((Hide $result.Err).Trim() -split "`n" | Select-Object -Last 3) -join ' | ')"
+  }
+  return $result
 }
 
 function Q([string]$Name) { '"?' + [regex]::Escape($Name) + '"?' }
@@ -202,22 +269,21 @@ $script:DbPassword = $null
 $passphrase = $null
 $script:ProjectRef = $null
 $folder = $null
+$folderCreated = $false
 $gnupgHome = $null
 $completed = $false
+$cleanupVerified = $false
+$script:LoginRoles = $null
 try {
   Write-Host "AnyWeek backup$(if ($Fixture) { ' (TEST MODE: local fixture container)' })"
   # 1. Tools and disk protection.
-  foreach ($tool in @($Gpg, $GpgConf, $Tar, $SupabaseJs, (Join-Path $Here "catalog.sql"))) {
+  foreach ($tool in @($Gpg, $GpgConf, $Tar, $SupabaseExe, (Join-Path $Here "catalog.sql"), (Join-Path $Here "login-roles.sql"))) {
     if (-not (Test-Path -LiteralPath $tool)) { Fail "Missing: $tool" }
   }
   Invoke-Native -File "docker" -Arguments @("info", "--format", "{{.ServerVersion}}") -Label "Docker check (is Docker Desktop running and unpaused?)" | Out-Null
   Assert-OutsideSyncAndRepo $BackupRoot
-  foreach ($path in @($BackupRoot, $env:TEMP)) {
-    if ($Fixture) {
-      # Fictional data only: report the disk check without enforcing it.
-      try { Assert-DriveProtected $path } catch { Write-Step "TEST MODE, not enforced for fictional data: $($_.Exception.Message)" }
-    } else { Assert-DriveProtected $path }
-  }
+  # Enforced in every mode, test mode included.
+  foreach ($path in @($BackupRoot, $env:TEMP)) { Assert-DriveProtected $path }
 
   # 2. Target, confirmed before any credential is requested.
   if ($Fixture) {
@@ -246,8 +312,9 @@ try {
   $suffix = -join ((1..6) | ForEach-Object { "{0:x}" -f (Get-Random -Maximum 16) })
   $name = "anyweek-$(if ($Fixture) { 'fixture' } else { 'prod' })-$stamp-$suffix"
   $folder = Join-Path $BackupRoot $name
-  if (Test-Path -LiteralPath $folder) { Fail "The backup folder already exists." }
+  if (Test-Path -LiteralPath $folder) { Fail "The backup folder already exists; it was not created by this run and is left untouched." }
   New-Item -ItemType Directory -Path $folder | Out-Null
+  $folderCreated = $true
   Invoke-Native -File "icacls.exe" -Arguments @($folder, "/inheritance:r", "/grant:r", "$($env:USERDOMAIN)\$($env:USERNAME):(OI)(CI)F") -Label "Folder permissions" | Out-Null
   $script:CliWorkdir = Join-Path $folder "cli"
   New-Item -ItemType Directory -Path (Join-Path $script:CliWorkdir "supabase\.temp") | Out-Null
@@ -277,11 +344,18 @@ try {
   if ($passphrase.Length -lt 16) { Fail "The passphrase must have at least 16 characters." }
   $script:Secrets.Add($passphrase)
 
-  # Before connecting, a dry run must show that the CLI will use the password.
+  # Snapshot of cli_login_* roles before the first CLI call that can reach the database.
+  $script:LoginRoles = Get-LoginRoles "Login-role snapshot"
+  $recorded = ConvertFrom-Json $script:LoginRoles
+  Write-Step "Temporary login roles recorded before any export: $($recorded.Count)."
+
+  # Before exporting, a dry run must show that the CLI chose the password. Its
+  # debug output is only searched, never printed.
   if (-not $Fixture) {
-    $probe = Invoke-Supabase -Arguments @("db", "dump", "--remote", "--dry-run", "--debug", "-f", (Join-Path $script:CliWorkdir "dry-run.sql")) -Label "Password check (dry run)"
+    $probe = Invoke-Supabase -Arguments @("db", "dump", "--remote", "--dry-run", "--debug", "-f", (Join-Path $script:CliWorkdir "dry-run.sql")) -Label "Password check (dry run)" -HideErrors
     if ($probe.Err -notmatch 'Using database password from SUPABASE_DB_PASSWORD') { Fail "The Supabase CLI did not confirm that it will use the database password. Nothing was exported." }
-    Write-Step "The CLI will connect with the database password, not a temporary login role."
+    $probe = $null
+    Write-Step "The CLI chose the database password, not a temporary login role."
   }
 
   # 5. Read-only catalog before the export.
@@ -306,8 +380,8 @@ try {
 
   # 7. Read-only catalog after the export: nothing may have changed meanwhile.
   $after = Get-Catalog "Catalog after export"
-  if ((ConvertTo-Json @($before.cli_login_roles) -Depth 3 -Compress) -ne (ConvertTo-Json @($after.cli_login_roles) -Depth 3 -Compress)) {
-    Fail "The Supabase CLI created or renewed a temporary login role during the export. Stop and report this; do not retry."
+  if ((ConvertTo-Json @($after.cli_login_roles) -Depth 4 -Compress) -ne $script:LoginRoles) {
+    Fail "A temporary cli_login_* role was created, renewed or changed during the export. This was detected afterwards. $LoginRoleStop"
   }
   if ((ConvertTo-Json $before.data -Depth 5 -Compress) -ne (ConvertTo-Json $after.data -Depth 5 -Compress)) {
     Fail "Data changed during the export. Run the backup again when nobody is using AnyWeek."
@@ -378,8 +452,9 @@ try {
   Add-Check "Table grants" $grants.Count ($grants.Count - $missing.Count) $missing
 
   $columnGrants = @($before.column_grants)
-  $missing = @($columnGrants | Where-Object { $schema -notmatch ('GRANT [^;]*\b' + $_.p + '\s*\([^)]*\)[^;]* ON TABLE ' + (Q $_.s) + '\.' + (Q $_.t) + ' TO ' + (Q $_.r) + ';') } | ForEach-Object { "$($_.p) on $($_.s).$($_.t) to $($_.r)" })
-  Add-Check "Column grants" $columnGrants.Count ($columnGrants.Count - $missing.Count) $missing
+  # Each column-level grant, by its exact column.
+  $missing = @($columnGrants | Where-Object { $schema -notmatch ('GRANT [^;]*\b' + $_.p + '\s*\((?:[^)]*,\s*)?' + (Q $_.c) + '\s*(?:,[^)]*)?\)[^;]* ON TABLE ' + (Q $_.s) + '\.' + (Q $_.t) + ' TO ' + (Q $_.r) + ';') } | ForEach-Object { "$($_.p)($($_.c)) on $($_.s).$($_.t) to $($_.r)" })
+  Add-Check "Column grants (exact columns)" $columnGrants.Count ($columnGrants.Count - $missing.Count) $missing
 
   $functionGrants = @($before.function_grants)
   $missing = @($functionGrants | Where-Object { $schema -notmatch ('GRANT [^;]* ON FUNCTION ' + (Q $_.s) + '\.' + (Q $_.f) + '\([^;]*\) TO ' + (Q $_.r) + ';') } | ForEach-Object { "$($_.s).$($_.f) to $($_.r)" })
@@ -444,26 +519,36 @@ try {
   $encryptedSha = Get-FileSha256 $encrypted
   [IO.File]::WriteAllText("$encrypted.sha256", "$encryptedSha  $(Split-Path -Leaf $encrypted)`n")
   $completed = $true
+} catch {
+  Write-Host ("Error: " + (Hide $_.Exception.Message))
 } finally {
   $script:DbPassword = $null
   $passphrase = $null
-  if ($gnupgHome -and (Test-Path -LiteralPath $gnupgHome)) {
-    Invoke-Native -File $GpgConf -Arguments @("--homedir", $gnupgHome, "--kill", "all") -AllowFailure -Label "Stop gpg-agent" | Out-Null
-  }
-  if ($folder -and (Test-Path -LiteralPath $folder)) {
-    Get-ChildItem -LiteralPath $folder -Force | Where-Object { -not ($completed -and $_.Name -like "*.tar.gz.gpg*") } | Remove-Item -Recurse -Force
-    $left = @(Get-ChildItem -LiteralPath $folder -Force | ForEach-Object { $_.Name })
-    if (-not $completed) {
-      if ($left.Count -eq 0) { Remove-Item -LiteralPath $folder -Force }
-      Write-Host "FAILED. Plaintext files were deleted. Nothing was kept."
+  # Deletes only inside the folder this run created, then checks what is left.
+  if ($folderCreated) {
+    if ($gnupgHome -and (Test-Path -LiteralPath $gnupgHome)) {
+      Invoke-Native -File $GpgConf -Arguments @("--homedir", $gnupgHome, "--kill", "all") -AllowFailure -Label "Stop gpg-agent" | Out-Null
     }
-  }
+    $keep = @()
+    if ($completed) { $keep = @("$name.tar.gz.gpg", "$name.tar.gz.gpg.sha256") }
+    Get-ChildItem -LiteralPath $folder -Force | Where-Object { $_.Name -notin $keep } | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
+    if (-not $completed) { Remove-Item -LiteralPath $folder -Force -ErrorAction SilentlyContinue }
+    $left = @(); if (Test-Path -LiteralPath $folder) { $left = @(Get-ChildItem -LiteralPath $folder -Force | ForEach-Object { $_.Name }) }
+    if ($completed) { $cleanupVerified = ((@($left | Sort-Object) -join "|") -eq (@($keep | Sort-Object) -join "|")) }
+    else { $cleanupVerified = -not (Test-Path -LiteralPath $folder) }
+    if ($cleanupVerified) { Write-Host "Cleanup verified: no plaintext file is left." }
+    else { Write-Host "Cleanup FAILED: plaintext may remain in $folder. Delete that folder." }
+  } else { $cleanupVerified = $true }
   $script:Secrets.Clear()
   [GC]::Collect()
+  if ($completed -and $cleanupVerified) {
+    Write-Host ""
+    Write-Host "Backup complete."
+    foreach ($item in (Get-ChildItem -LiteralPath $folder -Force)) { Write-Host ("  {0}  ({1:N0} bytes)" -f $item.FullName, $item.Length) }
+    Write-Host "Next: copy the .gpg file and its .sha256 to the offline USB drive. Keep the passphrase in your password manager."
+  } else {
+    Write-Host "BACKUP FAILED. Nothing was kept."
+  }
 }
-
-$final = Get-ChildItem -LiteralPath $folder -Force
-Write-Host ""
-Write-Host "Backup complete."
-foreach ($item in $final) { Write-Host ("  {0}  ({1:N0} bytes)" -f $item.FullName, $item.Length) }
-Write-Host "Next: copy the .gpg file and its .sha256 to the offline USB drive. Keep the passphrase in your password manager."
+if ($completed -and $cleanupVerified) { exit 0 }
+exit 1

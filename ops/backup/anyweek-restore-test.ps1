@@ -5,9 +5,20 @@ Decrypts an AnyWeek backup into a private temporary folder and restores it into
 a disposable environment built like a new Supabase project from official
 Supabase components: the Supabase Postgres image, with its Auth schema brought
 to the backup's level by the official Auth service image (GoTrue) running its
-own "migrate" command once and exiting. Both run on an internal Docker network:
-no published ports, no route to the internet, no Auth server left running and
-no SMTP, so nothing can send a request or an email.
+own "migrate" command once and exiting. Both run on an internal Docker network
+with no published ports, no Auth server left running and no SMTP.
+
+Every backup is treated as production data, whatever its file name: the drive
+holding the temporary folder and the drive holding Docker Desktop's data disk
+(where the restored database lives) must both be protected by BitLocker, or the
+test stops before decrypting anything.
+
+Before any backup data is loaded, isolation-probe.sh runs inside the database
+container and must prove that it can reach nothing outside the internal
+network: no default route, public addresses unreachable, public names not
+resolvable, while a control connection inside the network succeeds. Anything
+else, including a missing tool or an unexpected probe failure, stops the test
+before the restore.
 
 Restore order follows Supabase's "Backup and Restore using the CLI" guide:
 roles, schema, exact privileges (acl.sql), custom auth triggers, SET
@@ -16,21 +27,31 @@ migration history. It then applies the recovery runbook's purge of sessions,
 refresh tokens and one-time tokens, and compares the result with the catalog
 recorded at backup time: every row count and content fingerprint (including
 auth.users and auth.identities and their link), the migration history,
-triggers, policies, RLS, functions, grants, and the effective privileges of
-anon, authenticated and service_role, including those inherited from PUBLIC.
+triggers, policies, RLS, functions, table grants, column grants column by
+column, function grants, and the effective privileges of anon, authenticated
+and service_role, including those inherited from PUBLIC.
 
-It prints counts, object names and PASS/FAIL only, never row contents. The
-containers, network, volume and every decrypted file are removed afterwards,
-also on failure.
+Resources: every container and network this run creates carries a label with a
+value unique to this execution, and the temporary folder must not exist
+beforehand. Cleanup removes only those, also on failure or Ctrl+C, then checks
+that none is left. The test passes only if every check passed and the cleanup
+was verified.
+
+It prints counts, object names and PASS/FAIL only, never row contents.
 
 Usage (Windows PowerShell 5.1):
   powershell -ExecutionPolicy Bypass -File anyweek-restore-test.ps1 -Archive <path to .tar.gz.gpg>
+Test options: -RunId <8 hex> fixes the resource names (to test name
+collisions); -PassphraseFromEnvironment reads ANYWEEK_FIXTURE_PASSPHRASE for
+unattended runs.
 #>
 [CmdletBinding()]
 param(
   [Parameter(Mandatory = $true)][string]$Archive,
   [string]$Image = "public.ecr.aws/supabase/postgres:17.12.0.006",
-  [string]$AuthImage = "public.ecr.aws/supabase/gotrue:v2.199.0"
+  [string]$AuthImage = "public.ecr.aws/supabase/gotrue:v2.199.0",
+  [ValidatePattern('^[a-f0-9]{8}$')][string]$RunId,
+  [switch]$PassphraseFromEnvironment
 )
 Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
@@ -49,6 +70,10 @@ function Format-Arg([string]$Value) {
 }
 function Hide([string]$Text) {
   if ($null -eq $Text) { return "" }
+  $Text = $Text -replace 'postgres(ql)?://[^\s"]+', '<connection>'
+  $Text = $Text -replace '(?i)\b([A-Z_]*(PASSWORD|SECRET|TOKEN|KEY|PASSPHRASE))\s*[=:]\s*[^\s"]+', '$1=<hidden>'
+  $Text = $Text -replace 'eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+', '<jwt>'
+  $Text = $Text -replace 'sbp_[A-Za-z0-9_]+', '<token>'
   return ($Text -replace '[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}', '<email>')
 }
 function Invoke-Native {
@@ -72,11 +97,13 @@ function Invoke-Native {
   $process.Dispose()
   if ($code -ne 0 -and -not $AllowFailure) {
     # psql errors can quote a failing row; show only the error lines, without details.
-    $lines = (Hide $stderr) -split "`n" | Where-Object { $_ -match 'ERROR|FATAL|error|fatal' } | ForEach-Object { ($_ -replace 'DETAIL:.*', 'DETAIL: <hidden>') -replace 'postgres://[^\s"]+', '<connection>' } | Select-Object -First 3
+    $lines = (Hide $stderr) -split "`n" | Where-Object { $_ -match 'ERROR|FATAL|error|fatal' } | ForEach-Object { $_ -replace 'DETAIL:.*', 'DETAIL: <hidden>' } | Select-Object -First 3
     Fail "$Label failed (exit $code): $($lines -join ' | ')"
   }
   return [pscustomobject]@{ Out = $stdout; Err = $stderr; Code = $code }
 }
+# The first error line of a failed Docker command, masked, for a failure message.
+function Get-DockerError($Result) { (@((Hide $Result.Err) -split "`r?`n" | Where-Object { $_.Trim() }) + @("no error output"))[0].Trim() }
 function Get-FileSha256([string]$Path) { (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToLowerInvariant() }
 function New-RandomHex([int]$Length) { -join ((1..$Length) | ForEach-Object { "{0:x}" -f (Get-Random -Maximum 16) }) }
 function Read-Secret([string]$Prompt) {
@@ -85,60 +112,157 @@ function Read-Secret([string]$Prompt) {
   try { return [Runtime.InteropServices.Marshal]::PtrToStringBSTR($bstr) }
   finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($bstr); $secure.Dispose() }
 }
-function Assert-DriveProtected([string]$Path) {
+function Assert-DriveProtected([string]$Path, [string]$What) {
   $drive = [System.IO.Path]::GetPathRoot([System.IO.Path]::GetFullPath($Path)).TrimEnd("\")
   try {
     $volume = Get-BitLockerVolume -MountPoint $drive -ErrorAction Stop
-    if ("$($volume.ProtectionStatus)" -eq "On") { return }
-    Fail "$drive is not protected by BitLocker."
+    if ("$($volume.ProtectionStatus)" -eq "On") { Write-Step "$What ($drive) is protected by BitLocker."; return }
+    Fail "$What ($drive) is not protected by BitLocker. Nothing was decrypted."
   } catch [System.InvalidOperationException] { throw }
   catch {
     $state = (New-Object -ComObject Shell.Application).NameSpace("$drive\").Self.ExtendedProperty("System.Volume.BitLockerProtection")
-    if ("$state" -ne "1") { Fail "$drive protection could not be confirmed (state $state; 1 means on). Run as administrator or check 'manage-bde -status $drive'." }
+    if ("$state" -eq "1") { Write-Step "$What ($drive) is protected by BitLocker or Device Encryption."; return }
+    Fail "$What ($drive): protection could not be confirmed (state $state; 1 means on). Nothing was decrypted. Run as administrator or check 'manage-bde -status $drive'."
   }
 }
+# The restored database lives in Docker Desktop's data disk, so its drive must
+# be protected too. Only the local Docker Desktop engine is accepted.
+function Get-DockerDataPath {
+  if ($env:DOCKER_HOST) { Fail "DOCKER_HOST is set. The restore runs only on the local Docker Desktop engine." }
+  $os = (Invoke-Native -File "docker" -Arguments @("info", "--format", "{{.OperatingSystem}}") -Label "Docker engine check").Out.Trim()
+  if ($os -notmatch 'Docker Desktop') { Fail "The restore runs only on the local Docker Desktop engine (this engine reports '$os')." }
+  $path = Join-Path $env:LOCALAPPDATA "Docker\wsl"
+  $settings = Join-Path $env:APPDATA "Docker\settings-store.json"
+  if (Test-Path -LiteralPath $settings) {
+    $json = Get-Content -Raw -LiteralPath $settings | ConvertFrom-Json
+    foreach ($name in @("CustomWslDistroDir", "DataFolder")) {
+      $property = $json.PSObject.Properties[$name]
+      if ($property -and "$($property.Value)") { $path = "$($property.Value)" }
+    }
+  }
+  if (-not (Test-Path -LiteralPath $path)) { Fail "Docker Desktop's data disk could not be located, so its protection cannot be checked." }
+  return $path
+}
 function Invoke-Psql([string]$User, [string]$Label, [string]$InputFile, [string]$InputText, [switch]$Tuples, [switch]$Transaction) {
-  $args2 = @("exec", "-i", $script:Db, "psql", "-X", "-v", "ON_ERROR_STOP=1", "-U", $User, "-d", "postgres")
+  $args2 = @("exec", "-i", $script:DbId, "psql", "-X", "-v", "ON_ERROR_STOP=1", "-U", $User, "-d", "postgres")
   if ($Tuples) { $args2 += "-qAt" } else { $args2 += "-q" }
   if ($Transaction) { $args2 += "--single-transaction" }
   if ($InputFile) { return Invoke-Native -File "docker" -Arguments $args2 -InputFile $InputFile -Label $Label }
   return Invoke-Native -File "docker" -Arguments $args2 -InputText $InputText -Label $Label
 }
 
-$work = $null; $script:Db = $null; $network = $null; $passphrase = $null; $gnupgHome = $null
+# Decides from the probe's facts. Only a complete, expected set of facts that all
+# show isolation counts as BLOCKED; anything else is REACHABLE or INCONCLUSIVE.
+function Get-IsolationVerdict($Probe) {
+  $verdict = { param($v, $why) [pscustomobject]@{ Verdict = $v; Reason = $why } }
+  if ($Probe.Code -ne 0) { return & $verdict "INCONCLUSIVE" "the probe failed (exit $($Probe.Code))" }
+  $facts = @{}
+  foreach ($line in ($Probe.Out -split "`r?`n" | ForEach-Object { $_.Trim() } | Where-Object { $_ })) {
+    if ($line -notmatch '^([A-Z0-9_]+)=([A-Za-z0-9:_.-]+)$') { return & $verdict "INCONCLUSIVE" "unexpected probe output" }
+    if ($facts.ContainsKey($Matches[1])) { return & $verdict "INCONCLUSIVE" "repeated probe fact $($Matches[1])" }
+    $facts[$Matches[1]] = $Matches[2]
+  }
+  if (-not $facts.ContainsKey("TOOLS")) { return & $verdict "INCONCLUSIVE" "no probe output" }
+  if ($facts["TOOLS"] -ne "ok") { return & $verdict "INCONCLUSIVE" "probe tool $($facts['TOOLS'])" }
+  $tcpKeys = @("TCP_IPV4_A", "TCP_IPV4_B", "TCP_IPV6")
+  $missing = @(@("CONTROL", "ROUTE4", "ROUTE6", "DNS") + $tcpKeys | Where-Object { -not $facts.ContainsKey($_) })
+  if ($missing.Count) { return & $verdict "INCONCLUSIVE" "missing probe facts: $($missing -join ', ')" }
+  $script:IsolationFacts = (@("CONTROL", "ROUTE4", "ROUTE6") + $tcpKeys + @("DNS") | ForEach-Object { "$_=$($facts[$_])" }) -join " "
+  $reached = @($tcpKeys | Where-Object { $facts[$_] -in @("OPEN", "REFUSED") })
+  if ($facts["DNS"] -eq "RESOLVED") { $reached += "DNS" }
+  if ($facts["ROUTE4"] -eq "DEFAULT") { $reached += "ROUTE4" }
+  if ($facts["ROUTE6"] -eq "DEFAULT") { $reached += "ROUTE6" }
+  if ($reached.Count) { return & $verdict "REACHABLE" "outside reachable: $($reached -join ', ')" }
+  if ($facts["CONTROL"] -ne "OPEN") { return & $verdict "INCONCLUSIVE" "the control connection failed ($($facts['CONTROL'])), so a blocked result would prove nothing" }
+  if ($facts["ROUTE4"] -ne "NONE" -or $facts["ROUTE6"] -notin @("NONE", "ABSENT")) { return & $verdict "INCONCLUSIVE" "routing table unreadable" }
+  $unclear = @($tcpKeys | Where-Object { $facts[$_] -notin @("UNREACHABLE", "TIMEOUT") })
+  if ($unclear.Count -or $facts["DNS"] -notin @("NOT_FOUND", "TIMEOUT")) { return & $verdict "INCONCLUSIVE" "unexpected connection or lookup result" }
+  return & $verdict "BLOCKED" ""
+}
+
+# Removes only what this execution created: containers and networks carrying
+# this run's owner label (with the containers' volumes), and the temporary
+# folder if this run created it. Returns what could not be removed or verified.
+function Invoke-Cleanup {
+  $left = New-Object System.Collections.Generic.List[string]
+  $filter = "label=$script:OwnerLabel"
+  $listed = Invoke-Native -File "docker" -Arguments @("ps", "-aq", "--filter", $filter) -AllowFailure -Label "List containers"
+  if ($listed.Code -ne 0) { $left.Add("containers (Docker did not answer)") }
+  $volumes = @()
+  foreach ($id in @($listed.Out -split "`r?`n" | Where-Object { $_.Trim() })) {
+    $mounts = Invoke-Native -File "docker" -Arguments @("inspect", "-f", "{{range .Mounts}}{{if eq .Type `"volume`"}}{{.Name}} {{end}}{{end}}", $id.Trim()) -AllowFailure -Label "Inspect container"
+    $volumes += @($mounts.Out -split '\s+' | Where-Object { $_ })
+    Invoke-Native -File "docker" -Arguments @("rm", "-f", "-v", $id.Trim()) -AllowFailure -Label "Remove container" | Out-Null
+  }
+  $networks = Invoke-Native -File "docker" -Arguments @("network", "ls", "-q", "--filter", $filter) -AllowFailure -Label "List networks"
+  if ($networks.Code -ne 0) { $left.Add("networks (Docker did not answer)") }
+  foreach ($id in @($networks.Out -split "`r?`n" | Where-Object { $_.Trim() })) {
+    Invoke-Native -File "docker" -Arguments @("network", "rm", $id.Trim()) -AllowFailure -Label "Remove network" | Out-Null
+  }
+  # Verify.
+  if ($listed.Code -eq 0) {
+    $again = Invoke-Native -File "docker" -Arguments @("ps", "-aq", "--filter", $filter) -AllowFailure -Label "Verify containers"
+    if ($again.Code -ne 0 -or $again.Out.Trim()) { $left.Add("container(s)") }
+  }
+  if ($networks.Code -eq 0) {
+    $again = Invoke-Native -File "docker" -Arguments @("network", "ls", "-q", "--filter", $filter) -AllowFailure -Label "Verify networks"
+    if ($again.Code -ne 0 -or $again.Out.Trim()) { $left.Add("network(s)") }
+  }
+  foreach ($volume in $volumes) {
+    if ((Invoke-Native -File "docker" -Arguments @("volume", "inspect", $volume) -AllowFailure -Label "Verify volume").Code -eq 0) {
+      Invoke-Native -File "docker" -Arguments @("volume", "rm", $volume) -AllowFailure -Label "Remove volume" | Out-Null
+      if ((Invoke-Native -File "docker" -Arguments @("volume", "inspect", $volume) -AllowFailure -Label "Verify volume").Code -eq 0) { $left.Add("volume") }
+    }
+  }
+  if ($script:WorkCreated) {
+    $gnupgHome = Join-Path $script:Work "gnupg"
+    if (Test-Path -LiteralPath $gnupgHome) { Invoke-Native -File $GpgConf -Arguments @("--homedir", $gnupgHome, "--kill", "all") -AllowFailure -Label "Stop gpg-agent" | Out-Null }
+    if (Test-Path -LiteralPath $script:Work) { Remove-Item -LiteralPath $script:Work -Recurse -Force -ErrorAction SilentlyContinue }
+    if (Test-Path -LiteralPath $script:Work) { $left.Add("temporary folder with decrypted files") }
+  }
+  return , $left
+}
+
+if (-not $RunId) { $RunId = New-RandomHex 8 }
+$script:OwnerLabel = "anyweek.restore.owner=" + [guid]::NewGuid().ToString("N")
+$script:WorkCreated = $false; $script:Work = $null; $script:DbId = $null; $script:IsolationFacts = ""
+$passphrase = $null
 $results = New-Object System.Collections.Generic.List[object]
 function Add-Result([string]$Name, $Expected, $Found) {
   $results.Add([pscustomobject]@{ Check = $Name; Expected = "$Expected"; Restored = "$Found"; Result = $(if ("$Expected" -eq "$Found") { "PASS" } else { "FAIL" }) })
 }
-$failed = $true
+$failure = "interrupted"
+$script:ExitCode = 1
 try {
   Write-Host "AnyWeek isolated restore test"
   if (-not (Test-Path -LiteralPath $Archive)) { Fail "Archive not found." }
+  Invoke-Native -File "docker" -Arguments @("info", "--format", "{{.ServerVersion}}") -Label "Docker check (is Docker Desktop running and unpaused?)" | Out-Null
+  # Every archive is treated as production data, whatever its name.
+  Assert-DriveProtected $env:TEMP "Temporary folder drive"
+  Assert-DriveProtected (Get-DockerDataPath) "Docker Desktop data disk"
   $sumFile = "$Archive.sha256"
   if (Test-Path -LiteralPath $sumFile) {
     if ((Get-Content -Raw $sumFile).Split(" ")[0].Trim() -ne (Get-FileSha256 $Archive)) { Fail "The archive does not match its .sha256 file." }
     Write-Step "Archive checksum matches."
   }
-  Invoke-Native -File "docker" -Arguments @("info", "--format", "{{.ServerVersion}}") -Label "Docker check (is Docker Desktop running and unpaused?)" | Out-Null
-  if ($Archive -match 'anyweek-fixture-') {
-    # Fictional data only: report the disk check without enforcing it.
-    try { Assert-DriveProtected $env:TEMP } catch { Write-Step "TEST MODE, not enforced for fictional data: $($_.Exception.Message)" }
-  } else { Assert-DriveProtected $env:TEMP }
 
-  # Private temporary folder for the decrypted files.
-  $suffix = New-RandomHex 8
-  $work = Join-Path $env:TEMP "anyweek-restore-$suffix"
-  New-Item -ItemType Directory -Path $work | Out-Null
-  Invoke-Native -File "icacls.exe" -Arguments @($work, "/inheritance:r", "/grant:r", "$($env:USERDOMAIN)\$($env:USERNAME):(OI)(CI)F") -Label "Folder permissions" | Out-Null
+  # Private temporary folder; it must not exist yet, so nothing else is reused or removed.
+  $script:Work = Join-Path $env:TEMP "anyweek-restore-$RunId"
+  if (Test-Path -LiteralPath $script:Work) { Fail "The temporary folder already exists; it was not created by this run and is left untouched." }
+  New-Item -ItemType Directory -Path $script:Work | Out-Null
+  $script:WorkCreated = $true
+  Invoke-Native -File "icacls.exe" -Arguments @($script:Work, "/inheritance:r", "/grant:r", "$($env:USERDOMAIN)\$($env:USERNAME):(OI)(CI)F") -Label "Folder permissions" | Out-Null
 
   # Decrypt and unpack.
-  if ($env:ANYWEEK_FIXTURE_PASSPHRASE -and $Archive -match 'anyweek-fixture-') { $passphrase = $env:ANYWEEK_FIXTURE_PASSPHRASE }
-  else { $passphrase = Read-Secret "Backup passphrase (hidden)" }
-  $gnupgHome = Join-Path $work "gnupg"; New-Item -ItemType Directory -Path $gnupgHome | Out-Null
-  $bundle = Join-Path $work "bundle.tar.gz"
+  if ($PassphraseFromEnvironment) {
+    if (-not $env:ANYWEEK_FIXTURE_PASSPHRASE) { Fail "-PassphraseFromEnvironment needs ANYWEEK_FIXTURE_PASSPHRASE." }
+    $passphrase = $env:ANYWEEK_FIXTURE_PASSPHRASE
+  } else { $passphrase = Read-Secret "Backup passphrase (hidden)" }
+  $gnupgHome = Join-Path $script:Work "gnupg"; New-Item -ItemType Directory -Path $gnupgHome | Out-Null
+  $bundle = Join-Path $script:Work "bundle.tar.gz"
   Invoke-Native -File $Gpg -Arguments @("--homedir", $gnupgHome, "--batch", "--yes", "--pinentry-mode", "loopback", "--passphrase-fd", "0", "--no-symkey-cache", "-o", $bundle, "--decrypt", $Archive) -InputText "$passphrase`n" -Label "Decryption (wrong passphrase or damaged archive)" | Out-Null
   $passphrase = $null
-  $files = Join-Path $work "files"; New-Item -ItemType Directory -Path $files | Out-Null
+  $files = Join-Path $script:Work "files"; New-Item -ItemType Directory -Path $files | Out-Null
   Invoke-Native -File $Tar -Arguments @("-xzf", $bundle, "-C", $files) -Label "Unpack" | Out-Null
   $manifest = Get-Content -Raw (Join-Path $files "manifest.json") | ConvertFrom-Json
   foreach ($property in $manifest.files.PSObject.Properties) {
@@ -148,15 +272,23 @@ try {
   Write-Step "Decrypted; every file matches the manifest."
 
   # A new-project stand-in on an internal network: no published ports, no route out.
-  $network = "anyweek-restore-net-$suffix"
-  Invoke-Native -File "docker" -Arguments @("network", "create", "--internal", $network) -Label "Create internal network" | Out-Null
-  $script:Db = "anyweek-restore-db-$suffix"
+  $networkName = "anyweek-restore-net-$RunId"
+  $created = Invoke-Native -File "docker" -Arguments @("network", "create", "--internal", "--label", $script:OwnerLabel, $networkName) -AllowFailure -Label "Create internal network"
+  if ($created.Code -ne 0) { Fail "Could not create the internal network: $(Get-DockerError $created). An existing network of that name is left untouched." }
+  $networkId = $created.Out.Trim()
+  if ((Invoke-Native -File "docker" -Arguments @("network", "inspect", "-f", "{{.Internal}}", $networkId) -Label "Network check").Out.Trim() -ne "true") { Fail "The restore network is not internal. Nothing was restored." }
+  $dbName = "anyweek-restore-db-$RunId"
   $dbPassword = New-RandomHex 32
-  Invoke-Native -File "docker" -Arguments @("run", "-d", "--name", $script:Db, "--network", $network, "-e", "POSTGRES_PASSWORD=$dbPassword", $Image) -Label "Start disposable database" | Out-Null
-  if ((Invoke-Native -File "docker" -Arguments @("port", $script:Db) -Label "Port check").Out.Trim()) { Fail "The restore database publishes ports; refusing." }
+  $created = Invoke-Native -File "docker" -Arguments @("create", "--name", $dbName, "--label", $script:OwnerLabel, "--network", $networkId, "-e", "POSTGRES_PASSWORD=$dbPassword", $Image) -AllowFailure -Label "Create disposable database"
+  if ($created.Code -ne 0) { Fail "Could not create the disposable database: $(Get-DockerError $created). An existing container of that name is left untouched." }
+  $script:DbId = @($created.Out.Trim() -split "`r?`n")[-1].Trim()
+  if ((Invoke-Native -File "docker" -Arguments @("port", $script:DbId) -Label "Port check").Out.Trim()) { Fail "The restore database publishes ports. Nothing was restored." }
+  $attached = (Invoke-Native -File "docker" -Arguments @("inspect", "-f", "{{range `$k, `$v := .NetworkSettings.Networks}}{{`$k}} {{end}}", $script:DbId) -Label "Network attachment check").Out.Trim()
+  if ($attached -ne $networkName) { Fail "The restore database is attached to other networks ($attached). Nothing was restored." }
+  Invoke-Native -File "docker" -Arguments @("start", $script:DbId) -Label "Start disposable database" | Out-Null
   $ready = $false
   for ($i = 0; $i -lt 90; $i++) {
-    $probe = Invoke-Native -File "docker" -Arguments @("exec", $script:Db, "psql", "-U", "supabase_admin", "-d", "postgres", "-X", "-qAt", "-c", "select 1") -AllowFailure -Label "Readiness"
+    $probe = Invoke-Native -File "docker" -Arguments @("exec", $script:DbId, "psql", "-U", "supabase_admin", "-d", "postgres", "-X", "-qAt", "-c", "select 1") -AllowFailure -Label "Readiness"
     if ($probe.Code -eq 0 -and $probe.Out.Trim() -eq "1") { $ready = $true; break }
     Start-Sleep -Seconds 2
   }
@@ -164,12 +296,20 @@ try {
   Start-Sleep -Seconds 3
   Write-Step "Disposable database started on an internal network with no published ports."
 
+  # Prove isolation from inside the database container before any backup data enters it.
+  $probe = Invoke-Native -File "docker" -Arguments @("exec", "-i", $script:DbId, "bash", "-s") -InputFile (Join-Path $Here "isolation-probe.sh") -AllowFailure -Label "Isolation probe"
+  $isolation = Get-IsolationVerdict $probe
+  if ($script:IsolationFacts) { Write-Step "Isolation facts: $($script:IsolationFacts)" }
+  if ($isolation.Verdict -ne "BLOCKED") { Fail "Outbound isolation could not be proven ($($isolation.Verdict): $($isolation.Reason)). Nothing was restored." }
+  Add-Result "Outbound isolation, proven before the restore" "BLOCKED" $isolation.Verdict
+  Write-Step "Outbound isolation proven: the database container can reach nothing outside its network."
+
   # Official Auth migrations, as Supabase's Auth service applies them in a new project.
   $authPassword = New-RandomHex 32
   Invoke-Psql -User "supabase_admin" -Label "Auth role setup" -InputText "alter role supabase_auth_admin with password '$authPassword';" | Out-Null
   $jwt = New-RandomHex 64
-  Invoke-Native -File "docker" -Arguments @("run", "--rm", "--network", $network, "-e", "GOTRUE_DB_DRIVER=postgres",
-    "-e", "GOTRUE_DB_DATABASE_URL=postgres://supabase_auth_admin:$authPassword@$($script:Db):5432/postgres",
+  Invoke-Native -File "docker" -Arguments @("run", "--rm", "--label", $script:OwnerLabel, "--network", $networkId, "-e", "GOTRUE_DB_DRIVER=postgres",
+    "-e", "GOTRUE_DB_DATABASE_URL=postgres://supabase_auth_admin:$authPassword@${dbName}:5432/postgres",
     "-e", "API_EXTERNAL_URL=http://localhost", "-e", "GOTRUE_SITE_URL=http://localhost", "-e", "GOTRUE_JWT_SECRET=$jwt",
     $AuthImage, "gotrue", "migrate") -Label "Official Auth migrations" | Out-Null
   $authPassword = $null; $jwt = $null; $dbPassword = $null
@@ -179,19 +319,15 @@ try {
   }
   Write-Step "Official Auth migrations applied (Auth level $targetAuth; backup $($source.auth_version))."
 
-  # Nothing in this environment can reach the outside.
-  $outbound = Invoke-Native -File "docker" -Arguments @("run", "--rm", "--network", $network, "--entrypoint", "sh", $AuthImage, "-c", "wget -q -T 5 -O /dev/null https://supabase.com && echo REACHED || echo BLOCKED") -AllowFailure -Label "Outbound probe"
-  Add-Result "Outbound network from the restore network" "BLOCKED" ($outbound.Out.Trim())
-
   # Official order: roles, schema, exact privileges, custom auth triggers, replica mode, data.
-  $main = Join-Path $work "restore_main.sql"
+  $main = Join-Path $script:Work "restore_main.sql"
   $parts = @("roles.sql", "schema.sql", "acl.sql", "auth_custom.sql") | ForEach-Object { [IO.File]::ReadAllText((Join-Path $files $_)) }
   $parts += "SET session_replication_role = replica;"
   $parts += [IO.File]::ReadAllText((Join-Path $files "data.sql"))
   [IO.File]::WriteAllText($main, ($parts -join "`n"))
   Write-Step "Restoring roles, schema, exact privileges, custom auth triggers and data (single transaction)."
   Invoke-Psql -User "postgres" -Label "Main restore" -InputFile $main -Transaction | Out-Null
-  $history = Join-Path $work "restore_history.sql"
+  $history = Join-Path $script:Work "restore_history.sql"
   [IO.File]::WriteAllText($history, [IO.File]::ReadAllText((Join-Path $files "history_schema.sql")) + "`n" + [IO.File]::ReadAllText((Join-Path $files "history_data.sql")))
   Write-Step "Restoring the migration history."
   Invoke-Psql -User "postgres" -Label "History restore" -InputFile $history -Transaction | Out-Null
@@ -223,7 +359,7 @@ try {
   Add-Result "Triggers (incl. auth.users)" (& $key $source.triggers @("s", "t", "g")) (& $key $restored.triggers @("s", "t", "g"))
   Add-Result "Functions" (& $key $source.functions @("s", "f")) (& $key $restored.functions @("s", "f"))
   Add-Result "Table grants" (& $key $source.table_grants @("s", "t", "r", "p")) (& $key $restored.table_grants @("s", "t", "r", "p"))
-  Add-Result "Column grants" (& $key $source.column_grants @("s", "t", "r", "p")) (& $key $restored.column_grants @("s", "t", "r", "p"))
+  Add-Result "Column grants (exact columns)" (& $key $source.column_grants @("s", "t", "c", "r", "p", "o")) (& $key $restored.column_grants @("s", "t", "c", "r", "p", "o"))
   Add-Result "Function grants (incl. PUBLIC)" (& $key $source.function_grants @("s", "f", "r")) (& $key $restored.function_grants @("s", "f", "r"))
   Add-Result "Effective table privileges" (& $key $source.effective_tables @("s", "t", "r", "p", "c")) (& $key $restored.effective_tables @("s", "t", "r", "p", "c"))
   Add-Result "Effective function privileges" (& $key $source.effective_functions @("f", "x")) (& $key $restored.effective_functions @("f", "x"))
@@ -250,14 +386,18 @@ try {
   $results | Format-Table -AutoSize | Out-String -Width 220 | Write-Host
   $failures = @($results | Where-Object { $_.Result -ne "PASS" }).Count
   if ($failures) { Fail "$failures restore check(s) failed." }
-  $failed = $false
-  Write-Host "Restore test PASSED."
+  $failure = $null
+} catch {
+  $failure = Hide $_.Exception.Message
 } finally {
   $passphrase = $null
-  if ($script:Db) { Invoke-Native -File "docker" -Arguments @("rm", "-f", "-v", $script:Db) -AllowFailure -Label "Remove database" | Out-Null }
-  if ($network) { Invoke-Native -File "docker" -Arguments @("network", "rm", $network) -AllowFailure -Label "Remove network" | Out-Null }
-  if ($gnupgHome -and (Test-Path -LiteralPath $gnupgHome)) { Invoke-Native -File $GpgConf -Arguments @("--homedir", $gnupgHome, "--kill", "all") -AllowFailure -Label "Stop gpg-agent" | Out-Null }
-  if ($work -and (Test-Path -LiteralPath $work)) { Remove-Item -LiteralPath $work -Recurse -Force }
-  Write-Host "Cleanup: containers, network and volume removed; decrypted files deleted."
-  if ($failed) { Write-Host "Restore test FAILED." }
+  $left = Invoke-Cleanup
+  if ($left.Count) { Write-Host "Cleanup FAILED: could not remove or verify: $($left -join ', ')." }
+  else { Write-Host "Cleanup verified: no container, network, volume or decrypted file of this run is left." }
+  if (-not $failure -and $left.Count -eq 0) { Write-Host "Restore test PASSED."; $script:ExitCode = 0 }
+  else {
+    if ($failure) { Write-Host "Error: $failure" }
+    Write-Host "Restore test FAILED."
+  }
 }
+exit $script:ExitCode
