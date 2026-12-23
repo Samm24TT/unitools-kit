@@ -19,6 +19,11 @@ prints its output. If anything fails, it stops and deletes the plaintext it
 created. It only ever deletes inside the backup folder it created itself, and
 checks afterwards that nothing but the encrypted file and its checksum is left.
 
+Docker: only the local Windows Docker Desktop engine is accepted, since the
+CLI's export containers run there. The active context's endpoint must be Docker
+Desktop's local named pipe (DOCKER_HOST must not be set), and it is pinned for
+the whole run.
+
 Temporary login roles: given the database password and a linked project, the
 Supabase CLI uses the password. Without them it would create or renew a
 temporary cli_login_* role on the database. The script provides both, then
@@ -179,6 +184,38 @@ function Assert-DriveProtected([string]$Path) {
   }
 }
 
+# Docker must be the local Windows Docker Desktop engine: the restore keeps
+# backup data in it, and the backup's exports stream through it. The endpoint
+# is resolved as docker and the Supabase CLI resolve it (DOCKER_HOST, then
+# DOCKER_CONTEXT, then the current context) and accepted only if it is Docker
+# Desktop's local named pipe and the engine there reports Docker Desktop with
+# Linux containers. It is then pinned in DOCKER_HOST for every later docker and
+# Supabase CLI call of this run; Restore-DockerEnvironment undoes that.
+$LocalDockerEndpoints = @("npipe:////./pipe/dockerDesktopLinuxEngine", "npipe:////./pipe/docker_engine")
+$script:SavedDockerEnv = $null
+$script:DockerVerified = $false
+function Assert-LocalDockerEngine {
+  if ($env:DOCKER_HOST) { Fail "DOCKER_HOST is set ($(Hide $env:DOCKER_HOST)). Only the local Docker Desktop engine is accepted; unset DOCKER_HOST." }
+  $context = (Invoke-Native -File "docker" -Arguments @("context", "show") -Label "Docker context").Out.Trim()
+  $endpoint = (Invoke-Native -File "docker" -Arguments @("context", "inspect", "--format", "{{.Endpoints.docker.Host}}", $context) -Label "Docker context endpoint").Out.Trim()
+  if ($endpoint -notin $LocalDockerEndpoints) { Fail "The active Docker context '$context' points to '$(Hide $endpoint)', not the local Docker Desktop engine. Run 'docker context use desktop-linux'." }
+  $engine = (Invoke-Native -File "docker" -Arguments @("--host", $endpoint, "info", "--format", "{{.OperatingSystem}}|{{.OSType}}") -Label "Docker check (is Docker Desktop running and unpaused?)").Out.Trim()
+  if ($engine -ne "Docker Desktop|linux") { Fail "The engine at $endpoint reports '$engine', not Docker Desktop with Linux containers." }
+  $script:SavedDockerEnv = @{ DOCKER_HOST = $env:DOCKER_HOST; DOCKER_CONTEXT = $env:DOCKER_CONTEXT }
+  $env:DOCKER_HOST = $endpoint
+  Remove-Item Env:DOCKER_CONTEXT -ErrorAction SilentlyContinue
+  $script:DockerVerified = $true
+  Write-Step "Docker: context '$context', endpoint $endpoint, Docker Desktop with Linux containers; pinned for this run."
+}
+function Restore-DockerEnvironment {
+  if (-not $script:SavedDockerEnv) { return }
+  foreach ($name in @($script:SavedDockerEnv.Keys)) {
+    $value = $script:SavedDockerEnv[$name]
+    if ($value) { Set-Item -Path "Env:$name" -Value $value } else { Remove-Item -Path "Env:$name" -ErrorAction SilentlyContinue }
+  }
+  $script:SavedDockerEnv = $null
+}
+
 function Assert-OutsideSyncAndRepo([string]$Path) {
   $full = [System.IO.Path]::GetFullPath($Path).TrimEnd("\") + "\"
   $blocked = @($Repo, $env:OneDrive, $env:OneDriveConsumer, $env:OneDriveCommercial) | Where-Object { $_ }
@@ -280,7 +317,8 @@ try {
   foreach ($tool in @($Gpg, $GpgConf, $Tar, $SupabaseExe, (Join-Path $Here "catalog.sql"), (Join-Path $Here "login-roles.sql"))) {
     if (-not (Test-Path -LiteralPath $tool)) { Fail "Missing: $tool" }
   }
-  Invoke-Native -File "docker" -Arguments @("info", "--format", "{{.ServerVersion}}") -Label "Docker check (is Docker Desktop running and unpaused?)" | Out-Null
+  # The CLI's export containers run on Docker, and production data streams through them.
+  Assert-LocalDockerEngine
   Assert-OutsideSyncAndRepo $BackupRoot
   # Enforced in every mode, test mode included.
   foreach ($path in @($BackupRoot, $env:TEMP)) { Assert-DriveProtected $path }
@@ -539,6 +577,7 @@ try {
     if ($cleanupVerified) { Write-Host "Cleanup verified: no plaintext file is left." }
     else { Write-Host "Cleanup FAILED: plaintext may remain in $folder. Delete that folder." }
   } else { $cleanupVerified = $true }
+  Restore-DockerEnvironment
   $script:Secrets.Clear()
   [GC]::Collect()
   if ($completed -and $cleanupVerified) {

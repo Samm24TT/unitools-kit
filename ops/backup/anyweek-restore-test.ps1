@@ -31,6 +31,10 @@ triggers, policies, RLS, functions, table grants, column grants column by
 column, function grants, and the effective privileges of anon, authenticated
 and service_role, including those inherited from PUBLIC.
 
+Docker: only the local Windows Docker Desktop engine is accepted. The active
+context's endpoint must be Docker Desktop's local named pipe (DOCKER_HOST must
+not be set), and it is pinned for the whole run.
+
 Resources: every container and network this run creates carries a label with a
 value unique to this execution, and the temporary folder must not exist
 beforehand. Cleanup removes only those, also on failure or Ctrl+C, then checks
@@ -125,12 +129,40 @@ function Assert-DriveProtected([string]$Path, [string]$What) {
     Fail "$What ($drive): protection could not be confirmed (state $state; 1 means on). Nothing was decrypted. Run as administrator or check 'manage-bde -status $drive'."
   }
 }
+# Docker must be the local Windows Docker Desktop engine: the restore keeps
+# backup data in it, and the backup's exports stream through it. The endpoint
+# is resolved as docker and the Supabase CLI resolve it (DOCKER_HOST, then
+# DOCKER_CONTEXT, then the current context) and accepted only if it is Docker
+# Desktop's local named pipe and the engine there reports Docker Desktop with
+# Linux containers. It is then pinned in DOCKER_HOST for every later docker and
+# Supabase CLI call of this run; Restore-DockerEnvironment undoes that.
+$LocalDockerEndpoints = @("npipe:////./pipe/dockerDesktopLinuxEngine", "npipe:////./pipe/docker_engine")
+$script:SavedDockerEnv = $null
+$script:DockerVerified = $false
+function Assert-LocalDockerEngine {
+  if ($env:DOCKER_HOST) { Fail "DOCKER_HOST is set ($(Hide $env:DOCKER_HOST)). Only the local Docker Desktop engine is accepted; unset DOCKER_HOST." }
+  $context = (Invoke-Native -File "docker" -Arguments @("context", "show") -Label "Docker context").Out.Trim()
+  $endpoint = (Invoke-Native -File "docker" -Arguments @("context", "inspect", "--format", "{{.Endpoints.docker.Host}}", $context) -Label "Docker context endpoint").Out.Trim()
+  if ($endpoint -notin $LocalDockerEndpoints) { Fail "The active Docker context '$context' points to '$(Hide $endpoint)', not the local Docker Desktop engine. Run 'docker context use desktop-linux'." }
+  $engine = (Invoke-Native -File "docker" -Arguments @("--host", $endpoint, "info", "--format", "{{.OperatingSystem}}|{{.OSType}}") -Label "Docker check (is Docker Desktop running and unpaused?)").Out.Trim()
+  if ($engine -ne "Docker Desktop|linux") { Fail "The engine at $endpoint reports '$engine', not Docker Desktop with Linux containers." }
+  $script:SavedDockerEnv = @{ DOCKER_HOST = $env:DOCKER_HOST; DOCKER_CONTEXT = $env:DOCKER_CONTEXT }
+  $env:DOCKER_HOST = $endpoint
+  Remove-Item Env:DOCKER_CONTEXT -ErrorAction SilentlyContinue
+  $script:DockerVerified = $true
+  Write-Step "Docker: context '$context', endpoint $endpoint, Docker Desktop with Linux containers; pinned for this run."
+}
+function Restore-DockerEnvironment {
+  if (-not $script:SavedDockerEnv) { return }
+  foreach ($name in @($script:SavedDockerEnv.Keys)) {
+    $value = $script:SavedDockerEnv[$name]
+    if ($value) { Set-Item -Path "Env:$name" -Value $value } else { Remove-Item -Path "Env:$name" -ErrorAction SilentlyContinue }
+  }
+  $script:SavedDockerEnv = $null
+}
 # The restored database lives in Docker Desktop's data disk, so its drive must
-# be protected too. Only the local Docker Desktop engine is accepted.
+# be protected too. Call after Assert-LocalDockerEngine.
 function Get-DockerDataPath {
-  if ($env:DOCKER_HOST) { Fail "DOCKER_HOST is set. The restore runs only on the local Docker Desktop engine." }
-  $os = (Invoke-Native -File "docker" -Arguments @("info", "--format", "{{.OperatingSystem}}") -Label "Docker engine check").Out.Trim()
-  if ($os -notmatch 'Docker Desktop') { Fail "The restore runs only on the local Docker Desktop engine (this engine reports '$os')." }
   $path = Join-Path $env:LOCALAPPDATA "Docker\wsl"
   $settings = Join-Path $env:APPDATA "Docker\settings-store.json"
   if (Test-Path -LiteralPath $settings) {
@@ -180,11 +212,7 @@ function Get-IsolationVerdict($Probe) {
   return & $verdict "BLOCKED" ""
 }
 
-# Removes only what this execution created: containers and networks carrying
-# this run's owner label (with the containers' volumes), and the temporary
-# folder if this run created it. Returns what could not be removed or verified.
-function Invoke-Cleanup {
-  $left = New-Object System.Collections.Generic.List[string]
+function Invoke-DockerCleanup($left) {
   $filter = "label=$script:OwnerLabel"
   $listed = Invoke-Native -File "docker" -Arguments @("ps", "-aq", "--filter", $filter) -AllowFailure -Label "List containers"
   if ($listed.Code -ne 0) { $left.Add("containers (Docker did not answer)") }
@@ -214,6 +242,16 @@ function Invoke-Cleanup {
       if ((Invoke-Native -File "docker" -Arguments @("volume", "inspect", $volume) -AllowFailure -Label "Verify volume").Code -eq 0) { $left.Add("volume") }
     }
   }
+}
+
+# Removes only what this execution created: containers and networks carrying
+# this run's owner label (with the containers' volumes), and the temporary
+# folder if this run created it. Returns what could not be removed or verified.
+# Docker is contacted only through the verified, pinned local engine: before
+# that check passes nothing exists there, and an unverified engine is never used.
+function Invoke-Cleanup {
+  $left = New-Object System.Collections.Generic.List[string]
+  if ($script:DockerVerified) { Invoke-DockerCleanup $left }
   if ($script:WorkCreated) {
     $gnupgHome = Join-Path $script:Work "gnupg"
     if (Test-Path -LiteralPath $gnupgHome) { Invoke-Native -File $GpgConf -Arguments @("--homedir", $gnupgHome, "--kill", "all") -AllowFailure -Label "Stop gpg-agent" | Out-Null }
@@ -236,7 +274,7 @@ $script:ExitCode = 1
 try {
   Write-Host "AnyWeek isolated restore test"
   if (-not (Test-Path -LiteralPath $Archive)) { Fail "Archive not found." }
-  Invoke-Native -File "docker" -Arguments @("info", "--format", "{{.ServerVersion}}") -Label "Docker check (is Docker Desktop running and unpaused?)" | Out-Null
+  Assert-LocalDockerEngine
   # Every archive is treated as production data, whatever its name.
   Assert-DriveProtected $env:TEMP "Temporary folder drive"
   Assert-DriveProtected (Get-DockerDataPath) "Docker Desktop data disk"
@@ -399,5 +437,6 @@ try {
     if ($failure) { Write-Host "Error: $failure" }
     Write-Host "Restore test FAILED."
   }
+  Restore-DockerEnvironment
 }
 exit $script:ExitCode
