@@ -94,6 +94,10 @@ export default function Privacy() {
             we delete sent invitation and password reset emails that are more than{" "}
             {authEmailRetentionDays} days old.
           </li>
+          <li>
+            Google Drive holds a copy of our database backups. We encrypt them before we
+            upload them, and we do not give Google the passphrase.
+          </li>
         </ul>
         <p>
           These companies may handle your data outside Malaysia. Weekly report emails are
@@ -114,9 +118,11 @@ export default function Privacy() {
           </a>
           . We then delete the account and everything in it within {deletionDays} days.
           Deletion cannot be undone. We also keep encrypted backup copies of the database
-          for up to {backupRetentionDays} days so that we can recover from a failure. Your
-          data stays in them until they expire, and if we ever restore one, we delete your
-          account again.
+          for up to {backupRetentionDays} days so that we can recover from a failure, on
+          our own computer and in Google Drive. Your data stays in them until they expire,
+          and if we ever restore one, we delete your account again. After we delete a
+          backup from Google Drive, Google can take up to about six months to clear it
+          from its own systems, where it stays encrypted.
         </p>
         <p>Otherwise we keep your data for as long as your account exists.</p>
 

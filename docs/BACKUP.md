@@ -1,19 +1,20 @@
 # Backup and recovery
 
-`anyweek-prod` runs on Supabase Free, which keeps no backups and offers no point-in-time recovery. The owner decided on December 21, 2026 how AnyWeek backs itself up. The scripts in [`ops/backup`](../ops/backup) do the work and were tested end to end on fictional data. The first production export and restore test still need the owner's separate approval.
+`anyweek-prod` runs on Supabase Free, which keeps no backups and offers no point-in-time recovery. The owner decided on December 21, 2026 how AnyWeek backs itself up. On December 24, 2026 the owner replaced the offline USB drive with Google Drive for the second copy. The scripts in [`ops/backup`](../ops/backup) do the work. They were tested end to end on fictional data, and on December 24, 2026 a production backup passed all 16 of its checks and all 54 checks of the isolated restore test.
 
 ## Policy
 
 | Rule | Decision |
 | --- | --- |
 | When | Every week, and before every production migration |
-| Kept | 28 days, then deleted from every copy |
-| Where | The owner's laptop, with BitLocker on, and one offline USB drive. Never in the repository, CI, OneDrive or other cloud storage |
-| Protection | AES-256 (GnuPG), with a passphrase of at least 16 characters kept in the owner's password manager |
+| Kept | 28 days from the day the backup was made, then permanently deleted from the laptop and from Google Drive, including its Trash |
+| Original | The owner's laptop, with BitLocker on |
+| Second copy | Google Drive, uploaded by hand by the owner. Only the encrypted `.gpg` file and its `.sha256` checksum. Never in the repository, CI, OneDrive or any other cloud storage |
+| Protection | AES-256 (GnuPG), with a passphrase of at least 16 characters kept in the owner's password manager. Never in Google Drive or in the Google account that holds the backups |
 | Deleted accounts | Stay in backups until they expire. After any restore, deletions requested since the backup are made again |
 | Pausing | Free projects pause after about a week without activity. Sign in weekly, and reactivate from the Dashboard if it pauses |
 
-The privacy notice states the 28-day retention.
+The privacy notice states the 28-day retention, the Google Drive copy, and that Google can take longer to clear deleted files from its own systems.
 
 ## Making a backup
 
@@ -40,7 +41,42 @@ The script:
 8. Saves `acl.sql`. A new database applies its own default privileges to new tables and functions, and a dump never revokes them. Restored without it on the local image, anyone could call the email sender's functions. A dump also writes nothing for an access list equal to PostgreSQL's default, such as PUBLIC's EXECUTE on a function, so that privilege would otherwise depend on the target's defaults. `acl.sql` removes every privilege of PUBLIC, `anon`, `authenticated` and `service_role` in the application schemas, reapplies exactly the dumped privileges, and then grants PUBLIC's EXECUTE explicitly on every function that had it.
 9. Bundles the files with a manifest, encrypts the bundle, proves that it decrypts to the identical bundle and refuses a wrong passphrase, and only then deletes every plaintext file. On any failure it deletes the plaintext and keeps nothing. It deletes only inside the folder it created itself, refuses a folder that already exists, and checks afterwards that nothing but the encrypted file and its checksum is left. It reports success only if that check passes.
 
-The result is a unique folder, readable only by the owner, with the `.gpg` file and its `.sha256` checksum. Copy both to the USB drive.
+The result is a unique folder, readable only by the owner, with the `.gpg` file and its `.sha256` checksum. Run the restore test below, then make the second copy.
+
+## Copying a backup to Google Drive
+
+Only the owner uploads, by hand, in the browser. No script or agent does it. Encryption protects the copy only while the passphrase stays out of Google, so anyone who gets into the Google account finds files they cannot open.
+
+Before the first upload, check that:
+- the Google account belongs to the owner alone and has 2-Step Verification on;
+- the passphrase is in a password manager that is not part of that Google account and can be opened without the laptop, because this copy is for when the laptop is lost;
+- Google Drive for desktop, if it is ever installed, does not sync or back up `C:\AnyWeekBackups` or the temporary folder. The backup script briefly holds unencrypted files there, and a sync could upload them.
+
+For each backup:
+
+1. Upload it only after its restore test passed.
+2. In a private Drive folder that is not shared with anyone or by link, upload exactly two files: the `.tar.gz.gpg` and its `.tar.gz.gpg.sha256`. Never upload anything else, such as an extracted file, a script log, a screenshot or the passphrase.
+3. Download both files again into a new, empty folder on the BitLocker-protected drive and compare the download with the original. The command must print `True`:
+
+   ```powershell
+   (Get-FileHash "<downloaded .gpg file>").Hash -eq (Get-FileHash "<original .gpg file>").Hash
+   ```
+
+4. Delete the downloaded files. The copy counts as verified only after step 3 printed `True`.
+
+Keep earlier backups until the new one passed its restore test and its Google Drive copy is verified.
+
+## Deleting expired backups
+
+At each weekly backup, delete every backup that is 28 days old or will be before the next weekly backup, going by the date in its name. Waiting until a backup is already past 28 days would keep it up to a week too long:
+
+1. On the laptop, delete its folder permanently (Shift+Delete), so that it does not stay in the Recycle Bin.
+2. In Google Drive, delete both files, then open Trash and choose **Delete forever** for them. Otherwise [Drive keeps them in Trash for another 30 days](https://support.google.com/drive/answer/2375102), past the 28-day limit.
+3. Check that neither the laptop, the Drive folder nor Drive's Trash still holds them.
+
+After a permanent deletion nobody can restore the file from Drive, but Google's systems clear it later: [generally within about two months, and within up to six months from its backups](https://policies.google.com/technologies/retention). It stays encrypted there. The privacy notice says so.
+
+If no newer verified backup exists, make one first. Do not keep an expired one instead.
 
 ## Testing a restore
 
@@ -70,7 +106,7 @@ It also checks that only `service_role` can call the four email sender functions
 
 Every container and network the test creates carries a label unique to that run, and its temporary folder must not exist beforehand. Cleanup, which also runs on failure or Ctrl+C, removes only those, with the containers' volumes and the decrypted files. It then checks that none is left. The test passes only if every check passed and that cleanup was verified.
 
-On fictional data it passed every check. Negative tests failed safely, each leaving no resource of its own behind:
+It passed every check on fictional data and, on December 24, 2026, on a production backup. Negative tests on fictional data failed safely, each leaving no resource of its own behind:
 - name collisions with an existing folder, network or container, which were left untouched;
 - failures after partial creation;
 - a network that was not internal, a missing probe tool, a failed, incomplete or broken probe, and a failed control connection, all stopped before the restore;
@@ -85,7 +121,7 @@ The restore runs as `postgres`, which must be able to switch to the owner of eve
 
 ## Recovering production
 
-1. Create a new Supabase project, or use the existing one if only data was lost. Note that Supabase Free allows two active projects.
+1. Use the original on the laptop. If the laptop is lost, download both files from Google Drive to a computer whose drive is encrypted, and check the file against its checksum. Create a new Supabase project, or use the existing one if only data was lost. Note that Supabase Free allows two active projects.
 2. Restore in the order above with `psql`, against the new project's connection string, as in Supabase's guide.
 3. Run [`ops/backup/post-restore.sql`](../ops/backup/post-restore.sql) as `postgres`. A restore brings back sessions, refresh tokens and pending invitation and reset tokens, and a refresh token is checked against the database, so a restored one could sign someone in again. The script deletes them all. Everyone signs in again, and pending invitations or resets are requested again.
 4. Delete again every account whose deletion was requested after the backup was taken. The requests are in the AnyWeek inbox. Confirm with read-only counts.
