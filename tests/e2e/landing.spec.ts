@@ -196,6 +196,9 @@ test("the privacy notice covers what is stored, who sees it and deletion", async
     `encrypted backup copies of the database for up to ${backupRetentionDays} days`,
   );
   await expect(main).toContainText(`more than ${authEmailRetentionDays} days old`);
+  // So is the encrypted copy in Google Drive, and what Google keeps after deletion.
+  await expect(main).toContainText("Google Drive holds a copy of our database backups");
+  await expect(main).toContainText("Google can take up to about six months to clear it");
   // Until every detail is confirmed the notice is a draft without a date.
   await expect(main.getByRole("note")).toHaveCount(unconfirmed.length ? 1 : 0);
   await expect(main.getByText("This notice took effect on")).toHaveCount(

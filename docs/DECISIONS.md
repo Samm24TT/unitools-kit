@@ -361,15 +361,23 @@ Later on December 21, 2026, engineering accepted these results, and the owner de
 - Authentication on production passed the checks the beta needs, including a reset that changed only its own account and ended its other sessions, a refused used link, a direct password update refused with `current_password_required`, and no tokens or passwords in Vercel or Supabase logs. Four checks are deferred until after the beta, as the [technical debt](TECHNICAL_DEBT.md) lists.
 - Invitations can land in spam. The owner accepted this for the private beta; students are told beforehand to check spam. A verified sending domain fixes it after the beta.
 - A read-only isolation script with ordinary sessions passed 32 checks on production. Four stored-report checks and two email checks stay unverified.
-- Backups: an encrypted export every week and before every migration, kept 28 days on the owner's encrypted laptop and an offline USB drive. The [backup and recovery runbook](BACKUP.md) and its scripts passed on fictional data, including the official Auth migrations, `auth.identities`, effective privileges and the purge of restored sessions. A restore without the saved privileges would have let anyone call the email sender's functions, so restores always apply `acl.sql`.
+- Backups: an encrypted export every week and before every migration, kept 28 days on the owner's encrypted laptop and an offline USB drive, which Google Drive replaced on December 24, 2026, as below. The [backup and recovery runbook](BACKUP.md) and its scripts passed on fictional data, including the official Auth migrations, `auth.identities`, effective privileges and the purge of restored sessions. A restore without the saved privileges would have let anyone call the email sender's functions, so restores always apply `acl.sql`.
 - Sent authentication emails and resolved requests are deleted from the AnyWeek mailbox each month once they are more than 30 days old. The privacy notice now states this and the 28-day backup retention.
 - An automated accessibility pass found no issues, and the retention review found nothing beyond the two privacy statements above.
 - Account R was deleted from `unitools-kit-dev`, and read-only counts found nothing left.
 - The production account used to check the operator's own sign-in is permanent and is never used for deletion tests. Deletion is tested with a fictional account.
 
+On December 24, 2026, a production backup passed all 16 of its checks and all 54 checks of the isolated local restore test, with the scripts merged in [PR #21](https://github.com/Samm24TT/unitools-kit/pull/21). Read-only checks before and after found the production data, permissions and temporary login roles unchanged. The owner then changed where the second copy is kept:
+
+- Google Drive replaces the offline USB drive. The original stays on the owner's BitLocker-protected laptop.
+- Only the encrypted `.gpg` file and its `.sha256` checksum may be uploaded, and only by the owner, by hand.
+- The 28-day retention is unchanged and covers both copies. Drive keeps deleted files in Trash for 30 days, so expired copies are deleted there permanently.
+- Google now also stores student data, in encrypted form, and can take longer than 28 days to clear deleted files from its own systems. The draft privacy notice states both, for the qualified review.
+- Existing backups are kept until the owner confirms that the Google Drive copy is verified.
+
 These requirements stay open, and no student may be invited until they are complete:
 
-- The first production export and restore test.
+- A verified Google Drive copy of the tested production backup.
 - Account deletion on production, tested with a fictional account.
 - The qualified privacy review and the privacy effective date.
 - Confirmation of the contact mailbox, the host settings and the email provider, and a record of the deployed commit.
@@ -388,6 +396,5 @@ M2 engineering review will choose how to persist reliable task lifecycle informa
 ## Unresolved infrastructure questions
 
 - The beta services are chosen and planned at RM 0 per month. Hobby is limited to personal or non-commercial use, so any future charge needs a different plan and a new check against the RM 30 monthly cap.
-- Decide the backup and recovery strategy for `anyweek-prod`, which has no backups: how often its data is exported, where exports are kept, for how long and how a restore is tested.
 - Select an authenticated scheduler with enough frequency for delivery near 8 AM across user timezones. Verify retry handling and operational limits.
 - Verify Gmail delivery of invitations and password recovery on the production project. Verify report provider requirements for sender verification, quotas, and delivery reconciliation.

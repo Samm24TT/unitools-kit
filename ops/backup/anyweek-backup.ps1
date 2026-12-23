@@ -615,7 +615,7 @@ try {
     Write-Host ""
     Write-Host "Backup complete."
     foreach ($item in (Get-ChildItem -LiteralPath $folder -Force)) { Write-Host ("  {0}  ({1:N0} bytes)" -f $item.FullName, $item.Length) }
-    Write-Host "Next: copy the .gpg file and its .sha256 to the offline USB drive. Keep the passphrase in your password manager."
+    Write-Host "Next: run the restore test. Once it passes, upload only the .gpg file and its .sha256 to Google Drive by hand, as docs/BACKUP.md describes. Keep the passphrase in your password manager, never in Google Drive."
   } else {
     Write-Host "BACKUP FAILED. Nothing was kept."
   }
