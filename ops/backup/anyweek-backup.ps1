@@ -4,7 +4,11 @@ AnyWeek production backup. Prepared for engineering review.
 Exports the anyweek-prod database with the project's Supabase CLI, following
 Supabase's "Backup and Restore using the CLI" guide: roles, schema and data,
 the migration history (supabase_migrations), and the auth schema so that the
-custom trigger on auth.users can be restored. It then checks that the export
+custom trigger on auth.users can be restored. The data export holds AnyWeek's
+data only: the public, unitools_private and auth schemas. Supabase's own
+Storage, Realtime and Vault tables are recreated by a new project's services,
+so the backup instead checks that they hold nothing but those services'
+migration records, and stops otherwise. It then checks that the export
 covers every table, row, Auth user, trigger, policy, RLS setting, function and
 grant that a read-only catalog query reports, bundles the files with a manifest,
 encrypts the bundle with AES-256 (GnuPG from Git for Windows), verifies that
@@ -64,6 +68,10 @@ $SupabaseExe = @(Resolve-Path (Join-Path $Repo "node_modules\.pnpm\@supabase+cli
 if ($SupabaseExe.Count -ne 1) { throw "Expected exactly one installed Supabase CLI binary (found $($SupabaseExe.Count)). Run pnpm install." }
 $SupabaseExe = $SupabaseExe[0]
 $Fixture = [bool]$FixtureContainer
+# Schemas whose rows the data export holds, and the only tables elsewhere that
+# may hold rows: each Supabase service's record of its own migrations.
+$DataSchemas = @("public", "unitools_private", "auth")
+$ServiceMigrationTables = @("storage.migrations", "realtime.schema_migrations", "supabase_functions.migrations")
 $DumpFiles = @("roles.sql", "schema.sql", "acl.sql", "data.sql", "history_schema.sql", "history_data.sql", "auth_schema.sql", "auth_custom.sql")
 
 # ------------------------------------------------------------------ helpers
@@ -239,13 +247,15 @@ $LoginRolePattern = 'temporary login role|Initialising login role|login role\.\.
 $LoginRoleStop = "Stop and report this; do not retry. A temporary cli_login_* role may now exist or have been renewed on production, so it has to be disabled there."
 
 # Runs a read-only SQL file and returns its single JSON value. Fixture mode uses
-# psql in the fixture container; production uses the CLI's read-only query
+# psql in the fixture container as supabase_read_only_user; production uses the CLI's read-only query
 # through the Supabase Management API, which needs no database login (and is
 # watched for the login-role fallback all the same).
 function Invoke-ReadOnlyQuery([string]$SqlFile, [string]$Label) {
   $sqlPath = Join-Path $Here $SqlFile
   if ($Fixture) {
-    $result = Invoke-Native -File "docker" -Arguments @("exec", "-i", $FixtureContainer, "psql", "-U", "postgres", "-d", "postgres", "-X", "-qAt", "-v", "ON_ERROR_STOP=1") -InputText ([IO.File]::ReadAllText($sqlPath)) -Label $Label
+    # As production's read-only query role, so the fixture sees what production sees.
+    $sql = "SET ROLE supabase_read_only_user;`n" + [IO.File]::ReadAllText($sqlPath)
+    $result = Invoke-Native -File "docker" -Arguments @("exec", "-i", $FixtureContainer, "psql", "-U", "supabase_admin", "-d", "postgres", "-X", "-qAt", "-v", "ON_ERROR_STOP=1") -InputText $sql -Label $Label
     return ConvertFrom-Json $result.Out.Trim()
   }
   $env2 = @{ SUPABASE_TELEMETRY_DISABLED = "1"; DO_NOT_TRACK = "1" }
@@ -406,7 +416,7 @@ try {
   $dumps = @(
     @(@("db", "dump", $target, "--role-only", "-f", (Join-Path $folder "roles.sql")), "Roles export"),
     @(@("db", "dump", $target, "-f", (Join-Path $folder "schema.sql")), "Schema export"),
-    @(@("db", "dump", $target, "--data-only", "--use-copy", "-x", "storage.buckets_vectors", "-x", "storage.vector_indexes", "-f", (Join-Path $folder "data.sql")), "Data export"),
+    @(@("db", "dump", $target, "--data-only", "--use-copy", "--schema", ($DataSchemas -join ","), "-f", (Join-Path $folder "data.sql")), "Data export"),
     @(@("db", "dump", $target, "--schema", "supabase_migrations", "-f", (Join-Path $folder "history_schema.sql")), "Migration history schema export"),
     @(@("db", "dump", $target, "--data-only", "--use-copy", "--schema", "supabase_migrations", "-f", (Join-Path $folder "history_data.sql")), "Migration history data export"),
     @(@("db", "dump", $target, "--schema", "auth", "-f", (Join-Path $folder "auth_schema.sql")), "Auth schema export")
@@ -494,7 +504,8 @@ try {
   $missing = @($columnGrants | Where-Object { $schema -notmatch ('GRANT [^;]*\b' + $_.p + '\s*\((?:[^)]*,\s*)?' + (Q $_.c) + '\s*(?:,[^)]*)?\)[^;]* ON TABLE ' + (Q $_.s) + '\.' + (Q $_.t) + ' TO ' + (Q $_.r) + ';') } | ForEach-Object { "$($_.p)($($_.c)) on $($_.s).$($_.t) to $($_.r)" })
   Add-Check "Column grants (exact columns)" $columnGrants.Count ($columnGrants.Count - $missing.Count) $missing
 
-  $functionGrants = @($before.function_grants)
+  # EXECUTE from a function's default access list has no GRANT statement to find.
+  $functionGrants = @($before.function_grants | Where-Object { -not $_.d })
   $missing = @($functionGrants | Where-Object { $schema -notmatch ('GRANT [^;]* ON FUNCTION ' + (Q $_.s) + '\.' + (Q $_.f) + '\([^;]*\) TO ' + (Q $_.r) + ';') } | ForEach-Object { "$($_.s).$($_.f) to $($_.r)" })
   Add-Check "Function grants" $functionGrants.Count ($functionGrants.Count - $missing.Count) $missing
 
@@ -511,6 +522,14 @@ try {
   $authUsers = @($before.data | Where-Object { $_.s -eq "auth" -and $_.t -eq "users" })[0]
   $foundUsers = 0; if ($counts.ContainsKey("auth.users")) { $foundUsers = $counts["auth.users"] }
   Add-Check "Auth users" ([int]$authUsers.n) $foundUsers
+
+  # Data outside AnyWeek's schemas is not exported, so it must not exist.
+  $otherTables = @($before.other_tables)
+  $holding = @($otherTables | Where-Object { $null -eq $_.n -or ([long]$_.n -gt 0 -and "$($_.s).$($_.t)" -notin $ServiceMigrationTables) } |
+    ForEach-Object { if ($null -eq $_.n) { "$($_.s).$($_.t) (unreadable)" } else { "$($_.s).$($_.t) ($($_.n) rows)" } })
+  Add-Check "Other schemas hold no data (service migration records aside)" $otherTables.Count ($otherTables.Count - $holding.Count) $holding
+  $outside = @($counts.Keys | Where-Object { $_.Split(".")[0] -notin $DataSchemas })
+  Add-Check "Data export holds only AnyWeek's schemas" 0 $outside.Count $outside
 
   $history = @($before.migrations)
   $foundHistory = 0; if ($historyCounts.ContainsKey("supabase_migrations.schema_migrations")) { $foundHistory = $historyCounts["supabase_migrations.schema_migrations"] }

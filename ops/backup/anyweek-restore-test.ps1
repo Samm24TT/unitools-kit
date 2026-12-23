@@ -398,7 +398,7 @@ try {
   Add-Result "Functions" (& $key $source.functions @("s", "f")) (& $key $restored.functions @("s", "f"))
   Add-Result "Table grants" (& $key $source.table_grants @("s", "t", "r", "p")) (& $key $restored.table_grants @("s", "t", "r", "p"))
   Add-Result "Column grants (exact columns)" (& $key $source.column_grants @("s", "t", "c", "r", "p", "o")) (& $key $restored.column_grants @("s", "t", "c", "r", "p", "o"))
-  Add-Result "Function grants (incl. PUBLIC)" (& $key $source.function_grants @("s", "f", "r")) (& $key $restored.function_grants @("s", "f", "r"))
+  Add-Result "Function grants (incl. PUBLIC)" (& $key $source.function_grants @("s", "f", "r", "d")) (& $key $restored.function_grants @("s", "f", "r", "d"))
   Add-Result "Effective table privileges" (& $key $source.effective_tables @("s", "t", "r", "p", "c")) (& $key $restored.effective_tables @("s", "t", "r", "p", "c"))
   Add-Result "Effective function privileges" (& $key $source.effective_functions @("f", "x")) (& $key $restored.effective_functions @("f", "x"))
   Add-Result "Migration history" (@($source.migrations) -join "|") (@($restored.migrations) -join "|")

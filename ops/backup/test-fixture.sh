@@ -68,6 +68,20 @@ for f in "$REPO"/supabase/migrations/*.sql; do
   pg -c "insert into supabase_migrations.schema_migrations(version, name) values ('$version', '$name');"
 done
 
+# Supabase's own service tables, shaped like production's: Storage and Realtime
+# tables that are empty except for each service's migration records. The backup
+# leaves them out and must stop if any of them gains other rows.
+admin <<'SQL'
+create table storage.buckets (id text primary key, name text not null);
+create table storage.objects (id uuid primary key default gen_random_uuid(), bucket_id text references storage.buckets (id), name text);
+create table storage.migrations (id integer primary key, name varchar(100) unique not null, hash varchar(40), executed_at timestamp default now());
+insert into storage.migrations (id, name) values (0, 'create-migrations-table'), (1, 'initialmigration');
+alter table storage.buckets enable row level security;
+alter table storage.objects enable row level security;
+create table realtime.schema_migrations (version bigint primary key, inserted_at timestamp(0));
+insert into realtime.schema_migrations values (20211116024918, now());
+SQL
+
 # Fictional accounts and data. Account deletion paths are not exercised here.
 pg <<'SQL'
 begin;
