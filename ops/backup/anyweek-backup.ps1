@@ -434,6 +434,10 @@ try {
   if ((ConvertTo-Json $before.data -Depth 5 -Compress) -ne (ConvertTo-Json $after.data -Depth 5 -Compress)) {
     Fail "Data changed during the export. Run the backup again when nobody is using AnyWeek."
   }
+  # Tables left out of the export are checked after it too: they must not change.
+  if ((ConvertTo-Json @($before.other_tables) -Depth 5 -Compress) -ne (ConvertTo-Json @($after.other_tables) -Depth 5 -Compress)) {
+    Fail "Tables outside AnyWeek's schemas changed during the export. Nothing was kept; find out why before running the backup again."
+  }
   # Temporary CLI login roles are not part of AnyWeek and must not be restored.
   $rolesPath = Join-Path $folder "roles.sql"
   $roleLines = [IO.File]::ReadAllLines($rolesPath)
@@ -476,17 +480,21 @@ try {
   Add-Check "Custom triggers on auth tables" $authTriggers.Count $custom.Count $missing
   [IO.File]::WriteAllText((Join-Path $folder "auth_custom.sql"), "-- Custom triggers on auth tables. Apply after schema.sql.`n" + (($custom | ForEach-Object { $_ }) -join "`n") + "`n")
 
-  # A new Supabase database grants anon, authenticated and service_role
-  # privileges on new tables and functions by default, and the dump never
-  # revokes them. acl.sql removes those defaults in the application schemas and
-  # reapplies exactly the dump's own GRANT and REVOKE statements.
+  # A new Supabase database applies its own default privileges to new tables and
+  # functions, and a dump never revokes them. A dump also writes no GRANT for an
+  # access list equal to PostgreSQL's default, such as PUBLIC's EXECUTE on a
+  # function. acl.sql therefore removes every privilege of PUBLIC and the API
+  # roles in the application schemas, reapplies exactly the dump's own GRANT and
+  # REVOKE statements, and then states PUBLIC's EXECUTE explicitly for every
+  # function that had it, so the result never depends on the target's defaults.
   $aclLines = @([regex]::Matches($schema, '(?m)^(GRANT|REVOKE) [^\r\n]*;\r?$') | ForEach-Object { $_.Value.TrimEnd() })
+  $publicExecute = @($before.function_grants | Where-Object { $_.r -eq "PUBLIC" } | ForEach-Object { "GRANT EXECUTE ON FUNCTION $($_.sig) TO PUBLIC;" } | Sort-Object -Unique)
   $acl = @(
     "-- Exact privileges for the application schemas. Apply right after schema.sql.",
-    "REVOKE ALL ON ALL TABLES IN SCHEMA public, unitools_private FROM anon, authenticated, service_role;",
-    "REVOKE ALL ON ALL SEQUENCES IN SCHEMA public, unitools_private FROM anon, authenticated, service_role;",
-    "REVOKE ALL ON ALL FUNCTIONS IN SCHEMA public, unitools_private FROM anon, authenticated, service_role;"
-  ) + $aclLines
+    "REVOKE ALL ON ALL TABLES IN SCHEMA public, unitools_private FROM PUBLIC, anon, authenticated, service_role;",
+    "REVOKE ALL ON ALL SEQUENCES IN SCHEMA public, unitools_private FROM PUBLIC, anon, authenticated, service_role;",
+    "REVOKE ALL ON ALL FUNCTIONS IN SCHEMA public, unitools_private FROM PUBLIC, anon, authenticated, service_role;"
+  ) + $aclLines + @("-- PUBLIC's EXECUTE, including where it came from a default access list.") + $publicExecute
   [IO.File]::WriteAllText((Join-Path $folder "acl.sql"), (($acl -join "`n") + "`n"))
   $grantTotal = @($before.table_grants).Count + @($before.column_grants).Count + @($before.function_grants).Count
   Add-Check "Privilege statements saved (acl.sql)" ([int]($grantTotal -gt 0)) ([int]($aclLines.Count -gt 0))
@@ -504,9 +512,13 @@ try {
   $missing = @($columnGrants | Where-Object { $schema -notmatch ('GRANT [^;]*\b' + $_.p + '\s*\((?:[^)]*,\s*)?' + (Q $_.c) + '\s*(?:,[^)]*)?\)[^;]* ON TABLE ' + (Q $_.s) + '\.' + (Q $_.t) + ' TO ' + (Q $_.r) + ';') } | ForEach-Object { "$($_.p)($($_.c)) on $($_.s).$($_.t) to $($_.r)" })
   Add-Check "Column grants (exact columns)" $columnGrants.Count ($columnGrants.Count - $missing.Count) $missing
 
-  # EXECUTE from a function's default access list has no GRANT statement to find.
-  $functionGrants = @($before.function_grants | Where-Object { -not $_.d })
-  $missing = @($functionGrants | Where-Object { $schema -notmatch ('GRANT [^;]* ON FUNCTION ' + (Q $_.s) + '\.' + (Q $_.f) + '\([^;]*\) TO ' + (Q $_.r) + ';') } | ForEach-Object { "$($_.s).$($_.f) to $($_.r)" })
+  # The API roles' EXECUTE is always a GRANT in the dump. PUBLIC's may come from a
+  # default access list with no GRANT, so acl.sql states it; check it is there.
+  $functionGrants = @($before.function_grants)
+  $missing = @($functionGrants | Where-Object {
+      if ($_.r -eq "PUBLIC") { $publicExecute -notcontains "GRANT EXECUTE ON FUNCTION $($_.sig) TO PUBLIC;" }
+      else { $schema -notmatch ('GRANT [^;]* ON FUNCTION ' + (Q $_.s) + '\.' + (Q $_.f) + '\([^;]*\) TO ' + (Q $_.r) + ';') }
+    } | ForEach-Object { "$($_.s).$($_.f) to $($_.r)" })
   Add-Check "Function grants" $functionGrants.Count ($functionGrants.Count - $missing.Count) $missing
 
   # Every row of every application, private and Auth table, and the migration history.

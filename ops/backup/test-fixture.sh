@@ -57,6 +57,15 @@ docker run --rm --label "anyweek.fixture.owner=$owner" --network "$network" -e G
 # An expired temporary CLI login role, like the one a password-less CLI run left
 # on production. Backups must leave it out and restores must not recreate it.
 admin -c "create role cli_login_postgres login valid until '2026-01-01'; grant postgres to cli_login_postgres;"
+# Hosted default privileges, which are stricter than this image's: new tables in
+# public give service_role only TRUNCATE, REFERENCES, TRIGGER and MAINTAIN, and
+# new functions give the API roles nothing (production's privilege catalog, read
+# on December 23, 2026). The migrations then grant exactly what they grant.
+admin <<'SQL'
+alter default privileges for role postgres in schema public revoke all on tables from anon, authenticated, service_role;
+alter default privileges for role postgres in schema public grant truncate, references, trigger, maintain on tables to service_role;
+alter default privileges for role postgres in schema public revoke all on functions from anon, authenticated, service_role;
+SQL
 # The migration history table, as the Supabase CLI creates it.
 pg <<'SQL'
 create schema if not exists supabase_migrations;

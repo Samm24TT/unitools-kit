@@ -33,7 +33,7 @@ select json_build_object(
       or (n.nspname = 'auth' and pn.nspname not in ('auth', 'pg_catalog', 'extensions')))),
   'functions', (select coalesce(json_agg(json_build_object('s', n.nspname, 'f', p.proname) order by n.nspname, p.proname), '[]')
     from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname in ('public', 'unitools_private')),
-  'table_grants', (select coalesce(json_agg(distinct jsonb_build_object('s', n.nspname, 't', c.relname, 'r', coalesce(g.rolname, 'PUBLIC'), 'p', x.privilege_type)), '[]')
+  'table_grants', (select coalesce(json_agg(distinct jsonb_build_object('s', n.nspname, 't', c.relname, 'r', coalesce(g.rolname, 'PUBLIC'), 'p', x.privilege_type, 'o', x.is_grantable)), '[]')
     from pg_class c join pg_namespace n on n.oid = c.relnamespace
     cross join lateral aclexplode(coalesce(c.relacl, acldefault('r', c.relowner))) x left join pg_roles g on g.oid = x.grantee
     where c.relkind in ('r', 'p', 'v', 'm', 'f') and n.nspname in ('public', 'unitools_private')
@@ -46,8 +46,14 @@ select json_build_object(
     cross join lateral aclexplode(a.attacl) x left join pg_roles g on g.oid = x.grantee
     where a.attacl is not null and a.attnum > 0 and not a.attisdropped and n.nspname in ('public', 'unitools_private')
       and coalesce(g.rolname, 'PUBLIC') in ('PUBLIC', 'anon', 'authenticated', 'service_role')),
-  -- 'd' marks EXECUTE that comes from the default access list (no GRANT in a dump).
-  'function_grants', (select coalesce(json_agg(distinct jsonb_build_object('s', n.nspname, 'f', p.proname, 'r', coalesce(g.rolname, 'PUBLIC'), 'd', p.proacl is null)), '[]')
+  -- One entry per function (by signature), grantee and grant option. 'd' marks a
+  -- function whose access list equals PostgreSQL's default, whether left implicit
+  -- (null) or written out: a dump then holds no GRANT for it. Comparisons use the
+  -- privileges, never 'd', so equivalent implicit and explicit lists compare equal.
+  'function_grants', (select coalesce(json_agg(distinct jsonb_build_object('s', n.nspname, 'f', p.proname,
+      'a', pg_get_function_identity_arguments(p.oid), 'sig', format('%I.%I(%s)', n.nspname, p.proname, pg_get_function_identity_arguments(p.oid)),
+      'r', coalesce(g.rolname, 'PUBLIC'), 'o', x.is_grantable,
+      'd', p.proacl is null or (p.proacl @> acldefault('f', p.proowner) and acldefault('f', p.proowner) @> p.proacl))), '[]')
     from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     cross join lateral aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) x left join pg_roles g on g.oid = x.grantee
     where n.nspname in ('public', 'unitools_private') and x.privilege_type = 'EXECUTE'
