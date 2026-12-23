@@ -3,6 +3,8 @@ import Link from "next/link";
 import { Brand } from "@/components/brand/brand";
 import { ThemeSelector } from "@/components/theme/theme-selector";
 import {
+  authEmailRetentionDays,
+  backupRetentionDays,
   dataCopyHref,
   deletionDays,
   deletionHref,
@@ -88,7 +90,9 @@ export default function Privacy() {
           </li>
           <li>
             {shown("emailProvider")} sends invitation and password reset emails, so it
-            receives your email address. It also holds any email you send us.
+            receives your email address. It also holds any email you send us. Each month
+            we delete sent invitation and password reset emails that are more than{" "}
+            {authEmailRetentionDays} days old.
           </li>
         </ul>
         <p>
@@ -109,8 +113,10 @@ export default function Privacy() {
             ask us to delete your account
           </a>
           . We then delete the account and everything in it within {deletionDays} days.
-          Deletion cannot be undone. Any backups our providers keep expire on their own
-          schedule.
+          Deletion cannot be undone. We also keep encrypted backup copies of the database
+          for up to {backupRetentionDays} days so that we can recover from a failure. Your
+          data stays in them until they expire, and if we ever restore one, we delete your
+          account again.
         </p>
         <p>Otherwise we keep your data for as long as your account exists.</p>
 

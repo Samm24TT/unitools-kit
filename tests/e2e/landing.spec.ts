@@ -1,5 +1,12 @@
 import { expect, test } from "@playwright/test";
-import { operator, product, shown, unconfirmed } from "../../src/lib/product";
+import {
+  authEmailRetentionDays,
+  backupRetentionDays,
+  operator,
+  product,
+  shown,
+  unconfirmed,
+} from "../../src/lib/product";
 
 test("renders the landing page without browser or layout errors", async ({
   page,
@@ -184,6 +191,11 @@ test("the privacy notice covers what is stored, who sees it and deletion", async
     shown("emailProvider"),
   ])
     await expect(main).toContainText(detail);
+  // Retention of backups and sent authentication emails is stated.
+  await expect(main).toContainText(
+    `encrypted backup copies of the database for up to ${backupRetentionDays} days`,
+  );
+  await expect(main).toContainText(`more than ${authEmailRetentionDays} days old`);
   // Until every detail is confirmed the notice is a draft without a date.
   await expect(main.getByRole("note")).toHaveCount(unconfirmed.length ? 1 : 0);
   await expect(main.getByText("This notice took effect on")).toHaveCount(

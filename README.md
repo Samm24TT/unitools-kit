@@ -192,6 +192,8 @@ The retained fictional account R exists only to verify a naturally finalized rep
 
 On December 21, 2026, after the boundary, R was unchanged: one subject, five tasks, twelve history rows and no stored report. The owner signed in privately to a loopback production build on `unitools-kit-dev`, and the first page load of that ordinary session stored the snapshot for 14–20 December at 12:07 PM Kuala Lumpur time. Its figures and the page matched every expected value above: 5 completions, all on Thursday, 3 of 4 due tasks completed and 2 on time, rates of 75% and 50%, 1 overdue, and the expected subject groups. The page showed Final, the Finalized reports list and working Previous and Next links. Completing the pending essay through the same session added one history row; the snapshot stayed a single row with identical content and finalization time, and the page still showed the same figures. Final reports did not show their finalization time, so they now do, in the reporting timezone, and the same check on R showed 12:07 PM. Engineering accepted the finalization, metrics and immutability results. R is kept until engineering accepts that change; its deletion check above is still open.
 
+Engineering accepted the change, and on December 21, 2026 the owner deleted R. Read-only counts found no rows left in Auth, application, private email or storage tables, which closes the retained-account check.
+
 ## Settings and weekly email preview
 
 Settings lives at `/settings` and needs a signed-in student. Weekly email enrollment stays disabled unless the server sets `WEEKLY_EMAIL_DELIVERY=enabled`, which must wait until the email sender is configured and approved. Students who already opted in can always opt out.

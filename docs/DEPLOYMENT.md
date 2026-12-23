@@ -9,9 +9,9 @@ The product owner chose these on December 20, 2026. A row stays unverified until
 | Detail | Plan | Status | Check |
 | --- | --- | --- | --- |
 | `contactEmail` | `anyweek.support@gmail.com` | **Unverified** | The owner controls the mailbox, and a message from another address arrives. |
-| `domain` | `anyweek-app.vercel.app` | Verified December 20, 2026 | The name is assigned to the owner's Vercel project, which serves the application there. `anyweek.vercel.app` belongs to an unrelated app. Public pages keep the mark until an application change removes it. |
+| `domain` | `anyweek-app.vercel.app` | Verified December 20, 2026 | The name is assigned to the owner's Vercel project, which serves the application there. `anyweek.vercel.app` belongs to an unrelated app. Unmarked on public pages. |
 | `host` | Vercel Hobby | **Unverified** | The account exists and section 2 is complete. |
-| `dataRegion` | Separate Supabase Free project in Singapore (`ap-southeast-1`) | Verified December 20, 2026 | The project's settings show the region. Public pages keep the mark until an application change removes it. |
+| `dataRegion` | Separate Supabase Free project in Singapore (`ap-southeast-1`) | Verified December 20, 2026 | The project's settings show the region. Unmarked on public pages. |
 | `emailProvider` | Gmail SMTP | **Unverified** | The [hosted checklist](AUTH_SETUP.md#4-hosted-verification-checklist) passes, including delivery to a real INTI address. |
 | `privacyDate` | Not chosen | **Owner to decide** | The owner sets the date after the privacy review. |
 
@@ -23,7 +23,7 @@ The product owner chose these on December 20, 2026. A row stays unverified until
 
 Do not push `supabase/config.jsonc`: it holds local defaults that are weaker than the hosted settings need to be.
 
-Free projects can pause after about a week of low activity, such as a semester break, and have no daily backups to rely on. The preflight found no backup or point-in-time recovery for `anyweek-prod`. Before inviting students, the owner decides how often to export the data, where exports are kept and for how long. The privacy notice must then say so, and a deletion request must cover the exports.
+Free projects can pause after about a week of low activity, such as a semester break, and have no daily backups to rely on. The preflight found no backup or point-in-time recovery for `anyweek-prod`. On December 21, 2026, the owner decided on an encrypted export every week and before every migration, kept for 28 days on the owner's encrypted laptop and an offline USB drive. The [backup and recovery runbook](BACKUP.md) describes the tested scripts and the restore. The privacy notice states the retention, and a restore re-applies deletions requested since the backup.
 
 ## 2. Vercel project
 
@@ -43,18 +43,21 @@ Free projects can pause after about a week of low activity, such as a semester b
 
 On December 20, 2026, the owner deployed the application to production at `https://anyweek-app.vercel.app`. The first invitation then failed with "Your password could not be saved" without using the link. Read-only production logs showed that no request reached Supabase Auth, and a local reproduction gave the same message only when the Supabase variables were missing or invalid, so check both variables and redeploy after changing them. The owner's later tests passed.
 
+The project setting shows Node.js 26.x. Vercel uses `engines.node` from `package.json` instead, which is `22.x`, so builds run on Node.js 22. Set the project setting to 22.x to remove the mismatch. The deployed commit, the model-training setting, the scope of the Supabase variables and the values of `ENABLE_UI_PREVIEW` and `WEEKLY_EMAIL_DELIVERY` are still to be recorded.
+
 Hobby is for personal or non-commercial use. Charging students, now or later, needs a paid plan.
 
 ## 3. Before the first invitation
 
 - [x] An independent engineering review of M5-02 is recorded in the [decision record](DECISIONS.md#m5-02-follow-up).
-- [ ] Every detail above is confirmed and `unconfirmed` is empty.
-- [ ] A qualified person has reviewed the privacy notice, including storage outside Malaysia, students under 18, and that Vercel's data processing agreement covers only its Pro and Enterprise plans.
-- [ ] The [Next.js advisories](https://github.com/vercel/next.js/security/advisories) list nothing newer than the installed release fixes.
-- [ ] The hosted authentication checklist passes. The owner confirmed invitation acceptance with password creation, sign-in and sign-out, and password recovery with the old password refused. The other items, including delivery to an INTI address, a refused direct password update and logs without tokens, are open.
-- [ ] Invitation emails reach the inbox. On December 20, 2026, a production invitation from the Gmail sender landed in spam. Unresolved.
-- [ ] Two fictional accounts cannot read or change each other's data. The owner confirmed this in the interface on production. Direct Data API requests between the accounts have not been tested.
-- [ ] Deleting a fictional account in Supabase removes its data.
+- [ ] Every detail above is confirmed and `unconfirmed` is empty. The domain and data region are confirmed and unmarked. The contact mailbox, host, email provider and effective date remain.
+- [ ] A qualified person has reviewed the privacy notice, which now states the 28-day backup retention and the monthly mailbox cleanup, including storage outside Malaysia, students under 18, and that Vercel's data processing agreement covers only its Pro and Enterprise plans.
+- [x] The [Next.js advisories](https://github.com/vercel/next.js/security/advisories) list nothing newer than the installed release fixes. Reviewed December 21, 2026: 16.5.3 includes every fix published so far, and `pnpm audit` is clean.
+- [x] The hosted authentication checklist passes for the beta. By December 21, 2026: invitation delivery to an INTI mailbox, with the link intact after university link scanning; acceptance, sign-in and sign-out; identical answers to reset requests for an account and for an address without one; a reset that changed only its own account, ended that account's other sessions and refused the old password; a used link refused; a direct password update refused with `current_password_required`; and no tokens or passwords in Vercel or Supabase logs. The owner deferred four checks until after the beta, as the [technical debt](TECHNICAL_DEBT.md) lists.
+- [x] Inbox placement is decided. Invitations from the Gmail sender can land in spam, as one did on December 20, 2026. The owner accepted this for the private beta: students are told beforehand to check spam and mark the email as not spam. A sender with a verified domain fixes it after the beta.
+- [x] Two accounts cannot read each other's data. The owner confirmed this in the interface, and on December 21, 2026 a read-only script using ordinary sessions passed 32 checks on production, with 0 failures. Write attempts against another account run only in the disposable local database tests. Four stored-report checks and two email checks stay unverified, because no stored reports or email records exist.
+- [ ] Deleting a fictional account in Supabase removes its data. Planned with the fictional test account after the first production backup. The operator's own account is never used for it.
 - [x] A finalized weekly report is verified on a hosted project. On December 21, 2026, retained account R's report on `unitools-kit-dev` finalized naturally, matched its documented figures and stayed unchanged after a later task change. See the [README record](../README.md#m4-02b-execution-and-verification).
-- [ ] The export decision in section 1 is made and followed once.
+- [ ] The export decision in section 1 is made and followed once. Decided December 21, 2026, and the scripts passed every check on fictional data. The first production export and restore test await approval.
+- [x] Retained account R is deleted. The owner deleted it on December 21, 2026, and read-only counts found no rows left in Auth, application, private email or storage tables.
 - [ ] The owner approves going live. Invite one or two students first.
