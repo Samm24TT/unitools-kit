@@ -45,12 +45,34 @@ The application cannot delete accounts. In the private beta, **Ask to delete my 
 
 1. Act only on a request that came from the account's own address and that a reply from it confirmed.
 2. In the Supabase Dashboard for `anyweek-prod`, under Authentication, Users, find the account by that exact address and delete it. The operator's own permanent account is never deleted.
-3. Foreign keys remove the profile, subjects, tasks, task history, planner events, reports and email records with it. Confirm with read-only counts that nothing of the account is left and that no other account changed.
+3. Foreign keys remove the profile, subjects, tasks, task history, planner events, reports, email records, sessions and sign-in identities with it. Confirm with read-only checks that only the records listed below are left of the account, and that no other account changed.
 4. The account stays in encrypted backups until they expire. After a restore, delete it again, as the [backup runbook](BACKUP.md) describes.
 
-Supabase Auth can also record a deletion, with the account's email address and ID, in its audit log (`auth.audit_log_entries`), which no foreign key clears. A local rehearsal on fictional data showed this. Whether `anyweek-prod` keeps such records, and for how long, is still to be checked in the production deletion test. If it does, the owner decides whether to remove them or to state them in the privacy notice.
+### What a deletion leaves behind
 
-A later self-service deletion must verify the user's identity on the server, prevent further access and sends, be retryable if a step fails, and handle pending email and provider records.
+On December 24, 2026, read-only queries on `anyweek-prod`, which returned totals only, and local rehearsals with the official Auth service on fictional data showed:
+
+| Record | Content | Kept |
+| --- | --- | --- |
+| Password reset records, `auth.flow_state` | The account's internal ID and reset codes, but no email address | No foreign key: they survived the deletion in the rehearsal. Production still held two on December 24, from December 20 and 21, so they are not cleared within a day or two |
+| Supabase's Auth logs, outside the database | Sign-ins and account changes with the email address and ID, including the deletion itself | [24 hours on Supabase Free](https://supabase.com/pricing). Events read on December 20 could no longer be read on December 24 |
+| Auth audit table, `auth.audit_log_entries` | The same events, if [writing them to the database](https://supabase.com/docs/guides/auth/audit-logs) is on | Empty on production, with no row ever written, so it appears to be off. If it were on, entries would have no foreign key and no documented expiry |
+| Encrypted backups | The whole database at the time of the backup | 28 days, as the [backup runbook](BACKUP.md) describes |
+
+Keep writing audit logs to the database off. Turning it on needs a retention rule and a new privacy notice first. Never delete or change audit logs or reset records on production without the owner's approval.
+
+### Retention questions for the privacy review
+
+These are open. The draft notice describes what happens today, and the qualified review decides whether that is enough:
+
+1. May the reset records of a deleted account stay, given that they hold only an internal ID, or must each deletion also remove them? Removing them needs an approved change to production data.
+2. Is it enough to say that security logs with the email address expire after about a day? How long Supabase and Vercel keep log data beyond what they show to us is not verified.
+3. Is a backup period of 28 days, and Google's own clearing time of up to about six months, acceptable after a deletion request?
+4. How long should a deletion request and its confirmation be kept as proof? They are deleted from the mailbox each month once more than 30 days old, which the notice does not say.
+
+### Later self-service deletion
+
+It must verify the user's identity on the server, prevent further access and sends, be retryable if a step fails, and handle pending email and provider records.
 
 ## Security testing
 
