@@ -41,7 +41,16 @@ The [privacy notice](../src/app/privacy/page.tsx) is public and describes the da
 
 ## Account deletion
 
-Confirm the request and verify the current user's identity before executing deletion from the server. Prevent further access and sends, clean up owned data and the auth identity, and make the workflow retryable if a step fails. Define handling for pending email, provider records, and backup retention before beta.
+The application cannot delete accounts. In the private beta, **Ask to delete my account** in Settings opens an email to the contact address, and an operator acts on it within the 7 days that the privacy notice states:
+
+1. Act only on a request that came from the account's own address and that a reply from it confirmed.
+2. In the Supabase Dashboard for `anyweek-prod`, under Authentication, Users, find the account by that exact address and delete it. The operator's own permanent account is never deleted.
+3. Foreign keys remove the profile, subjects, tasks, task history, planner events, reports and email records with it. Confirm with read-only counts that nothing of the account is left and that no other account changed.
+4. The account stays in encrypted backups until they expire. After a restore, delete it again, as the [backup runbook](BACKUP.md) describes.
+
+Supabase Auth can also record a deletion, with the account's email address and ID, in its audit log (`auth.audit_log_entries`), which no foreign key clears. A local rehearsal on fictional data showed this. Whether `anyweek-prod` keeps such records, and for how long, is still to be checked in the production deletion test. If it does, the owner decides whether to remove them or to state them in the privacy notice.
+
+A later self-service deletion must verify the user's identity on the server, prevent further access and sends, be retryable if a step fails, and handle pending email and provider records.
 
 ## Security testing
 
