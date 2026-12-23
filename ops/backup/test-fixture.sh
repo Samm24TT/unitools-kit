@@ -57,6 +57,15 @@ docker run --rm --label "anyweek.fixture.owner=$owner" --network "$network" -e G
 # An expired temporary CLI login role, like the one a password-less CLI run left
 # on production. Backups must leave it out and restores must not recreate it.
 admin -c "create role cli_login_postgres login valid until '2026-01-01'; grant postgres to cli_login_postgres;"
+# Hosted default privileges, which are stricter than this image's: new tables in
+# public give service_role only TRUNCATE, REFERENCES, TRIGGER and MAINTAIN, and
+# new functions give the API roles nothing (production's privilege catalog, read
+# on December 23, 2026). The migrations then grant exactly what they grant.
+admin <<'SQL'
+alter default privileges for role postgres in schema public revoke all on tables from anon, authenticated, service_role;
+alter default privileges for role postgres in schema public grant truncate, references, trigger, maintain on tables to service_role;
+alter default privileges for role postgres in schema public revoke all on functions from anon, authenticated, service_role;
+SQL
 # The migration history table, as the Supabase CLI creates it.
 pg <<'SQL'
 create schema if not exists supabase_migrations;
@@ -67,6 +76,20 @@ for f in "$REPO"/supabase/migrations/*.sql; do
   pg < "$f"
   pg -c "insert into supabase_migrations.schema_migrations(version, name) values ('$version', '$name');"
 done
+
+# Supabase's own service tables, shaped like production's: Storage and Realtime
+# tables that are empty except for each service's migration records. The backup
+# leaves them out and must stop if any of them gains other rows.
+admin <<'SQL'
+create table storage.buckets (id text primary key, name text not null);
+create table storage.objects (id uuid primary key default gen_random_uuid(), bucket_id text references storage.buckets (id), name text);
+create table storage.migrations (id integer primary key, name varchar(100) unique not null, hash varchar(40), executed_at timestamp default now());
+insert into storage.migrations (id, name) values (0, 'create-migrations-table'), (1, 'initialmigration');
+alter table storage.buckets enable row level security;
+alter table storage.objects enable row level security;
+create table realtime.schema_migrations (version bigint primary key, inserted_at timestamp(0));
+insert into realtime.schema_migrations values (20211116024918, now());
+SQL
 
 # Fictional accounts and data. Account deletion paths are not exercised here.
 pg <<'SQL'

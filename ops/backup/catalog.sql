@@ -1,5 +1,9 @@
 -- Read-only catalog and data fingerprint for the AnyWeek backup checks.
 -- Returns one JSON value: object names, row counts and md5 fingerprints only.
+-- Grants are read from the access lists in the system catalogs, never from
+-- information_schema, whose grant views show only what involves the querying
+-- role: on production the read-only query role is not a member of anon,
+-- authenticated or service_role and would see none of their grants.
 with app_tables as (
   select n.nspname s, c.relname t, c.relrowsecurity rls
   from pg_class c join pg_namespace n on n.oid = c.relnamespace
@@ -29,9 +33,11 @@ select json_build_object(
       or (n.nspname = 'auth' and pn.nspname not in ('auth', 'pg_catalog', 'extensions')))),
   'functions', (select coalesce(json_agg(json_build_object('s', n.nspname, 'f', p.proname) order by n.nspname, p.proname), '[]')
     from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname in ('public', 'unitools_private')),
-  'table_grants', (select coalesce(json_agg(distinct jsonb_build_object('s', table_schema, 't', table_name, 'r', grantee, 'p', privilege_type)), '[]')
-    from information_schema.role_table_grants
-    where table_schema in ('public', 'unitools_private') and grantee in ('PUBLIC', 'anon', 'authenticated', 'service_role')),
+  'table_grants', (select coalesce(json_agg(distinct jsonb_build_object('s', n.nspname, 't', c.relname, 'r', coalesce(g.rolname, 'PUBLIC'), 'p', x.privilege_type, 'o', x.is_grantable)), '[]')
+    from pg_class c join pg_namespace n on n.oid = c.relnamespace
+    cross join lateral aclexplode(coalesce(c.relacl, acldefault('r', c.relowner))) x left join pg_roles g on g.oid = x.grantee
+    where c.relkind in ('r', 'p', 'v', 'm', 'f') and n.nspname in ('public', 'unitools_private')
+      and coalesce(g.rolname, 'PUBLIC') in ('PUBLIC', 'anon', 'authenticated', 'service_role')),
   -- Column-level grants, exactly: one entry per column, role and privilege, read
   -- from the column ACLs themselves (table-level grants never appear there).
   'column_grants', (select coalesce(json_agg(jsonb_build_object('s', n.nspname, 't', c.relname, 'c', a.attname, 'r', coalesce(g.rolname, 'PUBLIC'),
@@ -40,9 +46,18 @@ select json_build_object(
     cross join lateral aclexplode(a.attacl) x left join pg_roles g on g.oid = x.grantee
     where a.attacl is not null and a.attnum > 0 and not a.attisdropped and n.nspname in ('public', 'unitools_private')
       and coalesce(g.rolname, 'PUBLIC') in ('PUBLIC', 'anon', 'authenticated', 'service_role')),
-  'function_grants', (select coalesce(json_agg(distinct jsonb_build_object('s', routine_schema, 'f', routine_name, 'r', grantee)), '[]')
-    from information_schema.routine_privileges
-    where routine_schema in ('public', 'unitools_private') and grantee in ('PUBLIC', 'anon', 'authenticated', 'service_role')),
+  -- One entry per function (by signature), grantee and grant option. 'd' marks a
+  -- function whose access list equals PostgreSQL's default, whether left implicit
+  -- (null) or written out: a dump then holds no GRANT for it. Comparisons use the
+  -- privileges, never 'd', so equivalent implicit and explicit lists compare equal.
+  'function_grants', (select coalesce(json_agg(distinct jsonb_build_object('s', n.nspname, 'f', p.proname,
+      'a', pg_get_function_identity_arguments(p.oid), 'sig', format('%I.%I(%s)', n.nspname, p.proname, pg_get_function_identity_arguments(p.oid)),
+      'r', coalesce(g.rolname, 'PUBLIC'), 'o', x.is_grantable,
+      'd', p.proacl is null or (p.proacl @> acldefault('f', p.proowner) and acldefault('f', p.proowner) @> p.proacl))), '[]')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    cross join lateral aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) x left join pg_roles g on g.oid = x.grantee
+    where n.nspname in ('public', 'unitools_private') and x.privilege_type = 'EXECUTE'
+      and coalesce(g.rolname, 'PUBLIC') in ('PUBLIC', 'anon', 'authenticated', 'service_role')),
   -- Effective privileges per API role, including those inherited from PUBLIC.
   'effective_tables', (select coalesce(json_agg(json_build_object('s', a.s, 't', a.t, 'r', r.rolname,
       'p', (select coalesce(string_agg(x, ',' order by x), '') from unnest(array['SELECT','INSERT','UPDATE','DELETE','TRUNCATE','REFERENCES','TRIGGER']) x
@@ -70,5 +85,18 @@ select json_build_object(
       'member_of', (select coalesce(json_agg(b.rolname order by b.rolname), '[]') from pg_auth_members m join pg_roles b on b.oid = m.roleid where m.member = r.oid))
       order by r.rolname), '[]')
     from pg_roles r where r.rolname like 'cli\_login\_%'),
+  -- Tables outside AnyWeek's data, which the backup leaves out: Supabase's own
+  -- Storage, Realtime, Vault and similar tables, recreated by a new project's
+  -- services. The backup stops if any holds rows other than its service's own
+  -- migration records.
+  -- 'n' is null when the querying role cannot read the table; the backup treats
+  -- that as a failure, never as empty.
+  'other_tables', (select coalesce(json_agg(json_build_object('s', n.nspname, 't', c.relname,
+      'n', case when has_table_privilege(c.oid, 'SELECT')
+        then (xpath('/row/c/text()', query_to_xml(format('select count(*) c from %I.%I', n.nspname, c.relname), false, true, '')))[1]::text::bigint end)
+      order by n.nspname, c.relname), '[]')
+    from pg_class c join pg_namespace n on n.oid = c.relnamespace
+    where c.relkind in ('r', 'p') and n.nspname not in ('public', 'unitools_private', 'auth', 'supabase_migrations', 'pg_catalog', 'information_schema')
+      and n.nspname !~ '^pg_(toast|temp)'),
   'outbound_extensions', (select coalesce(json_agg(extname order by extname), '[]') from pg_extension where extname in ('pg_net', 'http', 'dblink', 'postgres_fdw'))
 ) as r;
