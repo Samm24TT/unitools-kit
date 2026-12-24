@@ -62,5 +62,5 @@ Hobby is for personal or non-commercial use. Charging students, now or later, ne
 - [ ] The Google account for backups is ready, as the [runbook](BACKUP.md#copying-a-backup-to-google-drive) requires: owned by the owner alone, 2-Step Verification on, and the passphrase kept outside it.
 - [ ] The owner uploaded the tested backup's `.gpg` and `.sha256` files to Google Drive by hand, and a fresh download matched the original. Until then, no earlier backup is deleted.
 - [x] Retained account R is deleted. The owner deleted it on December 21, 2026, and read-only counts found no rows left in Auth, application, private email or storage tables.
-- [ ] The owner confirmed in the Supabase Dashboard, under Authentication, Audit Logs, that writing audit logs to the database is off.
+- [ ] The owner confirmed in the Supabase Dashboard, under Authentication, Audit Logs, that writing audit logs to the database is off. The empty audit table alone does not prove it.
 - [ ] The owner approves going live. Invite one or two students first.
