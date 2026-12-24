@@ -4,6 +4,7 @@ import {
   backupRetentionDays,
   operator,
   product,
+  securityLogHours,
   shown,
   unconfirmed,
 } from "../../src/lib/product";
@@ -199,6 +200,11 @@ test("the privacy notice covers what is stored, who sees it and deletion", async
   // So is the encrypted copy in Google Drive, and what Google keeps after deletion.
   await expect(main).toContainText("Google Drive holds a copy of our database backups");
   await expect(main).toContainText("Google can take up to about six months to clear it");
+  // Deletion tells account data, security logs and backups apart.
+  for (const kind of ["Account data.", "Security logs.", "Encrypted backups."])
+    await expect(main.getByRole("listitem").filter({ hasText: kind })).toHaveCount(1);
+  await expect(main).toContainText("a technical record of it can remain");
+  await expect(main).toContainText(`We can see them for about ${securityLogHours} hours`);
   // Until every detail is confirmed the notice is a draft without a date.
   await expect(main.getByRole("note")).toHaveCount(unconfirmed.length ? 1 : 0);
   await expect(main.getByText("This notice took effect on")).toHaveCount(

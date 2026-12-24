@@ -18,7 +18,7 @@ Copyright remains with the respective rights holders. The project has no open-so
 - Dashboard with today's tasks, upcoming deadlines, overdue tasks, and weekly progress.
 - Task management with deadlines and priorities, academic subject management, and a weekly calendar combining task deadlines and scheduled events.
 - Historical weekly reports in the app and optional automated report emails on Monday at approximately 8 AM in the user's timezone.
-- Profile settings, timezone configuration with `Asia/Kuala_Lumpur` as the default, and account deletion.
+- Profile settings, timezone configuration with `Asia/Kuala_Lumpur` as the default, and account deletion. In the private beta, Settings opens an email asking us to delete the account, and an operator does it. Self-service deletion must be built before registration opens more widely.
 - Responsive, mobile-first interface.
 
 AI, payments, subscriptions, collaboration, native mobile apps, and advanced academic tools are outside the MVP.

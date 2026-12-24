@@ -10,6 +10,7 @@ import {
   deletionHref,
   operator,
   product,
+  securityLogHours,
   shown,
   unconfirmed,
 } from "@/lib/product";
@@ -116,14 +117,31 @@ export default function Privacy() {
           <a className={link} href={deletionHref}>
             ask us to delete your account
           </a>
-          . We then delete the account and everything in it within {deletionDays} days.
-          Deletion cannot be undone. We also keep encrypted backup copies of the database
-          for up to {backupRetentionDays} days so that we can recover from a failure, on
-          our own computer and in Google Drive. Your data stays in them until they expire,
-          and if we ever restore one, we delete your account again. After we delete a
-          backup from Google Drive, Google can take up to about six months to clear it
-          from its own systems, where it stays encrypted.
+          . We then delete the account within {deletionDays} days. Deletion cannot be
+          undone. What happens to your data depends on where it is:
         </p>
+        <ul>
+          <li>
+            <strong>Account data.</strong> Your sign-in details, profile, tasks, subjects,
+            events, task history and reports are deleted with the account. If you ever
+            asked for a password reset, a technical record of it can remain. It holds an
+            internal account number, but not your email address or anything you added.
+          </li>
+          <li>
+            <strong>Security logs.</strong> Supabase logs sign-ins and account changes,
+            including the deletion, with details such as your email address. These logs
+            are not deleted with the account. We can see them for about {securityLogHours}{" "}
+            hours.
+          </li>
+          <li>
+            <strong>Encrypted backups.</strong> We keep encrypted backup copies of the
+            database for up to {backupRetentionDays} days so that we can recover from a
+            failure, on our own computer and in Google Drive. Your data stays in them
+            until they expire, and if we ever restore one, we delete your account again.
+            After we delete a backup from Google Drive, Google can take up to about six
+            months to clear it from its own systems, where it stays encrypted.
+          </li>
+        </ul>
         <p>Otherwise we keep your data for as long as your account exists.</p>
 
         <h2>Questions and changes</h2>
