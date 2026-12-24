@@ -204,7 +204,11 @@ test("the privacy notice covers what is stored, who sees it and deletion", async
   for (const kind of ["Account data.", "Security logs.", "Encrypted backups."])
     await expect(main.getByRole("listitem").filter({ hasText: kind })).toHaveCount(1);
   await expect(main).toContainText("a technical record of it can remain");
-  await expect(main).toContainText(`We can see them for about ${securityLogHours} hours`);
+  await expect(main).toContainText("it is not anonymous either");
+  // How long we can see the logs is not presented as when they are deleted.
+  await expect(main).toContainText(
+    `We can see them for about ${securityLogHours} hours. That is not when they are deleted`,
+  );
   // Until every detail is confirmed the notice is a draft without a date.
   await expect(main.getByRole("note")).toHaveCount(unconfirmed.length ? 1 : 0);
   await expect(main.getByText("This notice took effect on")).toHaveCount(

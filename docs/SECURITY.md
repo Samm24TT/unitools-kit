@@ -52,11 +52,11 @@ The application cannot delete accounts. In the private beta, **Ask to delete my 
 
 On December 24, 2026, read-only queries on `anyweek-prod`, which returned totals only, and local rehearsals with the official Auth service on fictional data showed:
 
-| Record | Content | Kept |
+| Record | Content | What we know about how long it stays |
 | --- | --- | --- |
-| Password reset records, `auth.flow_state` | The account's internal ID and reset codes, but no email address | No foreign key: they survived the deletion in the rehearsal. Production still held two on December 24, from December 20 and 21, so they are not cleared within a day or two |
-| Supabase's Auth logs, outside the database | Sign-ins and account changes with the email address and ID, including the deletion itself | [24 hours on Supabase Free](https://supabase.com/pricing). Events read on December 20 could no longer be read on December 24 |
-| Auth audit table, `auth.audit_log_entries` | The same events, if [writing them to the database](https://supabase.com/docs/guides/auth/audit-logs) is on | Empty on production, with no row ever written, so it appears to be off. If it were on, entries would have no foreign key and no documented expiry |
+| Password reset records, `auth.flow_state` | The account's internal ID and reset codes, but no email address. Potentially identifiable, not anonymous: while a backup or log still holds the same ID beside the email address, the record can be linked to the person | No foreign key: they survived the deletion in the rehearsal. Production still held two on December 24, from December 20 and 21, so they are not cleared within a day or two. Whether they ever expire is not confirmed |
+| Supabase's Auth logs, outside the database | Sign-ins and account changes with the email address and ID, including the deletion itself | Visible to us for [24 hours on Supabase Free](https://supabase.com/pricing). Events read on December 20 could no longer be read on December 24. That shows when we lose sight of them, not that Supabase deletes them. Its internal retention is not verified |
+| Auth audit table, `auth.audit_log_entries` | The same events, if [writing them to the database](https://supabase.com/docs/guides/auth/audit-logs) is on | Empty on production, and the database's counters, which can be reset, show no inserts. This suggests that writing is off now, but does not prove that it was never on: the setting and its history were not checked. If it were on, entries would have no foreign key and no documented expiry |
 | Encrypted backups | The whole database at the time of the backup | 28 days, as the [backup runbook](BACKUP.md) describes |
 
 Keep writing audit logs to the database off. Turning it on needs a retention rule and a new privacy notice first. Never delete or change audit logs or reset records on production without the owner's approval.
@@ -65,8 +65,8 @@ Keep writing audit logs to the database off. Turning it on needs a retention rul
 
 These are open. The draft notice describes what happens today, and the qualified review decides whether that is enough:
 
-1. May the reset records of a deleted account stay, given that they hold only an internal ID, or must each deletion also remove them? Removing them needs an approved change to production data.
-2. Is it enough to say that security logs with the email address expire after about a day? How long Supabase and Vercel keep log data beyond what they show to us is not verified.
+1. May the reset records of a deleted account stay, given that their internal ID makes them potentially identifiable, or must each deletion also remove them? Removing them needs an approved change to production data.
+2. Is it enough to say that we can see security logs with the email address for about a day, and that we have not confirmed when Supabase deletes them? How long Supabase and Vercel keep log data beyond what they show to us is not verified.
 3. Is a backup period of 28 days, and Google's own clearing time of up to about six months, acceptable after a deletion request?
 4. How long should a deletion request and its confirmation be kept as proof? They are deleted from the mailbox each month once more than 30 days old, which the notice does not say.
 

@@ -55,7 +55,7 @@ export const deletionDays = 7;
 /** How long encrypted database backups are kept before they are deleted. */
 export const backupRetentionDays = 28;
 
-/** How long Supabase shows sign-in and account logs on the current plan. */
+/** How long Supabase shows us sign-in and account logs, not when it deletes them. */
 export const securityLogHours = 24;
 
 /** Sent invitation and password reset emails older than this are deleted each month. */

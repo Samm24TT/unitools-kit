@@ -125,13 +125,16 @@ export default function Privacy() {
             <strong>Account data.</strong> Your sign-in details, profile, tasks, subjects,
             events, task history and reports are deleted with the account. If you ever
             asked for a password reset, a technical record of it can remain. It holds an
-            internal account number, but not your email address or anything you added.
+            internal account number. That is not your email address or anything you added,
+            but it is not anonymous either: it could be linked to you through other
+            records, such as a backup made before the deletion.
           </li>
           <li>
             <strong>Security logs.</strong> Supabase logs sign-ins and account changes,
             including the deletion, with details such as your email address. These logs
             are not deleted with the account. We can see them for about {securityLogHours}{" "}
-            hours.
+            hours. That is not when they are deleted: Supabase may keep them for longer,
+            and we have not confirmed for how long.
           </li>
           <li>
             <strong>Encrypted backups.</strong> We keep encrypted backup copies of the

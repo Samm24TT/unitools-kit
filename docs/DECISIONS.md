@@ -375,7 +375,7 @@ On December 24, 2026, a production backup passed all 16 of its checks and all 54
 - Google now also stores student data, in encrypted form, and can take longer than 28 days to clear deleted files from its own systems. The draft privacy notice states both, for the qualified review.
 - Existing backups are kept until the owner confirms that the Google Drive copy is verified.
 
-A read-only investigation the same day found that production stores no Auth audit log in its database, that Supabase's own Auth logs keep events with email addresses for 24 hours on the Free plan, and that password reset records survive an account's deletion with its internal ID. The draft privacy notice now separates account data, security logs and encrypted backups. [Security](SECURITY.md#account-deletion) records the evidence and the questions left for the qualified review.
+A read-only investigation the same day found that the Auth audit table in the production database is empty, which does not prove that writing to it was never on. Supabase's own Auth logs show us events with email addresses for 24 hours on the Free plan, and how long Supabase keeps them after that is not verified. In a local rehearsal, password reset records survived an account's deletion with its internal ID, so they stay potentially identifiable. The draft privacy notice now separates account data, security logs and encrypted backups. [Security](SECURITY.md#account-deletion) records the evidence and the questions left for the qualified review.
 
 These requirements stay open, and no student may be invited until they are complete:
 
