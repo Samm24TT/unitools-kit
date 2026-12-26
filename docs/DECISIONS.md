@@ -404,7 +404,18 @@ M7A-01 decisions:
 - The event form asks for one date and two times. "Ends on another day" adds an end date. The end time starts empty, so the form never guesses how long a class lasts. The server action, its validation and the saved data are unchanged.
 - Students write a room in the description, which the next class shows. A separate field would need a migration. Events are not opened or edited from the dashboard.
 
-M7A-02, weekly repeating events, is not started. The owner approved an end date, at most 26 occurrences at first, and overlap warnings that do not block saving. A database design review must come first, covering migrations, atomic creation, series editing, deletion, concurrency, permissions, rollback and backup compatibility.
+### M7A-02 weekly repeating events
+
+The owner approved the database design on December 26, 2026 and, after a local prototype, a database-only pull request on December 27. The interface follows in a separate pull request, so the rules below for editing and overlaps are approved but not built yet.
+
+- A series has an end date and at most 26 occurrences. The functions and the table enforce the limit now; the form and the server action will too. Each occurrence is one row. Extending a series is deferred.
+- An event moved on its own keeps its time when the rest of the series changes. The database computes this from a stored regular slot instead of a flag that a writer sets, because the released application knows nothing about series and would leave a flag wrong.
+- "This and later ones" gives every selected event the new weekday, start and length in its own local week. Moving a regular event by whole weeks moves the later ones by as many weeks, as for a semester break.
+- When the edit starts from an event that was itself moved, that event takes exactly the entered time, and later events stay in their own weeks, so an unusual date never drags them along. If its time was not changed, only the changed fields other than the time apply to later events. An option to use its time for later events was left out.
+- Overlaps are shown before saving, with "Save anyway", for single events as well. The check compares the final times with the student's other events and with each other, leaves out the stored times of the events being saved, and reports only overlaps that the save creates.
+- A series that was completely removed can be created again by a repeated request. This is accepted as temporary [technical debt](TECHNICAL_DEBT.md).
+- Creation goes through a function too, because the unique index alone would let a repeated request fill the places of removed events. It also fails if any event was silently not saved.
+- The application pull request must not be deployed before production has the migration, which needs its own approval and a fresh backup.
 
 ## Proposed engineering decisions
 

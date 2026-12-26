@@ -19,6 +19,8 @@ Invitation and recovery links open a page that only shows a password form, so li
 
 Planner events grant authenticated users select and delete, and insert and update only on subject, kind, title, description, start and end. Owner, revision and timestamps are managed. Active-profile RLS and a same-owner subject foreign key match tasks and subjects. Planner writes take the owner's profile lock first. Internal trigger functions are not executable by client roles.
 
+The M7A-02 migration, not yet applied to a hosted project, also lets authenticated users insert the series fields and update the regular slot. They cannot change an event's series or place, or write the computed exception mark. The three series functions run with the caller's permissions, not as their owner, so row-level security and column grants still apply; only `authenticated` may call them. Another account's event and one that does not exist get the same answer. Scheduling rules such as weekly spacing are the application's, and a direct API call can break them only in the caller's own planner. See the [boundary](../supabase/README.md#what-the-database-guarantees-and-what-it-does-not).
+
 The planner page verifies identity before streaming. Its server action verifies Auth claims on every call, sends an explicit allowlist of editable fields, and scopes edits and removals to the verified owner, event id and expected revision.
 
 Weekly reports are readable only by their active owner and are never written by clients. Report generation runs in restricted security-definer functions that act only for the verified caller, take the owner's profile lock, and require READ COMMITTED isolation. Stored snapshots reject updates, and account deletion cascades them.
