@@ -66,6 +66,7 @@ export default defineConfig({
       testMatch: [
         "auth-configured.spec.ts",
         "planner.spec.ts",
+        "schedule.spec.ts",
         "reports.spec.ts",
         "settings.spec.ts",
         "unsubscribe.spec.ts",

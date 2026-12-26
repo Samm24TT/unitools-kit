@@ -391,6 +391,21 @@ This is not an approval to launch. These requirements stay open, and no student 
 - Confirmation that the Google account for backups meets the [runbook's requirements](BACKUP.md#copying-a-backup-to-google-drive).
 - The owner's approval to go live.
 
+## M7A timetable improvements
+
+On December 26, 2026, the product owner split M7: M7A improves the timetable, using fictional data only, and M7B is the private beta. M6 stays open independently and still blocks M7B. The owner approved the M7A-01 design the same day.
+
+M7A-01 decisions:
+
+- The dashboard shows today's planner events above the tasks, each in one group: now, next, later today or finished. An event is under way from its exact start and finished from its exact end. The next class takes the only tinted block. Once no class is left, the next other event takes it.
+- The groups follow the device's clock while the page is open and when a tab is shown again, and midnight loads the new day once. These changes are silent and leave focus alone.
+- On a 390 px phone the first task aims to start within 340 px, and never lower than 360 px while the schedule is collapsed. Phones therefore show one event under way and the next one, with the rest behind "Show all". When there is one to show, "Nothing else is due today" is hidden visually on phones but stays available to assistive technology.
+- The dashboard's planner read is not retried, because the client's retries hold the page for about 7 seconds and the tasks wait for it. The student sees a message with Retry instead.
+- The event form asks for one date and two times. "Ends on another day" adds an end date. The end time starts empty, so the form never guesses how long a class lasts. The server action, its validation and the saved data are unchanged.
+- Students write a room in the description, which the next class shows. A separate field would need a migration. Events are not opened or edited from the dashboard.
+
+M7A-02, weekly repeating events, is not started. The owner approved an end date, at most 26 occurrences at first, and overlap warnings that do not block saving. A database design review must come first, covering migrations, atomic creation, series editing, deletion, concurrency, permissions, rollback and backup compatibility.
+
 ## Proposed engineering decisions
 
 | Proposal | Intended use |

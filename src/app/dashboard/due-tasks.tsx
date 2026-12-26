@@ -26,6 +26,7 @@ export function DueTasks({
   subjects,
   timezone,
   now,
+  schedule,
   progress,
   children,
 }: {
@@ -34,6 +35,8 @@ export function DueTasks({
   timezone: string;
   /** The instant the server rendered, so both sides agree on "Today". */
   now: string;
+  /** Today's planner events, above the task lists. */
+  schedule: ReactNode;
   /** The first steps already taken, or null when unknown. */
   progress: SetupProgress | null;
   children: ReactNode;
@@ -94,6 +97,7 @@ export function DueTasks({
         description="What needs your attention."
         aside={<AddTaskButton />}
       />
+      {schedule}
       <div className="dashboard-panels">
         <div className="grid min-w-0 gap-5">
           {tasks.length === 0 ? (
@@ -124,7 +128,11 @@ export function DueTasks({
               {due.today.length > 0 ? (
                 group("due-today", "Today", due.today, due.open.today)
               ) : (
-                <section aria-labelledby="due-today" className="grid gap-1">
+                <section
+                  aria-labelledby="due-today"
+                  className="grid gap-1"
+                  data-nothing-today
+                >
                   <h2 id="due-today" className="text-lg font-semibold">
                     Today
                   </h2>

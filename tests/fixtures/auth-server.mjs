@@ -357,6 +357,8 @@ const reply = (res, status, value) => {
 // cleared whenever it changes.
 const profile = { weekly_email_enabled: false, weekly_email_consented_at: null };
 let failProfileUpdates = false;
+// Test controls for the workspace: the profile timezone, and failing reads.
+const workspace = { timezone: "Asia/Kuala_Lumpur", failPlanner: false, failTasks: false };
 // One-click unsubscribe: the fictional token that belongs to the student, and
 // how many unsubscribe calls reached the "database".
 let unsubscribeToken = null;
@@ -407,6 +409,25 @@ createServer(async (req, res) => {
       if (owner.user.id !== user.id)
         activeSessions[owner.user.email] = (activeSessions[owner.user.email] ?? 0) + 1;
     return reply(res, 200, { ...authState, activeSessions });
+  }
+  // Test control for the workspace. `events` replaces the student's planner events.
+  if (url.pathname === "/__fixture/workspace" && req.method === "POST") {
+    let raw = "";
+    for await (const part of req) raw += part;
+    const { events: replaced, ...settings } = JSON.parse(raw);
+    Object.assign(workspace, settings);
+    if (replaced) {
+      for (const row of [...events.values()])
+        if (row.owner_id === user.id) events.delete(row.id);
+      for (const given of replaced) {
+        const row = { kind: "class", description: null, subject_id: null, ...given };
+        const problem = eventProblem(row);
+        if (problem) return reply(res, 400, { code: problem });
+        const id = randomUUID();
+        events.set(id, { ...row, id, owner_id: user.id, revision: 1 });
+      }
+    }
+    return reply(res, 200, {});
   }
   // Test control for the simulated report clock. Loopback fixture only.
   if (url.pathname === "/__fixture/report-clock" && req.method === "POST") {
@@ -460,7 +481,7 @@ createServer(async (req, res) => {
     const resource = url.pathname.slice("/rest/v1/".length);
     if (resource === "profiles" && req.method === "GET")
       return reply(res, 200, {
-        timezone: "Asia/Kuala_Lumpur",
+        timezone: workspace.timezone,
         created_at: pgTime(accountCreatedAt()),
         ...profile,
       });
@@ -502,6 +523,10 @@ createServer(async (req, res) => {
           .map(({ id, name }) => ({ id, name })),
       );
     const task = tasks.get(url.searchParams.get("id")?.slice(3));
+    if (resource === "tasks" && req.method === "GET" && workspace.failTasks)
+      return reply(res, 503, { code: "XX000", message: "unavailable" });
+    if (resource === "planner_events" && req.method === "GET" && workspace.failPlanner)
+      return reply(res, 503, { code: "XX000", message: "unavailable" });
     if (resource === "tasks" && req.method === "GET")
       return reply(
         res,

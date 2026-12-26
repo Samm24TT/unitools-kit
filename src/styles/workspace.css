@@ -849,6 +849,173 @@ html:has(.workspace) {
   }
 }
 
+/* Today's events on the dashboard. Only the next class is tinted. Phones show
+   what is on now and next, so the task lists stay near the top. */
+.today-schedule {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  margin-bottom: 12px;
+}
+.schedule-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 44px;
+  margin-block: -8px;
+}
+.schedule-link {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  min-height: 44px;
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.schedule-body,
+.schedule-lead,
+.schedule-ongoing {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.schedule-ongoing li,
+.schedule-next {
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--input);
+  border-radius: 6px;
+  background: var(--card);
+  line-height: 1.4;
+}
+.schedule-ongoing li {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 5px 12px;
+}
+.schedule-ongoing li[data-kind="class"] {
+  border-left-color: var(--brand);
+}
+.schedule-tag {
+  font-size: 12px;
+  font-weight: 600;
+}
+.schedule-title {
+  min-width: 0;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.schedule-ongoing .supporting {
+  flex-shrink: 0;
+}
+.schedule-next {
+  padding: 7px 12px;
+  border-left-color: var(--brand);
+  background: var(--class-bg);
+}
+.schedule-when {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 12px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.schedule-when > span:first-child {
+  color: var(--brand);
+}
+.schedule-next h3 {
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.schedule-details {
+  display: -webkit-box;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.schedule-rest {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--card);
+}
+.schedule-group {
+  min-width: 0;
+}
+.schedule-group h3 {
+  margin-bottom: 4px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.schedule-group li {
+  padding-block: 6px;
+  border-top: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
+.schedule-group[data-finished] :is(h3, li) {
+  color: var(--muted-foreground);
+}
+@media (max-width: 767px) {
+  .schedule-link[data-beside-toggle] {
+    display: none;
+  }
+  /* A class to show leaves no room for this line above the first task. It stays
+     available to assistive technology, and "Due today" still counts 0. */
+  .today-schedule:has(.schedule-next, .schedule-ongoing)
+    ~ .dashboard-panels
+    [data-nothing-today] {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .today-schedule:not([data-open]) :is(.schedule-rest, .schedule-ongoing li + li) {
+    display: none;
+  }
+  .today-schedule:not([data-open]) .schedule-title {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .today-schedule:not([data-open]) .schedule-next h3 {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+  .today-schedule:not([data-open]) .schedule-details {
+    -webkit-line-clamp: 1;
+  }
+}
+@media (min-width: 768px) {
+  .today-schedule {
+    margin-bottom: 18px;
+  }
+  .schedule-toggle {
+    display: none;
+  }
+  .schedule-body:has(.schedule-rest) {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+    align-items: start;
+    gap: 14px;
+  }
+  .schedule-rest {
+    grid-auto-columns: minmax(0, 1fr);
+    grid-auto-flow: column;
+  }
+}
+
 /* One day of a week at a time, for phones. */
 .day-strip {
   display: grid;

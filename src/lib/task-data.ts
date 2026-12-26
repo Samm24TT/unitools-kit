@@ -1,12 +1,17 @@
 import "server-only";
 import { createServerSupabaseClient } from "./supabase/server";
 import {
+  addDays,
+  localDate,
+  localDayStart,
   maxEventDuration,
+  placeWeek,
   plannerWeek,
   weekDays,
   type PlannerDeadline,
   type PlannerEvent,
 } from "./planner";
+import type { ScheduledEvent } from "./schedule";
 import type { Task } from "./tasks";
 
 type Session = NonNullable<Awaited<ReturnType<typeof taskClient>>>;
@@ -95,17 +100,71 @@ export async function loadSubjectEventCounts() {
   }
 }
 
-/** Whether the verified owner has any planner event. */
-export async function hasPlannerEvent() {
-  const session = await taskClient();
-  if (!session) throw new Error("Planner unavailable");
+/** Whether the owner has any planner event. */
+async function hasPlannerEvent(session: Session) {
   const { data, error } = await session.client
     .from("planner_events")
     .select("id")
     .eq("owner_id", session.owner)
-    .limit(1);
+    .limit(1)
+    .retry(false);
   if (error || !data) throw new Error("Planner events unavailable");
   return data.length > 0;
+}
+
+/**
+ * The owner's events that overlap [start, end), in no particular order. The
+ * client retries a failed read for several seconds unless `retry` is off.
+ */
+async function loadEvents(session: Session, start: number, end: number, retry = true) {
+  // Events last at most 168 hours, so this bounded range finds every overlap.
+  const earliestStart = new Date(start - maxEventDuration).toISOString();
+  const events: PlannerEvent[] = [];
+  for (;;) {
+    let query = session.client
+      .from("planner_events")
+      .select("id,kind,title,description,subject_id,starts_at,ends_at,revision")
+      .eq("owner_id", session.owner)
+      .gte("starts_at", earliestStart)
+      .lt("starts_at", new Date(end).toISOString())
+      .gt("ends_at", new Date(start).toISOString())
+      .order("id")
+      .limit(100)
+      .retry(retry);
+    const last = events.at(-1);
+    if (last) query = query.gt("id", last.id);
+    const { data, error } = await query;
+    if (error || !data) throw new Error("Planner events unavailable");
+    events.push(...data);
+    if (data.length < 100) return events;
+  }
+}
+
+/**
+ * The verified owner's events on the local day that contains `now`. A failed
+ * read is not retried here, because the dashboard's tasks wait for it.
+ */
+export async function loadTodayEvents(now: Date) {
+  const session = await taskClient();
+  if (!session) throw new Error("Planner unavailable");
+  const timezone = await taskTimezone(session);
+  const date = localDate(now, timezone);
+  const start = localDayStart(date, timezone);
+  const end = localDayStart(addDays(date, 1), timezone);
+  const [day] = placeWeek(
+    [{ date, start, end }],
+    await loadEvents(session, start, end, false),
+    [],
+  );
+  const events = day.items.filter(
+    (item): item is ScheduledEvent => item.type === "event",
+  );
+  return {
+    timezone,
+    events,
+    dayEnd: end,
+    hasAnyEvent: events.length > 0 || (await hasPlannerEvent(session)),
+  };
 }
 
 /**
@@ -120,26 +179,7 @@ export async function loadPlannerData(requestedWeek: string | undefined) {
   const days = weekDays(week.monday, timezone);
   const weekStart = new Date(days[0].start).toISOString();
   const weekEnd = new Date(days[6].end).toISOString();
-  // Events last at most 168 hours, so this bounded range finds every overlap.
-  const earliestStart = new Date(days[0].start - maxEventDuration).toISOString();
-  const events: PlannerEvent[] = [];
-  for (;;) {
-    let query = session.client
-      .from("planner_events")
-      .select("id,kind,title,description,subject_id,starts_at,ends_at,revision")
-      .eq("owner_id", session.owner)
-      .gte("starts_at", earliestStart)
-      .lt("starts_at", weekEnd)
-      .gt("ends_at", weekStart)
-      .order("id")
-      .limit(100);
-    const last = events.at(-1);
-    if (last) query = query.gt("id", last.id);
-    const { data, error } = await query;
-    if (error || !data) throw new Error("Planner events unavailable");
-    events.push(...data);
-    if (data.length < 100) break;
-  }
+  const events = await loadEvents(session, days[0].start, days[6].end);
   const deadlines: PlannerDeadline[] = [];
   for (;;) {
     let query = session.client
