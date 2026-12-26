@@ -377,13 +377,18 @@ On December 24, 2026, a production backup passed all 16 of its checks and all 54
 
 A read-only investigation the same day found that the Auth audit table in the production database is empty, which does not prove that writing to it was never on. Supabase's own Auth logs show us events with email addresses for 24 hours on the Free plan, and how long Supabase keeps them after that is not verified. In a local rehearsal, password reset records survived an account's deletion with its internal ID, so they stay potentially identifiable. The draft privacy notice now separates account data, security logs and encrypted backups. [Security](SECURITY.md#account-deletion) records the evidence and the questions left for the qualified review.
 
-These requirements stay open, and no student may be invited until they are complete:
+Between December 24 and 26, 2026, the owner completed these checks:
 
-- A verified Google Drive copy of the tested production backup.
-- Account deletion on production, tested with a fictional account.
-- The qualified privacy review and the privacy effective date.
-- Confirmation of the contact mailbox, the host settings and the email provider, and a record of the deployed commit.
-- Deployment of the reviewed `main` and a production smoke test.
+- The Google Drive copy of the tested backup matched the original exactly. With the owner's approval, the two earlier backups, which could not be restored, were then deleted.
+- The hosted settings were checked, and the reviewed `main` at `36c733f6a9f636916b909c5841567aebad116595` was deployed and passed its signed-out and signed-in smoke tests. The [deployment plan](DEPLOYMENT.md#2-vercel-project) records the settings and the version to roll back to.
+- Writing Auth audit logs to the production database is off. Whether it was ever on is not known.
+- The fictional test account was deleted on production. Of its data only one password reset record was left, as documented, and the operator's own account did not change. The first comparison flagged one more removed row, the sign-in method record of the deleted account's own session, which names the session instead of the account. Its removal was expected, and the check now follows session IDs.
+
+This is not an approval to launch. These requirements stay open, and no student may be invited until they are complete:
+
+- The qualified privacy review, including the [retention questions](SECURITY.md#retention-questions-for-the-privacy-review), and the privacy effective date.
+- Confirmation of the contact mailbox, the host and the email provider.
+- Confirmation that the Google account for backups meets the [runbook's requirements](BACKUP.md#copying-a-backup-to-google-drive).
 - The owner's approval to go live.
 
 ## Proposed engineering decisions

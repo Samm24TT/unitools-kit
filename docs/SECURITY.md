@@ -45,8 +45,10 @@ The application cannot delete accounts. In the private beta, **Ask to delete my 
 
 1. Act only on a request that came from the account's own address and that a reply from it confirmed.
 2. In the Supabase Dashboard for `anyweek-prod`, under Authentication, Users, find the account by that exact address and delete it. The operator's own permanent account is never deleted.
-3. Foreign keys remove the profile, subjects, tasks, task history, planner events, reports, email records, sessions and sign-in identities with it. Confirm with read-only checks that only the records listed below are left of the account, and that no other account changed.
+3. Foreign keys remove the profile, subjects, tasks, task history, planner events, reports, email records, sessions with their sign-in method records, and sign-in identities with it. Confirm with read-only checks that only the records listed below are left of the account, and that no other account changed.
 4. The account stays in encrypted backups until they expire. After a restore, delete it again, as the [backup runbook](BACKUP.md) describes.
+
+On December 26, 2026, this was tested on production with the fictional test account. Only one password reset record of it was left, and the operator's own account was identical, row by row.
 
 ### What a deletion leaves behind
 
@@ -54,9 +56,9 @@ On December 24, 2026, read-only queries on `anyweek-prod`, which returned totals
 
 | Record | Content | What we know about how long it stays |
 | --- | --- | --- |
-| Password reset records, `auth.flow_state` | The account's internal ID and reset codes, but no email address. Potentially identifiable, not anonymous: while a backup or log still holds the same ID beside the email address, the record can be linked to the person | No foreign key: they survived the deletion in the rehearsal. Production still held two on December 24, from December 20 and 21, so they are not cleared within a day or two. Whether they ever expire is not confirmed |
+| Password reset records, `auth.flow_state` | The account's internal ID and reset codes, but no email address. Potentially identifiable, not anonymous: while a backup or log still holds the same ID beside the email address, the record can be linked to the person | No foreign key: they survived the deletion in the rehearsal and on production. Production still held two on December 24, from December 20 and 21, so they are not cleared within a day or two. Whether they ever expire is not confirmed |
 | Supabase's Auth logs, outside the database | Sign-ins and account changes with the email address and ID, including the deletion itself | Visible to us for [24 hours on Supabase Free](https://supabase.com/pricing). Events read on December 20 could no longer be read on December 24. That shows when we lose sight of them, not that Supabase deletes them. Its internal retention is not verified |
-| Auth audit table, `auth.audit_log_entries` | The same events, if [writing them to the database](https://supabase.com/docs/guides/auth/audit-logs) is on | Empty on production, and the database's counters, which can be reset, show no inserts. This suggests that writing is off now, but does not prove that it was never on: the setting and its history were not checked. If it were on, entries would have no foreign key and no documented expiry |
+| Auth audit table, `auth.audit_log_entries` | The same events, if [writing them to the database](https://supabase.com/docs/guides/auth/audit-logs) is on | Empty on production, and the database's counters, which can be reset, show no inserts. The owner confirmed on December 24, 2026 that writing is off. That does not prove that it was never on. If it were on, entries would have no foreign key and no documented expiry |
 | Encrypted backups | The whole database at the time of the backup | 28 days, as the [backup runbook](BACKUP.md) describes |
 
 Keep writing audit logs to the database off. Turning it on needs a retention rule and a new privacy notice first. Never delete or change audit logs or reset records on production without the owner's approval.
