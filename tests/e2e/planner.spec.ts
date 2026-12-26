@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { createTask, removeTask, setCompleted } from "./task-helpers";
+import { createTask, fillEventTimes, removeTask, setCompleted } from "./task-helpers";
 
 // The fixture profile uses Asia/Kuala_Lumpur, so local times below are fixed.
 const week = "/planner?week=2026-12-14";
@@ -38,8 +38,7 @@ async function fillEvent(
 ) {
   if (values.title !== undefined) await form.getByLabel("Title").fill(values.title);
   if (values.kind) await form.getByLabel("Type").selectOption({ label: values.kind });
-  if (values.start) await form.getByLabel(/^Starts/).fill(values.start);
-  if (values.end) await form.getByLabel(/^Ends/).fill(values.end);
+  await fillEventTimes(form, values.start, values.end);
   if (values.description !== undefined)
     await form.getByLabel("Description (optional)").fill(values.description);
 }
@@ -165,7 +164,10 @@ test("planner manages events, deadlines and week navigation", async ({ page }) =
   // Editing moves an event to another day and keeps the UTC instant model.
   const edit = await openEdit(page, "Fictional lecture");
   const editForm = edit.getByRole("form", { name: "Edit Fictional lecture" });
-  await expect(editForm.getByLabel(/^Starts/)).toHaveValue("2026-12-14T09:00");
+  await expect(editForm.getByLabel("Date")).toHaveValue("2026-12-14");
+  await expect(editForm.getByLabel("Starts")).toHaveValue("09:00");
+  await expect(editForm.getByLabel("Ends", { exact: true })).toHaveValue("11:00");
+  await expect(editForm.getByLabel("Ends on another day")).not.toBeChecked();
   await fillEvent(editForm, {
     title: "Fictional lecture moved",
     start: "2026-12-15T09:00",

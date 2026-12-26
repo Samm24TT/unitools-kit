@@ -3,15 +3,15 @@
 import { ListTodo } from "lucide-react";
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
-import { EmptyState, PageHeading } from "@/components/layout/presentation";
+import { EmptyState } from "@/components/layout/presentation";
 import { Card } from "@/components/ui/card";
 import { Statistic } from "@/features/dashboard/statistic";
 import { AddTaskButton, TaskManager } from "@/features/tasks/task-manager";
 import { TaskRow } from "@/features/tasks/task-row";
-import { useDayRefresh } from "@/features/tasks/use-day-refresh";
 import { calendarDay } from "@/lib/dates";
 import type { Subject } from "@/lib/subjects";
 import { dueTasks, type Task } from "@/lib/tasks";
+import { DayHeading } from "./day-heading";
 import { GettingStarted, useGettingStarted, type SetupProgress } from "./getting-started";
 
 const groupLimit = 5;
@@ -26,6 +26,7 @@ export function DueTasks({
   subjects,
   timezone,
   now,
+  schedule,
   progress,
   children,
 }: {
@@ -34,13 +35,14 @@ export function DueTasks({
   timezone: string;
   /** The instant the server rendered, so both sides agree on "Today". */
   now: string;
+  /** Today's planner events, above the task lists. */
+  schedule: ReactNode;
   /** The first steps already taken, or null when unknown. */
   progress: SetupProgress | null;
   children: ReactNode;
 }) {
   // Rows ticked in this view stay in place so they can be unticked.
   const [kept, setKept] = useState<ReadonlySet<string>>(new Set());
-  useDayRefresh(now, timezone);
   const gettingStarted = useGettingStarted(progress) && progress && (
     <GettingStarted progress={progress} />
   );
@@ -89,11 +91,8 @@ export function DueTasks({
 
   return (
     <TaskManager tasks={tasks} subjects={subjects} timezone={timezone}>
-      <PageHeading
-        title="Dashboard"
-        description="What needs your attention."
-        aside={<AddTaskButton />}
-      />
+      <DayHeading now={now} timezone={timezone} aside={<AddTaskButton />} />
+      {schedule}
       <div className="dashboard-panels">
         <div className="grid min-w-0 gap-5">
           {tasks.length === 0 ? (
@@ -124,7 +123,11 @@ export function DueTasks({
               {due.today.length > 0 ? (
                 group("due-today", "Today", due.today, due.open.today)
               ) : (
-                <section aria-labelledby="due-today" className="grid gap-1">
+                <section
+                  aria-labelledby="due-today"
+                  className="grid gap-1"
+                  data-nothing-today
+                >
                   <h2 id="due-today" className="text-lg font-semibold">
                     Today
                   </h2>

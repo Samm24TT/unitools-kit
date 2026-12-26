@@ -3,6 +3,7 @@ import { feedbackHref } from "../../src/lib/product";
 import {
   chooseTaskAction,
   createTask,
+  fillEventTimes,
   klLocal,
   removeTask,
   signIn,
@@ -43,8 +44,7 @@ test("getting started ticks off real progress and closes for good", async ({ pag
   await page.getByRole("button", { name: "Add event" }).click();
   const event = page.getByRole("dialog").getByRole("form", { name: "Add event" });
   await event.getByLabel("Title").fill("Fictional first event");
-  await event.getByLabel(/^Starts/).fill(`${today()}T09:00`);
-  await event.getByLabel(/^Ends/).fill(`${today()}T10:00`);
+  await fillEventTimes(event, `${today()}T09:00`, `${today()}T10:00`);
   await event
     .getByLabel("Subject (optional)")
     .selectOption({ label: "Fictional first subject" });
@@ -113,8 +113,7 @@ test("phones plan one day at a time, starting today", async ({ page }) => {
   const form = page.getByRole("dialog").getByRole("form", { name: "Add event" });
   await form.getByLabel("Title").fill("Fictional phone session");
   await form.getByLabel("Type").selectOption({ label: "Study" });
-  await form.getByLabel(/^Starts/).fill(`${today()}T18:00`);
-  await form.getByLabel(/^Ends/).fill(`${today()}T19:00`);
+  await fillEventTimes(form, `${today()}T18:00`, `${today()}T19:00`);
   await form.getByRole("button", { name: "Add event" }).click();
   await expect(form.getByRole("status")).toHaveText("Event saved.");
   await page.keyboard.press("Escape");
@@ -164,8 +163,7 @@ test("closing an event that spans days returns focus to the day it was opened fr
   await page.getByRole("button", { name: "Add event" }).click();
   const form = page.getByRole("dialog").getByRole("form", { name: "Add event" });
   await form.getByLabel("Title").fill(title);
-  await form.getByLabel(/^Starts/).fill("2026-12-15T22:00");
-  await form.getByLabel(/^Ends/).fill("2026-12-16T01:00");
+  await fillEventTimes(form, "2026-12-15T22:00", "2026-12-16T01:00");
   await form.getByRole("button", { name: "Add event" }).click();
   await expect(form.getByRole("status")).toHaveText("Event saved.");
   await page.keyboard.press("Escape");

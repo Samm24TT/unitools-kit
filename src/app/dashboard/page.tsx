@@ -10,17 +10,19 @@ import { verifiedUserId } from "@/lib/auth";
 import { privatePage } from "@/lib/metadata";
 import { loadCurrentReport } from "@/lib/report-data";
 import { periodTitle, reportSummary } from "@/lib/reports";
-import { hasPlannerEvent, loadTaskData } from "@/lib/task-data";
+import { loadTaskData, loadTodayEvents } from "@/lib/task-data";
 import { subjectStatistics, type SubjectStatistics } from "@/lib/subjects";
 import { SubjectProgress } from "../subjects/workspace";
+import { DayHeading } from "./day-heading";
 import { DueTasks } from "./due-tasks";
+import { TodaySchedule } from "./today-schedule";
 
 export const dynamic = "force-dynamic";
 export const metadata = privatePage("Dashboard");
 
-const Heading = () => (
-  <PageHeading title="Dashboard" description="What needs your attention." />
-);
+// Until the workspace timezone is known there is no date to show. The blank
+// line keeps the page from moving when it arrives.
+const Heading = () => <PageHeading title="Dashboard" description={"\u00a0"} />;
 
 // Weekly figures come from the same report function and period as the reports
 // page, so the dashboard and the current report always agree. They follow the
@@ -94,9 +96,12 @@ function Subjects({ subjects }: { subjects: SubjectStatistics[] }) {
 }
 
 async function DashboardData() {
-  const [data, hasEvent] = await Promise.all([
+  const rendered = new Date();
+  const now = rendered.toISOString();
+  // Tasks and the planner load side by side, and either can fail alone.
+  const [data, today] = await Promise.all([
     loadTaskData(true).catch(() => null),
-    hasPlannerEvent().catch(() => null),
+    loadTodayEvents(rendered).catch(() => null),
   ]);
   const weekly = (
     <Suspense fallback={<LoadingBlocks label="Loading weekly progress…" rows={1} />}>
@@ -106,16 +111,15 @@ async function DashboardData() {
   return data ? (
     <DueTasks
       {...data}
-      now={new Date().toISOString()}
+      now={now}
+      schedule={<TodaySchedule today={today} subjects={data.subjects} now={now} />}
       // Unknown when the planner could not be read, so the list stays hidden.
       progress={
-        hasEvent === null
-          ? null
-          : {
-              subject: data.subjects.length > 0,
-              task: data.tasks.length > 0,
-              event: hasEvent,
-            }
+        today && {
+          subject: data.subjects.length > 0,
+          task: data.tasks.length > 0,
+          event: today.hasAnyEvent,
+        }
       }
     >
       {weekly}
@@ -123,7 +127,8 @@ async function DashboardData() {
     </DueTasks>
   ) : (
     <>
-      <Heading />
+      {today ? <DayHeading now={now} timezone={today.timezone} /> : <Heading />}
+      <TodaySchedule today={today} now={now} />
       <div className="grid gap-4">
         <Card className="gap-2 p-4">
           <p role="alert">Your tasks are temporarily unavailable.</p>

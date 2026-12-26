@@ -1,5 +1,5 @@
 import type { Database } from "./supabase/database.types.ts";
-import { addDays, localDate } from "./dates.ts";
+import { addDays, clockTime, localDate } from "./dates.ts";
 import { localMinute, uuidPattern } from "./tasks.ts";
 
 export { addDays, localDate };
@@ -145,6 +145,34 @@ export function plannerWeek(
   return { monday: current, current, rejected: true };
 }
 
+/** Shown when an event ends at or before its start. */
+export const endNotAfterStart = "The end must be after the start.";
+
+/** The dates and times the event form shows for a saved event. */
+export function eventFields(starts_at: string, ends_at: string, timeZone: string) {
+  const [startDate, startTime] = localMinute(new Date(starts_at), timeZone).split("T");
+  const [endDate, endTime] = localMinute(new Date(ends_at), timeZone).split("T");
+  return { startDate, startTime, endDate, endTime, spansDays: startDate !== endDate };
+}
+
+/**
+ * Replaces the form's date and time fields with the two local minutes the server
+ * validates. Without "Ends on another day" the event ends on its start date.
+ */
+export function joinEventTimes(form: FormData) {
+  const take = (name: string) => {
+    const value = form.get(name);
+    form.delete(name);
+    return typeof value === "string" ? value : "";
+  };
+  const startDate = take("start_date");
+  const endDate = take("end_date");
+  const spansDays = take("other_day") !== "";
+  form.set("starts_at", `${startDate}T${take("start_time")}`);
+  form.set("ends_at", `${spansDays ? endDate : startDate}T${take("end_time")}`);
+  return { startDate, spansDays };
+}
+
 export type EventValues = {
   kind: EventKind;
   title: string;
@@ -194,7 +222,7 @@ export function eventInput(
   const end = resolveLocalMinute(endValue, timeZone);
   if (!("instant" in end))
     return { error: timeProblem("end", end.problem, endValue, timeZone) };
-  if (end.instant <= start.instant) return { error: "The end must be after the start." };
+  if (end.instant <= start.instant) return { error: endNotAfterStart };
   if (end.instant - start.instant > maxEventDuration)
     return { error: "An event can last at most 7 days (168 hours)." };
   return {
@@ -258,6 +286,18 @@ export function placeWeek(
     );
     return { ...weekDay, items };
   });
+}
+
+/** "9:00 AM–11:00 AM" on one day, or how the event runs over its midnights. */
+export function eventTimeLabel(
+  { event, startsBefore, endsAfter }: Extract<DayItem, { type: "event" }>,
+  timeZone: string,
+) {
+  const start = clockTime(event.starts_at, timeZone);
+  const end = clockTime(event.ends_at, timeZone);
+  if (startsBefore && endsAfter) return "All day, continues";
+  if (startsBefore) return `Continues until ${end}`;
+  return endsAfter ? `${start}, continues` : `${start}–${end}`;
 }
 
 /** Formats a YYYY-MM-DD local date for headings, independent of any timezone. */

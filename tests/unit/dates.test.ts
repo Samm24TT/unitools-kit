@@ -4,6 +4,7 @@ import {
   calendarDay,
   clockTime,
   deadlineLabel,
+  fullDay,
   localDate,
   relativeDay,
 } from "@/lib/dates";
@@ -29,6 +30,12 @@ describe("readable dates and times", () => {
     expect(relativeDay("2027-01-01", "2026-12-31")).toBe("Tomorrow");
     expect(calendarDay("2026-12-21")).toBe("Mon 21 Dec 2026");
     expect(addDays("2026-12-31", 1)).toBe("2027-01-01");
+  });
+
+  it("writes a day in full", () => {
+    expect(fullDay("2026-12-26")).toBe("Saturday, 26 December 2026");
+    expect(fullDay("2027-01-01")).toBe("Friday, 1 January 2027");
+    expect(fullDay("2028-02-29")).toBe("Tuesday, 29 February 2028");
   });
 
   it("decides the day by the workspace timezone, not by UTC", () => {

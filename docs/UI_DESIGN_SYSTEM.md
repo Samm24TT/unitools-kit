@@ -66,6 +66,8 @@ We evaluated shadcn CLI `4.24.1` with lockfile-only resolution in isolation. Its
 
 [Task rows](../src/features/tasks/task-row.tsx) are shared by Tasks and the dashboard. Each has a 44 px checkbox, a title that opens the editor from anywhere else on the row, the subject, deadline and priority, and an actions menu. [`TaskManager`](../src/features/tasks/task-manager.tsx) owns the add and edit sheet, the removal confirmation and the status message. Focus returns to the control that opened a panel, or to Add task when that row is gone.
 
+[Today's schedule](../src/app/dashboard/today-schedule.tsx) sits above the dashboard's task lists. Only the next class is tinted, and every group has a text label. From 768 px it lists the whole day. Below that it shows one event under way and the next one, clamps long text, and opens the rest with a button that reports its state. Keep the first task at or above 360 px on a 390 px phone.
+
 [Date helpers](../src/lib/dates.ts) format every date and time as "Tomorrow, 11:59 PM" or "Wed 23 Dec, 9:00 AM" in the workspace timezone. Each page names the timezone once.
 
 Form fields use 16 px text below 768 px, because iOS zooms the page for smaller text. Messages render only when there is something to say; never leave an empty alert. Loading states use [skeleton blocks](../src/components/layout/skeleton.tsx) inside the page's Suspense boundary.
@@ -73,6 +75,8 @@ Form fields use 16 px text below 768 px, because iOS zooms the page for smaller 
 ## Public pages, planner and settings
 
 The landing page is one column of sections without gradients or illustrations. Buttons stay black in light mode and indigo marks only the label, icons and today.
+
+The event form asks for one date and two times, side by side from 640 px and stacked below that so that AM and PM are never cut off.
 
 Planner entries share one style on the landing page and in the application. Class uses the `--class-bg` tint with the brand edge, study the info colors, and deadlines a dashed control boundary. Color always repeats a text label. The [day strip](../src/features/planner/day-strip.tsx) picks one day below 768 px.
 

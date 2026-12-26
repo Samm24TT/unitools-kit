@@ -1,4 +1,4 @@
-import { expect, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 
 /** Shared steps for the fictional student's task workspace. */
 
@@ -15,6 +15,21 @@ export async function signIn(page: Page) {
 /** A local Asia/Kuala_Lumpur minute. The zone has a fixed UTC+8 offset. */
 export function klLocal(offsetMs: number) {
   return new Date(Date.now() + 8 * 3600000 + offsetMs).toISOString().slice(0, 16);
+}
+
+/** Fills an event form's date and times from local minutes (YYYY-MM-DDTHH:MM). */
+export async function fillEventTimes(form: Locator, start?: string, end?: string) {
+  const startDate = form.getByLabel(/^(Start date|Date)$/);
+  if (start) {
+    await startDate.fill(start.slice(0, 10));
+    await form.getByLabel("Starts", { exact: true }).fill(start.slice(11));
+  }
+  if (end) {
+    const otherDay = end.slice(0, 10) !== (await startDate.inputValue());
+    await form.getByLabel("Ends on another day").setChecked(otherDay);
+    if (otherDay) await form.getByLabel("End date").fill(end.slice(0, 10));
+    await form.getByLabel("Ends", { exact: true }).fill(end.slice(11));
+  }
 }
 
 export function taskItem(page: Page, title: string) {

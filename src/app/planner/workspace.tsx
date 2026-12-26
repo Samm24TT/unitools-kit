@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useRef, useState } from "react";
+import { useActionState, useEffect, useRef, useState } from "react";
 import { CalendarDays, ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -14,9 +14,15 @@ import {
   SheetTrigger,
 } from "@/components/ui/sheet";
 import {
+  addDays,
   dayLabel,
+  endNotAfterStart,
+  eventFields,
   eventKindLabels,
   eventKinds,
+  eventTimeLabel,
+  isCalendarDate,
+  joinEventTimes,
   type DayItem,
   type PlannerEvent,
   shownDay,
@@ -25,7 +31,7 @@ import {
 import { calendarDay, clockTime, localDate } from "@/lib/dates";
 import { focusFirst } from "@/components/ui/status-toast";
 import { DayStrip } from "@/features/planner/day-strip";
-import { localMinute, statusLabels } from "@/lib/tasks";
+import { statusLabels } from "@/lib/tasks";
 import { mutatePlannerEvent, type PlannerActionState } from "./actions";
 
 const control =
@@ -40,13 +46,119 @@ function Feedback({ message, success }: { message?: string; success?: boolean })
   return message ? <p role={success ? "status" : "alert"}>{message}</p> : null;
 }
 
+/**
+ * One date and two times, because most events end on the day they start. The
+ * end date appears only for an event that ends on another day.
+ */
+function EventWhen({
+  saved,
+  date,
+  values,
+  result,
+}: {
+  /** The saved event's date and times, when editing. */
+  saved?: ReturnType<typeof eventFields>;
+  /** The date a new event starts with. */
+  date: string;
+  values?: FormValues;
+  result: FormState;
+}) {
+  const start = useRef<HTMLInputElement>(null);
+  const toggle = useRef<HTMLInputElement>(null);
+  const spansDays = values ? values.other_day === "on" : !!saved?.spansDays;
+  const [otherDay, setOtherDay] = useState(spansDays);
+  const [nextDay, setNextDay] = useState("");
+  // React resets the form after each submission, which can untick the box.
+  useEffect(() => {
+    if (toggle.current) setOtherDay(toggle.current.checked);
+  }, [result]);
+  const endFirst = result.message === endNotAfterStart && !otherDay;
+  return (
+    <>
+      <label className="grid min-w-0 gap-1">
+        {otherDay ? "Start date" : "Date"}
+        <input
+          ref={start}
+          className={control}
+          type="date"
+          name="start_date"
+          required
+          defaultValue={values?.start_date ?? saved?.startDate ?? date}
+        />
+      </label>
+      <div className="grid min-w-0 gap-3 sm:grid-cols-2">
+        <label className="grid min-w-0 gap-1">
+          Starts
+          <input
+            className={control}
+            type="time"
+            name="start_time"
+            required
+            defaultValue={values?.start_time ?? saved?.startTime ?? ""}
+          />
+        </label>
+        <label className="grid min-w-0 gap-1">
+          Ends
+          <input
+            className={control}
+            type="time"
+            name="end_time"
+            required
+            defaultValue={values?.end_time ?? saved?.endTime ?? ""}
+          />
+        </label>
+      </div>
+      <div>
+        <label className="flex min-h-11 w-fit items-center gap-3">
+          <input
+            ref={toggle}
+            className="size-5 accent-(--brand)"
+            type="checkbox"
+            name="other_day"
+            defaultChecked={spansDays}
+            aria-describedby={endFirst ? "event-other-day-hint" : undefined}
+            onChange={({ currentTarget }) => {
+              const from = start.current?.value ?? "";
+              setNextDay(isCalendarDate(from) ? addDays(from, 1) : "");
+              setOtherDay(currentTarget.checked);
+            }}
+          />
+          Ends on another day
+        </label>
+        {endFirst && (
+          <p id="event-other-day-hint" className="supporting">
+            Tick this if the event ends on a later day.
+          </p>
+        )}
+      </div>
+      {otherDay && (
+        <label className="grid min-w-0 gap-1">
+          End date
+          <input
+            className={control}
+            type="date"
+            name="end_date"
+            required
+            defaultValue={
+              values?.end_date ?? (saved?.spansDays ? saved.endDate : nextDay)
+            }
+          />
+        </label>
+      )}
+    </>
+  );
+}
+
 function EventForm({
   event,
+  date,
   subjects,
   timezone,
   onSaved,
 }: {
   event?: PlannerEvent;
+  /** The day the planner is showing, where a new event starts. */
+  date: string;
   subjects: Subjects;
   timezone: string;
   /** Receives the local day the saved event starts on. */
@@ -56,18 +168,21 @@ function EventForm({
   // the submitted values, and a new key remounts the form so the reset restores
   // them.
   async function submit(previous: FormState, form: FormData): Promise<FormState> {
-    const result = await mutatePlannerEvent({}, form);
-    const start = form.get("starts_at");
-    if (result.success && typeof start === "string") onSaved(start.slice(0, 10));
-    if (!result.retain) return result;
     const values: FormValues = {};
     for (const [name, value] of form) if (typeof value === "string") values[name] = value;
+    const { startDate } = joinEventTimes(form);
+    const result = await mutatePlannerEvent({}, form);
+    if (result.success) {
+      setSavedDate(startDate);
+      onSaved(startDate);
+    }
+    if (!result.retain) return { ...result, attempt: previous.attempt };
     return { ...result, values, attempt: (previous.attempt ?? 0) + 1 };
   }
+  // The next event is often on the same day, such as another class.
+  const [savedDate, setSavedDate] = useState<string | null>(null);
   const [state, action, pending] = useActionState(submit, {});
   const values = state.values;
-  const local = (instant?: string) =>
-    instant ? localMinute(new Date(instant), timezone) : "";
   return (
     <form
       key={state.attempt ?? 0}
@@ -107,26 +222,12 @@ function EventForm({
           ))}
         </select>
       </label>
-      <label className="grid gap-1">
-        Starts ({timezone})
-        <input
-          className={control}
-          type="datetime-local"
-          name="starts_at"
-          required
-          defaultValue={values?.starts_at ?? local(event?.starts_at)}
-        />
-      </label>
-      <label className="grid gap-1">
-        Ends ({timezone})
-        <input
-          className={control}
-          type="datetime-local"
-          name="ends_at"
-          required
-          defaultValue={values?.ends_at ?? local(event?.ends_at)}
-        />
-      </label>
+      <EventWhen
+        saved={event && eventFields(event.starts_at, event.ends_at, timezone)}
+        date={savedDate ?? date}
+        values={values}
+        result={state}
+      />
       <label className="grid gap-1">
         Subject (optional)
         <select
@@ -215,24 +316,14 @@ function EventItem({
   timezone: string;
   onEdit: (id: string, opener: HTMLElement) => void;
 }) {
-  const { event, startsBefore, endsAfter } = item;
-  const start = clockTime(event.starts_at, timezone);
-  const end = clockTime(event.ends_at, timezone);
-  const time =
-    startsBefore && endsAfter
-      ? "All day, continues"
-      : startsBefore
-        ? `Continues until ${end}`
-        : endsAfter
-          ? `${start}, continues`
-          : `${start}–${end}`;
+  const { event } = item;
   const full = (instant: string) =>
     `${calendarDay(localDate(new Date(instant), timezone))}, ${clockTime(instant, timezone)}`;
   const subject = subjects.find(({ id }) => id === event.subject_id)?.name;
   return (
     <div className="event-item" data-kind={event.kind}>
       <p className="supporting">
-        {time}
+        {eventTimeLabel(item, timezone)}
         <span className="sr-only">
           {" "}
           (from {full(event.starts_at)} to {full(event.ends_at)})
@@ -358,7 +449,12 @@ export function PlannerWorkspace({
               <SheetDescription>Times are in {timezone}.</SheetDescription>
             </SheetHeader>
             <div className="px-4 pb-6">
-              <EventForm subjects={subjects} timezone={timezone} onSaved={showDay} />
+              <EventForm
+                date={day}
+                subjects={subjects}
+                timezone={timezone}
+                onSaved={showDay}
+              />
             </div>
           </SheetContent>
         </Sheet>
@@ -496,6 +592,7 @@ export function PlannerWorkspace({
                 <EventForm
                   key={editingEvent.event.id}
                   event={editingEvent.event}
+                  date={day}
                   subjects={subjects}
                   timezone={timezone}
                   onSaved={showDay}

@@ -6,6 +6,29 @@ import { localMinute } from "./tasks.ts";
  * always render the same text.
  */
 
+const fullWeekdays = [
+  "Sunday",
+  "Monday",
+  "Tuesday",
+  "Wednesday",
+  "Thursday",
+  "Friday",
+  "Saturday",
+];
+const fullMonths = [
+  "January",
+  "February",
+  "March",
+  "April",
+  "May",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
+];
 const weekdays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const months = [
   "Jan",
@@ -37,6 +60,12 @@ export function calendarDay(date: string, today?: string) {
   const value = new Date(dayStart(date));
   const label = `${weekdays[value.getUTCDay()]} ${value.getUTCDate()} ${months[value.getUTCMonth()]}`;
   return today?.slice(0, 4) === date.slice(0, 4) ? label : `${label} ${date.slice(0, 4)}`;
+}
+
+/** "Saturday, 26 December 2026". */
+export function fullDay(date: string) {
+  const value = new Date(dayStart(date));
+  return `${fullWeekdays[value.getUTCDay()]}, ${value.getUTCDate()} ${fullMonths[value.getUTCMonth()]} ${date.slice(0, 4)}`;
 }
 
 /** "Today", "Tomorrow" or "Yesterday", otherwise the calendar day. */

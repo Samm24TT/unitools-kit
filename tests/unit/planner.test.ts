@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
+  eventFields,
   eventInput,
+  joinEventTimes,
   localDayStart,
   mondayOf,
   placeWeek,
@@ -199,6 +201,71 @@ describe("event validation", () => {
       error:
         "The end time 2026-11-01 01:30 occurs twice in America/New_York because of a daylight-saving change. Choose another time.",
     });
+  });
+});
+
+describe("the event form's date and times", () => {
+  const fields = (values: Record<string, string>) => {
+    const data = new FormData();
+    for (const [name, value] of Object.entries(values)) data.set(name, value);
+    return data;
+  };
+  const sameDay = {
+    title: "Fictional lecture",
+    kind: "class",
+    start_date: "2026-12-28",
+    start_time: "09:00",
+    end_time: "11:00",
+  };
+
+  it("ends a same-day event on its start date", () => {
+    // A leftover end date does not count while the event is on one day.
+    const data = fields({ ...sameDay, end_date: "2026-12-30" });
+    expect(joinEventTimes(data)).toEqual({ startDate: "2026-12-28", spansDays: false });
+    expect(Object.fromEntries(data)).toEqual({
+      title: "Fictional lecture",
+      kind: "class",
+      starts_at: "2026-12-28T09:00",
+      ends_at: "2026-12-28T11:00",
+    });
+  });
+
+  it("uses the end date only when the event ends on another day", () => {
+    const data = fields({ ...sameDay, other_day: "on", end_date: "2026-12-30" });
+    expect(joinEventTimes(data).spansDays).toBe(true);
+    expect(data.get("ends_at")).toBe("2026-12-30T11:00");
+  });
+
+  it("leaves missing parts for the server to refuse", () => {
+    const data = fields({ title: "Fictional lecture", kind: "class", other_day: "on" });
+    joinEventTimes(data);
+    expect(eventInput(data, "Asia/Kuala_Lumpur")).toEqual({
+      error: "Enter a valid start date and time.",
+    });
+  });
+
+  it("gives back exactly the same instants for an unchanged event", () => {
+    for (const [zone, start, end] of [
+      ["Asia/Kuala_Lumpur", "2026-12-28T01:00:00.000Z", "2026-12-28T03:00:00.000Z"],
+      ["Asia/Kuala_Lumpur", "2026-12-28T14:00:00.000Z", "2026-12-28T18:00:00.000Z"],
+      // Exactly 168 hours, across the end of daylight saving.
+      ["America/New_York", "2026-10-29T16:00:00.000Z", "2026-11-05T16:00:00.000Z"],
+    ]) {
+      const saved = eventFields(start, end, zone);
+      const data = fields({
+        title: "Fictional event",
+        kind: "other",
+        start_date: saved.startDate,
+        start_time: saved.startTime,
+        end_date: saved.endDate,
+        end_time: saved.endTime,
+        ...(saved.spansDays ? { other_day: "on" } : {}),
+      });
+      joinEventTimes(data);
+      expect(eventInput(data, zone)).toMatchObject({
+        values: { starts_at: start, ends_at: end },
+      });
+    }
   });
 });
 
