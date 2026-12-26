@@ -1,7 +1,7 @@
 "use client";
 
+import { ChevronDown, ChevronUp } from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { clockTime } from "@/lib/dates";
 import { eventKindLabels, eventTimeLabel, type EventKind } from "@/lib/planner";
@@ -21,13 +21,10 @@ export type TodayEvents = {
 /**
  * The current instant, starting from the one the server rendered so both sides
  * agree. It moves on when an event starts or ends and when the student returns
- * to the tab, and loads the new day's data at midnight.
+ * to the tab. The page heading loads the new day at midnight.
  */
 function useScheduleClock({ events, dayEnd }: TodayEvents, now: string) {
-  const router = useRouter();
   const [instant, setInstant] = useState(() => Date.parse(now));
-  // Loads each day once: a device clock that runs ahead must not reload forever.
-  const refreshedDay = useRef<number | null>(null);
   useEffect(() => {
     let timer: number | undefined;
     const update = () => {
@@ -36,10 +33,6 @@ function useScheduleClock({ events, dayEnd }: TodayEvents, now: string) {
       setInstant(current);
       const change = nextScheduleChange(events, current, dayEnd);
       if (change !== null) timer = window.setTimeout(update, change - current);
-      else if (refreshedDay.current !== dayEnd) {
-        refreshedDay.current = dayEnd;
-        router.refresh();
-      }
     };
     // Browsers slow or stop timers in a hidden tab, so catch up on return.
     const onVisible = () => {
@@ -51,7 +44,7 @@ function useScheduleClock({ events, dayEnd }: TodayEvents, now: string) {
       window.clearTimeout(timer);
       document.removeEventListener("visibilitychange", onVisible);
     };
-  }, [events, dayEnd, now, router]);
+  }, [events, dayEnd, now]);
   return instant;
 }
 
@@ -105,6 +98,7 @@ function Schedule({
 }) {
   const { events, timezone, hasAnyEvent } = today;
   const [open, setOpen] = useState(false);
+  const toggle = useRef<HTMLButtonElement>(null);
   const { ongoing, next, later, finished } = todaySchedule(
     events,
     useScheduleClock(today, now),
@@ -127,14 +121,20 @@ function Schedule({
         </h2>
         {hidden > 0 && (
           <button
+            ref={toggle}
             type="button"
             className="schedule-link schedule-toggle"
             aria-expanded={open}
             aria-controls="today-schedule-events"
             onClick={() => setOpen(!open)}
           >
-            {open ? "Show less" : `Show all ${events.length}`}
+            {open ? "Show less" : `Show all (${events.length})`}
             <span className="sr-only"> of today’s events</span>
+            {open ? (
+              <ChevronUp aria-hidden size={16} />
+            ) : (
+              <ChevronDown aria-hidden size={16} />
+            )}
           </button>
         )}
         <Link
@@ -149,15 +149,33 @@ function Schedule({
         <div className="schedule-lead">
           {ongoing.length > 0 && (
             <ul className="schedule-ongoing" aria-label="Happening now">
-              {ongoing.map((item) => (
+              {ongoing.map((item, index) => (
                 <li key={item.event.id} data-kind={item.event.kind}>
                   <span className="schedule-tag">Now</span>
-                  <span className="schedule-title">{item.event.title}</span>
-                  <span className="supporting">
-                    {item.endsAfter
-                      ? eventTimeLabel(item, timezone)
-                      : `until ${clockTime(item.event.ends_at, timezone)}`}
+                  <span className="schedule-current">
+                    <span className="schedule-title">{item.event.title}</span>
+                    <span className="supporting">
+                      {item.endsAfter
+                        ? eventTimeLabel(item, timezone)
+                        : `until ${clockTime(item.event.ends_at, timezone)}`}
+                    </span>
                   </span>
+                  {index === 0 && ongoing.length > 1 && (
+                    <button
+                      type="button"
+                      className="schedule-link schedule-more"
+                      aria-expanded={open}
+                      aria-controls="today-schedule-events"
+                      onClick={() => {
+                        setOpen(true);
+                        // This button goes away, so focus moves to "Show less".
+                        toggle.current?.focus();
+                      }}
+                    >
+                      +{ongoing.length - 1} more
+                      <span className="sr-only"> happening now</span>
+                    </button>
+                  )}
                 </li>
               ))}
             </ul>

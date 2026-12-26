@@ -13,15 +13,16 @@ import { periodTitle, reportSummary } from "@/lib/reports";
 import { loadTaskData, loadTodayEvents } from "@/lib/task-data";
 import { subjectStatistics, type SubjectStatistics } from "@/lib/subjects";
 import { SubjectProgress } from "../subjects/workspace";
+import { DayHeading } from "./day-heading";
 import { DueTasks } from "./due-tasks";
 import { TodaySchedule } from "./today-schedule";
 
 export const dynamic = "force-dynamic";
 export const metadata = privatePage("Dashboard");
 
-const Heading = () => (
-  <PageHeading title="Dashboard" description="What needs your attention." />
-);
+// Until the workspace timezone is known there is no date to show. The blank
+// line keeps the page from moving when it arrives.
+const Heading = () => <PageHeading title="Dashboard" description={"\u00a0"} />;
 
 // Weekly figures come from the same report function and period as the reports
 // page, so the dashboard and the current report always agree. They follow the
@@ -126,7 +127,7 @@ async function DashboardData() {
     </DueTasks>
   ) : (
     <>
-      <Heading />
+      {today ? <DayHeading now={now} timezone={today.timezone} /> : <Heading />}
       <TodaySchedule today={today} now={now} />
       <div className="grid gap-4">
         <Card className="gap-2 p-4">

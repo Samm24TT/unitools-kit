@@ -146,7 +146,7 @@ test("empty, finished and failed schedules stay short and never hide tasks", asy
     await page.reload();
     await expect(schedule(page)).toContainText("Nothing else today.");
     await schedule(page)
-      .getByRole("button", { name: /^Show all 1/ })
+      .getByRole("button", { name: /^Show all \(1\)/ })
       .click();
     await expect(group(page, "Finished (1)")).toContainText("Fictional done class");
 
@@ -227,6 +227,112 @@ test("the groups follow the clock, a sleeping tab and midnight without a reload"
   await page.clock.runFor(60 * minute);
   expect(loads).toBe(1);
   expect(await page.evaluate(() => "sameDocument" in window)).toBe(true);
+});
+
+test("the date under the title follows the workspace's day, even without a planner", async ({
+  page,
+}) => {
+  const day = (offsetHours: number) =>
+    new Intl.DateTimeFormat("en-GB", {
+      timeZone: "UTC",
+      weekday: "long",
+      day: "numeric",
+      month: "long",
+      year: "numeric",
+    })
+      .format(Date.now() + offsetHours * 3600000)
+      // Some versions write "Saturday 26 December", others "Saturday, 26 December".
+      .replace(/^(\w+),? /, "$1, ");
+  await page.clock.install();
+  await setWorkspace(page, { failPlanner: true });
+  await signIn(page);
+  const heading = page.locator(".page-heading");
+  await expect(heading.locator("p")).toHaveText(day(12 - new Date().getUTCHours()));
+  await expect(page.getByText("What needs your attention.")).toHaveCount(0);
+
+  // The server's real clock cannot be moved, so move the workspace to a timezone
+  // where it is already another day. Only a new load can show that date.
+  const ahead = new Date().getUTCHours() >= 10;
+  await setWorkspace(page, { timezone: ahead ? "Etc/GMT-14" : "Etc/GMT+12" });
+  await page.evaluate(() => Object.assign(window, { sameDocument: true }));
+  await page.clock.runFor(11 * 60 * minute);
+  await expect(heading.locator("p")).toHaveText(day(12 - new Date().getUTCHours()));
+  await page.clock.runFor(2 * 60 * minute);
+  await expect(heading.locator("p")).toHaveText(day(ahead ? 14 : -12));
+  expect(await page.evaluate(() => "sameDocument" in window)).toBe(true);
+});
+
+test("phones say how many more events are on now and open them", async ({ page }) => {
+  const at = (title: string, end: number, kind: SeededEvent["kind"] = "class") => ({
+    title,
+    start: -30,
+    end,
+    kind,
+  });
+  const others = [
+    at("Fictional career fair", 90, "other"),
+    at("Fictional call", 15, "study"),
+  ];
+  await seed(page, [at("Fictional lab", 45), ...others]);
+  await signIn(page);
+  const more = schedule(page).getByRole("button", { name: "+2 more happening now" });
+  const toggle = schedule(page).getByRole("button", { name: /of today’s events$/ });
+  const time = now(page)
+    .first()
+    .getByText(/^until /);
+  // Whether the row shows the end time, which wraps out of sight without room.
+  const timeShown = () =>
+    time.evaluate((node) => {
+      const box = node.getBoundingClientRect();
+      const row = node.parentElement!.getBoundingClientRect();
+      return box.top < row.bottom - 2 && box.right <= row.right + 1;
+    });
+  // Wide screens list every event, so they need no count.
+  await expect(now(page).filter({ visible: true })).toHaveCount(3);
+  await expect(more).toHaveCount(0);
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(more).toBeVisible();
+  await expect(more).toHaveAttribute("aria-expanded", "false");
+  const box = (await more.boundingBox())!;
+  expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
+  expect(await timeShown()).toBe(true);
+  expect((await now(page).first().boundingBox())!.height).toBeLessThanOrEqual(36);
+
+  // The button leaves when the list opens, so focus moves to the way back.
+  await more.focus();
+  await page.keyboard.press("Enter");
+  await expect(now(page).filter({ visible: true })).toHaveCount(3);
+  await expect(more).toHaveCount(0);
+  await expect(toggle).toBeFocused();
+  await expect(toggle).toHaveAccessibleName("Show less of today’s events");
+  await page.keyboard.press("Enter");
+  await expect(more).toBeVisible();
+
+  // A long title keeps the count and a readable part of itself at every width.
+  await seed(page, [
+    at("Fictional interdisciplinary seminar on responsible engineering", 45),
+    ...others,
+  ]);
+  await page.reload();
+  for (const width of widths.filter((value) => value < 768)) {
+    await page.setViewportSize({ width, height: 844 });
+    await expect(more).toBeVisible();
+    const row = (await now(page).first().boundingBox())!;
+    const count = (await more.boundingBox())!;
+    const title = (await now(page).first().locator(".schedule-title").boundingBox())!;
+    expect(row.height, `${width}px`).toBeLessThanOrEqual(36);
+    expect(count.x + count.width, `${width}px`).toBeLessThanOrEqual(row.x + row.width);
+    expect(title.x + title.width, `${width}px`).toBeLessThanOrEqual(count.x);
+    expect(title.width, `${width}px`).toBeGreaterThanOrEqual(110);
+    if (width === 390) expect(await timeShown()).toBe(true);
+  }
+
+  // One event on now has nothing more to count.
+  await seed(page, [at("Fictional lab", 45)]);
+  await page.reload();
+  await expect(now(page)).toHaveCount(1);
+  await expect(schedule(page).getByText(/more/)).toHaveCount(0);
 });
 
 test("events that cross midnight say how they continue", async ({ page }) => {
@@ -317,13 +423,16 @@ test("phones keep tasks near the top however busy or long the day is", async ({
     // The rest opens from the keyboard, says so, and shows whole titles.
     await page.setViewportSize({ width: 390, height: 844 });
     const toggle = schedule(page).getByRole("button", { name: /of today’s events$/ });
-    await expect(toggle).toHaveAccessibleName("Show all 11 of today’s events");
+    await expect(toggle).toHaveAccessibleName("Show all (11) of today’s events");
+    await expect(toggle.locator("svg.lucide-chevron-down")).toBeVisible();
     await expect(toggle).toHaveAttribute("aria-expanded", "false");
     expect((await toggle.boundingBox())!.height).toBeGreaterThanOrEqual(44);
     await toggle.focus();
     await page.keyboard.press("Enter");
     await expect(toggle).toBeFocused();
     await expect(toggle).toHaveAttribute("aria-expanded", "true");
+    await expect(toggle).toHaveAccessibleName("Show less of today’s events");
+    await expect(toggle.locator("svg.lucide-chevron-up")).toBeVisible();
     await expect(now(page).filter({ visible: true })).toHaveCount(3);
     const title = next(page).getByRole("heading", { level: 3 });
     expect(await title.evaluate((node) => node.scrollHeight - node.clientHeight)).toBe(0);

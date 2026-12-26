@@ -874,6 +874,9 @@ html:has(.workspace) {
   text-decoration: underline;
   text-underline-offset: 4px;
 }
+.schedule-toggle svg {
+  margin-left: 4px;
+}
 .schedule-body,
 .schedule-lead,
 .schedule-ongoing {
@@ -908,8 +911,21 @@ html:has(.workspace) {
   font-weight: 500;
   overflow-wrap: anywhere;
 }
+.schedule-current {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
 .schedule-ongoing .supporting {
   flex-shrink: 0;
+}
+/* A 44 px target that does not make its shorter row any taller. */
+.schedule-more {
+  align-self: center;
+  margin-block: -13px;
+  margin-left: auto;
+  font-size: 13px;
 }
 .schedule-next {
   padding: 7px 12px;
@@ -988,6 +1004,23 @@ html:has(.workspace) {
     text-overflow: ellipsis;
     white-space: nowrap;
   }
+  /* Beside "+N more" the end time stays while the title keeps a readable width.
+     Otherwise it wraps onto a second line that is not shown. */
+  .today-schedule:not([data-open]) .schedule-current:has(+ .schedule-more) {
+    flex: 1;
+    flex-wrap: wrap;
+    height: 1.4em;
+    overflow: hidden;
+  }
+  .today-schedule:not([data-open])
+    .schedule-current:has(+ .schedule-more)
+    .schedule-title {
+    flex: 1 1 8em;
+    max-width: max-content;
+  }
+  .today-schedule[data-open] .schedule-more {
+    display: none;
+  }
   .today-schedule:not([data-open]) .schedule-next h3 {
     display: -webkit-box;
     overflow: hidden;
@@ -1002,7 +1035,8 @@ html:has(.workspace) {
   .today-schedule {
     margin-bottom: 18px;
   }
-  .schedule-toggle {
+  .schedule-toggle,
+  .schedule-more {
     display: none;
   }
   .schedule-body:has(.schedule-rest) {
