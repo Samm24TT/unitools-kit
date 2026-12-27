@@ -2,7 +2,7 @@
 //
 //   node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON supabase/tests/planner-series/run.mjs [suite ...]
 //
-// Suites: rules, concurrency, migration, catalog, api, broken. All by default.
+// Suites: rules, concurrency, migration, catalog, api, app, broken. All by default.
 // Each uses its own disposable database with fictional data, side by side.
 import assert from "node:assert/strict";
 import console from "node:console";
@@ -12,6 +12,7 @@ import { Database, Results } from "./database.mjs";
 import { rules } from "./rules.mjs";
 import { concurrency } from "./concurrency.mjs";
 import { api } from "./api.mjs";
+import { app } from "./app.mjs";
 import { broken } from "./broken.mjs";
 import { catalog } from "./catalog.mjs";
 import { cliMigration, migration } from "./migration.mjs";
@@ -53,6 +54,7 @@ const groups = [
       ]),
     catalog: () => suite("catalog", catalog, { auth: true }),
     api: () => suite("api", api, { ...old, auth: true }),
+    app: () => suite("app", app, { ...old, auth: true }),
   },
   { broken: () => suite("broken", broken, old, old, old, old) },
 ];

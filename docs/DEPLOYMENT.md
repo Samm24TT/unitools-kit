@@ -48,6 +48,7 @@ On December 24, 2026, the owner worked through the hosted settings and deployed 
 - The Node.js project setting was changed from 26.x to 22.x, which matches `package.json`.
 - Model training is off.
 - The only production variables are the two Supabase ones, for **Production** only. No shared variables exist. `ENABLE_UI_PREVIEW` and `WEEKLY_EMAIL_DELIVERY` are unset, so the preview and weekly emails are off.
+- The next deployment of `main` with weekly events needs the [M7A-02 migration](../supabase/README.md#applying-and-rolling-back) on production first. The deployed version works with and without it.
 - The deployed commit is `36c733f6a9f636916b909c5841567aebad116595`, after its CI passed. It replaced `09f22015059ed678368d96cdb4b29ac7c28899aa`, the version to roll back to: no migration or variable name changed between them.
 - All 21 signed-out checks passed on the live site: public pages, sign-in redirects, unavailable previews, the current draft privacy notice and enforced HTTPS. The owner's signed-in checks with the fictional test account passed too: every page, adding and removing a task and an event, weekly emails unavailable, and sign-out.
 

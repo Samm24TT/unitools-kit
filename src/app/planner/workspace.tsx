@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { CalendarDays, ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -14,307 +14,38 @@ import {
   SheetTrigger,
 } from "@/components/ui/sheet";
 import {
-  addDays,
   dayLabel,
-  endNotAfterStart,
-  eventFields,
   eventKindLabels,
-  eventKinds,
   eventTimeLabel,
-  isCalendarDate,
-  joinEventTimes,
   type DayItem,
   type PlannerEvent,
   shownDay,
   type WeekDay,
 } from "@/lib/planner";
+import type { SeriesEvent } from "@/lib/planner-series";
 import { calendarDay, clockTime, localDate } from "@/lib/dates";
 import { focusFirst } from "@/components/ui/status-toast";
 import { DayStrip } from "@/features/planner/day-strip";
+import type { Subjects } from "@/features/planner/event-draft";
+import { AddEvent, EditEvent } from "@/features/planner/event-form";
+import { WeeklyLabel } from "@/features/planner/series-notes";
 import { statusLabels } from "@/lib/tasks";
-import { mutatePlannerEvent, type PlannerActionState } from "./actions";
 
-const control =
-  "min-h-11 w-full min-w-0 rounded-md border border-input bg-background px-3 py-2 text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
-
-type Subjects = { id: string; name: string }[];
 type PlacedDay = WeekDay & { items: DayItem[] };
-type FormValues = Partial<Record<string, string>>;
-type FormState = PlannerActionState & { values?: FormValues; attempt?: number };
-
-function Feedback({ message, success }: { message?: string; success?: boolean }) {
-  return message ? <p role={success ? "status" : "alert"}>{message}</p> : null;
-}
-
-/**
- * One date and two times, because most events end on the day they start. The
- * end date appears only for an event that ends on another day.
- */
-function EventWhen({
-  saved,
-  date,
-  values,
-  result,
-}: {
-  /** The saved event's date and times, when editing. */
-  saved?: ReturnType<typeof eventFields>;
-  /** The date a new event starts with. */
-  date: string;
-  values?: FormValues;
-  result: FormState;
-}) {
-  const start = useRef<HTMLInputElement>(null);
-  const toggle = useRef<HTMLInputElement>(null);
-  const spansDays = values ? values.other_day === "on" : !!saved?.spansDays;
-  const [otherDay, setOtherDay] = useState(spansDays);
-  const [nextDay, setNextDay] = useState("");
-  // React resets the form after each submission, which can untick the box.
-  useEffect(() => {
-    if (toggle.current) setOtherDay(toggle.current.checked);
-  }, [result]);
-  const endFirst = result.message === endNotAfterStart && !otherDay;
-  return (
-    <>
-      <label className="grid min-w-0 gap-1">
-        {otherDay ? "Start date" : "Date"}
-        <input
-          ref={start}
-          className={control}
-          type="date"
-          name="start_date"
-          required
-          defaultValue={values?.start_date ?? saved?.startDate ?? date}
-        />
-      </label>
-      <div className="grid min-w-0 gap-3 sm:grid-cols-2">
-        <label className="grid min-w-0 gap-1">
-          Starts
-          <input
-            className={control}
-            type="time"
-            name="start_time"
-            required
-            defaultValue={values?.start_time ?? saved?.startTime ?? ""}
-          />
-        </label>
-        <label className="grid min-w-0 gap-1">
-          Ends
-          <input
-            className={control}
-            type="time"
-            name="end_time"
-            required
-            defaultValue={values?.end_time ?? saved?.endTime ?? ""}
-          />
-        </label>
-      </div>
-      <div>
-        <label className="flex min-h-11 w-fit items-center gap-3">
-          <input
-            ref={toggle}
-            className="size-5 accent-(--brand)"
-            type="checkbox"
-            name="other_day"
-            defaultChecked={spansDays}
-            aria-describedby={endFirst ? "event-other-day-hint" : undefined}
-            onChange={({ currentTarget }) => {
-              const from = start.current?.value ?? "";
-              setNextDay(isCalendarDate(from) ? addDays(from, 1) : "");
-              setOtherDay(currentTarget.checked);
-            }}
-          />
-          Ends on another day
-        </label>
-        {endFirst && (
-          <p id="event-other-day-hint" className="supporting">
-            Tick this if the event ends on a later day.
-          </p>
-        )}
-      </div>
-      {otherDay && (
-        <label className="grid min-w-0 gap-1">
-          End date
-          <input
-            className={control}
-            type="date"
-            name="end_date"
-            required
-            defaultValue={
-              values?.end_date ?? (saved?.spansDays ? saved.endDate : nextDay)
-            }
-          />
-        </label>
-      )}
-    </>
-  );
-}
-
-function EventForm({
-  event,
-  date,
-  subjects,
-  timezone,
-  onSaved,
-}: {
-  event?: PlannerEvent;
-  /** The day the planner is showing, where a new event starts. */
-  date: string;
-  subjects: Subjects;
-  timezone: string;
-  /** Receives the local day the saved event starts on. */
-  onSaved: (date: string) => void;
-}) {
-  // React resets a form after its action settles. Correctable failures return
-  // the submitted values, and a new key remounts the form so the reset restores
-  // them.
-  async function submit(previous: FormState, form: FormData): Promise<FormState> {
-    const values: FormValues = {};
-    for (const [name, value] of form) if (typeof value === "string") values[name] = value;
-    const { startDate } = joinEventTimes(form);
-    const result = await mutatePlannerEvent({}, form);
-    if (result.success) {
-      setSavedDate(startDate);
-      onSaved(startDate);
-    }
-    if (!result.retain) return { ...result, attempt: previous.attempt };
-    return { ...result, values, attempt: (previous.attempt ?? 0) + 1 };
-  }
-  // The next event is often on the same day, such as another class.
-  const [savedDate, setSavedDate] = useState<string | null>(null);
-  const [state, action, pending] = useActionState(submit, {});
-  const values = state.values;
-  return (
-    <form
-      key={state.attempt ?? 0}
-      action={action}
-      className="grid min-w-0 gap-3"
-      aria-busy={pending}
-      aria-label={event ? `Edit ${event.title}` : "Add event"}
-    >
-      <input type="hidden" name="operation" value={event ? "edit" : "create"} />
-      {event && (
-        <>
-          <input type="hidden" name="id" value={event.id} />
-          <input type="hidden" name="revision" value={event.revision} />
-        </>
-      )}
-      <label className="grid gap-1">
-        Title
-        <input
-          className={control}
-          name="title"
-          required
-          maxLength={200}
-          defaultValue={values?.title ?? event?.title ?? ""}
-        />
-      </label>
-      <label className="grid gap-1">
-        Type
-        <select
-          className={control}
-          name="kind"
-          defaultValue={values?.kind ?? event?.kind ?? "class"}
-        >
-          {eventKinds.map((kind) => (
-            <option key={kind} value={kind}>
-              {eventKindLabels[kind]}
-            </option>
-          ))}
-        </select>
-      </label>
-      <EventWhen
-        saved={event && eventFields(event.starts_at, event.ends_at, timezone)}
-        date={savedDate ?? date}
-        values={values}
-        result={state}
-      />
-      <label className="grid gap-1">
-        Subject (optional)
-        <select
-          className={control}
-          name="subject_id"
-          defaultValue={values?.subject_id ?? event?.subject_id ?? ""}
-        >
-          <option value="">No subject</option>
-          {subjects.map((subject) => (
-            <option key={subject.id} value={subject.id}>
-              {subject.name}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label className="grid gap-1">
-        Description (optional)
-        <textarea
-          className={control}
-          name="description"
-          maxLength={4000}
-          defaultValue={values?.description ?? event?.description ?? ""}
-        />
-      </label>
-      <Button className="min-h-11 w-fit" disabled={pending}>
-        {pending ? "Saving…" : event ? "Save changes" : "Add event"}
-      </Button>
-      <Feedback {...state} />
-    </form>
-  );
-}
-
-function RemoveEvent({ event }: { event: PlannerEvent }) {
-  const [state, action, pending] = useActionState(mutatePlannerEvent, {});
-  const [confirm, setConfirm] = useState(false);
-  return (
-    <div className="grid gap-2">
-      <Button
-        className="min-h-11 w-fit"
-        type="button"
-        variant="ghost"
-        disabled={pending}
-        aria-expanded={confirm}
-        onClick={() => setConfirm(!confirm)}
-      >
-        Remove event
-      </Button>
-      {confirm && (
-        <form
-          action={action}
-          aria-label={`Confirm removal of ${event.title}`}
-          className="flex flex-wrap items-center gap-2"
-        >
-          <input type="hidden" name="operation" value="remove" />
-          <input type="hidden" name="id" value={event.id} />
-          <input type="hidden" name="revision" value={event.revision} />
-          <p className="basis-full">Remove this event? This cannot be undone.</p>
-          <Button disabled={pending} variant="destructive" className="min-h-11">
-            Confirm removal
-          </Button>
-          <Button
-            disabled={pending}
-            type="button"
-            variant="outline"
-            className="min-h-11"
-            onClick={() => setConfirm(false)}
-          >
-            Cancel
-          </Button>
-        </form>
-      )}
-      {pending && <p role="status">Removing…</p>}
-      <Feedback {...state} />
-    </div>
-  );
-}
 
 function EventItem({
   item,
+  series,
   subjects,
   timezone,
   onEdit,
 }: {
   item: Extract<DayItem, { type: "event" }>;
+  /** Every event of its series, in any week. */
+  series: SeriesEvent[];
   subjects: Subjects;
   timezone: string;
-  onEdit: (id: string, opener: HTMLElement) => void;
+  onEdit: (event: PlannerEvent, opener: HTMLElement) => void;
 }) {
   const { event } = item;
   const full = (instant: string) =>
@@ -335,7 +66,7 @@ function EventItem({
           className="event-open"
           data-edit-event={event.id}
           aria-haspopup="dialog"
-          onClick={({ currentTarget }) => onEdit(event.id, currentTarget)}
+          onClick={({ currentTarget }) => onEdit(event, currentTarget)}
         >
           {event.title}
         </button>
@@ -344,6 +75,7 @@ function EventItem({
         {eventKindLabels[event.kind as keyof typeof eventKindLabels]}
         {subject && ` · ${subject}`}
       </p>
+      <WeeklyLabel event={event} series={series} />
       {event.description && (
         <p className="supporting whitespace-pre-wrap break-words">{event.description}</p>
       )}
@@ -390,6 +122,7 @@ export function PlannerWorkspace({
   next,
   today,
   days,
+  series,
   subjects,
 }: {
   timezone: string;
@@ -400,14 +133,20 @@ export function PlannerWorkspace({
   next: string | null;
   today: string;
   days: PlacedDay[];
+  series: SeriesEvent[];
   subjects: Subjects;
 }) {
   const sunday = days[6]?.date ?? monday;
   const weekLabel = `${dayLabel(monday, { day: "numeric", month: "short" })} – ${dayLabel(sunday, { day: "numeric", month: "short", year: "numeric" })}`;
   const empty = days.every((weekDay) => weekDay.items.length === 0);
-  // One edit sheet for the workspace, keyed by event, so it stays open when a
-  // save moves the event to another day.
-  const [editing, setEditing] = useState<string | null>(null);
+  // One edit sheet for the workspace. It holds the event as it was opened, so it
+  // stays open and keeps its input when the event moves or changes elsewhere.
+  const [editing, setEditing] = useState<{
+    event: PlannerEvent;
+    series: SeriesEvent[];
+  } | null>(null);
+  const seriesOf = ({ series_id }: PlannerEvent) =>
+    series_id ? series.filter((other) => other.series_id === series_id) : [];
   // Phones show one day at a time, starting with today. Wider screens ignore it.
   const [chosenDay, setChosenDay] = useState<string | null>(null);
   const dates = days.map(({ date }) => date);
@@ -416,12 +155,9 @@ export function PlannerWorkspace({
     if (dates.includes(date)) setChosenDay(date);
   };
   const lastEdited = useRef<{ id: string; opener: HTMLElement } | null>(null);
-  const editingEvent = days
-    .flatMap((weekDay) => weekDay.items)
-    .find((item) => item.type === "event" && item.event.id === editing);
-  const startEditing = (id: string, opener: HTMLElement) => {
-    lastEdited.current = { id, opener };
-    setEditing(id);
+  const startEditing = (event: PlannerEvent, opener: HTMLElement) => {
+    lastEdited.current = { id: event.id, opener };
+    setEditing({ event, series: seriesOf(event) });
   };
   const navLink =
     "inline-flex min-h-11 items-center gap-1 rounded-md border border-input px-3 underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
@@ -449,7 +185,7 @@ export function PlannerWorkspace({
               <SheetDescription>Times are in {timezone}.</SheetDescription>
             </SheetHeader>
             <div className="px-4 pb-6">
-              <EventForm
+              <AddEvent
                 date={day}
                 subjects={subjects}
                 timezone={timezone}
@@ -550,6 +286,7 @@ export function PlannerWorkspace({
                         {item.type === "event" ? (
                           <EventItem
                             item={item}
+                            series={seriesOf(item.event)}
                             subjects={subjects}
                             timezone={timezone}
                             onEdit={startEditing}
@@ -586,24 +323,15 @@ export function PlannerWorkspace({
             <SheetTitle>Edit event</SheetTitle>
             <SheetDescription>Times are in {timezone}.</SheetDescription>
           </SheetHeader>
-          <div className="grid gap-4 px-4 pb-6">
-            {editingEvent?.type === "event" ? (
-              <>
-                <EventForm
-                  key={editingEvent.event.id}
-                  event={editingEvent.event}
-                  date={day}
-                  subjects={subjects}
-                  timezone={timezone}
-                  onSaved={showDay}
-                />
-                <RemoveEvent
-                  key={`remove-${editingEvent.event.id}`}
-                  event={editingEvent.event}
-                />
-              </>
-            ) : (
-              <p role="status">This event was removed or is no longer in this week.</p>
+          <div className="px-4 pb-6">
+            {editing && (
+              <EditEvent
+                key={editing.event.id}
+                opened={editing}
+                subjects={subjects}
+                timezone={timezone}
+                onSaved={showDay}
+              />
             )}
           </div>
         </SheetContent>

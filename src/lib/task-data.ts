@@ -11,10 +11,11 @@ import {
   type PlannerDeadline,
   type PlannerEvent,
 } from "./planner";
+import type { SeriesEvent } from "./planner-series";
 import type { ScheduledEvent } from "./schedule";
 import type { Task } from "./tasks";
 
-type Session = NonNullable<Awaited<ReturnType<typeof taskClient>>>;
+export type Session = NonNullable<Awaited<ReturnType<typeof taskClient>>>;
 
 export async function taskClient(writable = false) {
   const client = await createServerSupabaseClient({ writable });
@@ -112,18 +113,79 @@ async function hasPlannerEvent(session: Session) {
   return data.length > 0;
 }
 
+export const eventColumns =
+  "id,kind,title,description,subject_id,starts_at,ends_at,revision,series_id,series_index,series_starts_at,series_ends_at";
+
+/**
+ * One event of the owner with every event of its series, in one request. The
+ * series of an event never changes, so the form can name it.
+ */
+export async function loadEventAndSeries(
+  session: Session,
+  id: string,
+  seriesId: string | null,
+) {
+  const query = session.client
+    .from("planner_events")
+    .select(eventColumns)
+    .eq("owner_id", session.owner);
+  // The database allows 26 events in a series.
+  const { data, error } = await (seriesId
+    ? query.eq("series_id", seriesId)
+    : query.eq("id", id));
+  if (error || !data) throw new Error("Planner event unavailable");
+  const events: PlannerEvent[] = data;
+  return { event: events.find((event) => event.id === id) ?? null, events };
+}
+
+/**
+ * Every event of the given series, also outside the shown week. The number of
+ * requests depends on the pages of 100 rows, never on the events of a week.
+ */
+async function loadSeries(session: Session, events: PlannerEvent[]) {
+  const ids = [...new Set(events.flatMap(({ series_id }) => series_id ?? []))];
+  const series: SeriesEvent[] = [];
+  // A full batch of ids keeps the request address well below its limit.
+  for (let batch = 0; batch < ids.length; batch += 100) {
+    let last: string | undefined;
+    for (;;) {
+      let query = session.client
+        .from("planner_events")
+        .select(
+          "id,series_id,series_index,series_starts_at,series_ends_at,starts_at,ends_at,revision",
+        )
+        .eq("owner_id", session.owner)
+        .in("series_id", ids.slice(batch, batch + 100))
+        .order("id")
+        .limit(100);
+      if (last) query = query.gt("id", last);
+      const { data, error } = await query;
+      if (error || !data) throw new Error("Planner series unavailable");
+      series.push(...data);
+      last = data.at(-1)?.id;
+      if (data.length < 100) break;
+    }
+  }
+  return series;
+}
+
 /**
  * The owner's events that overlap [start, end), in no particular order. The
  * client retries a failed read for several seconds unless `retry` is off.
  */
-async function loadEvents(session: Session, start: number, end: number, retry = true) {
+export async function loadEvents(
+  session: Session,
+  start: number,
+  end: number,
+  retry = true,
+) {
   // Events last at most 168 hours, so this bounded range finds every overlap.
   const earliestStart = new Date(start - maxEventDuration).toISOString();
   const events: PlannerEvent[] = [];
   for (;;) {
     let query = session.client
       .from("planner_events")
-      .select("id,kind,title,description,subject_id,starts_at,ends_at,revision")
+      .select(eventColumns)
       .eq("owner_id", session.owner)
       .gte("starts_at", earliestStart)
       .lt("starts_at", new Date(end).toISOString())
@@ -180,6 +242,7 @@ export async function loadPlannerData(requestedWeek: string | undefined) {
   const weekStart = new Date(days[0].start).toISOString();
   const weekEnd = new Date(days[6].end).toISOString();
   const events = await loadEvents(session, days[0].start, days[6].end);
+  const series = await loadSeries(session, events);
   const deadlines: PlannerDeadline[] = [];
   for (;;) {
     let query = session.client
@@ -199,5 +262,5 @@ export async function loadPlannerData(requestedWeek: string | undefined) {
     if (data.length < 100) break;
   }
   const subjects = await loadSubjects(session);
-  return { timezone, week, days, events, deadlines, subjects };
+  return { timezone, week, days, events, series, deadlines, subjects };
 }

@@ -14,6 +14,10 @@ export type PlannerEvent = Pick<
   | "starts_at"
   | "ends_at"
   | "revision"
+  | "series_id"
+  | "series_index"
+  | "series_starts_at"
+  | "series_ends_at"
 >;
 export type PlannerDeadline = Pick<
   Database["public"]["Tables"]["tasks"]["Row"],
@@ -182,7 +186,12 @@ export type EventValues = {
   ends_at: string;
 };
 
-function timeProblem(label: string, problem: string, value: string, timeZone: string) {
+export function timeProblem(
+  label: string,
+  problem: string,
+  value: string,
+  timeZone: string,
+) {
   if (problem === "nonexistent")
     return `The ${label} time ${value.replace("T", " ")} does not exist in ${timeZone} because of a daylight-saving change. Choose another time.`;
   if (problem === "ambiguous")

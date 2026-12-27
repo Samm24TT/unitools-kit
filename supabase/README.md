@@ -302,13 +302,14 @@ It takes two to three minutes. Name suites to run only those:
 | `migration` | A failure after every statement, a lock timeout, existing rows, rollback, and `supabase db push` with a failing and a working migration |
 | `catalog` | The backup catalog's definitions after a dump and restore, for different readers, and after seven kinds of change |
 | `api` | A real PostgREST with the planner code of the production release and of M7A-01, before and after the migration, after a rollback and after applying it again, plus direct calls |
+| `app` | The planner code of this working tree on a real PostgREST: weekly events, later ones, conflicts, overlap warnings, isolation, repeated and simultaneous submissions, and the number of requests |
 | `broken` | Fifteen versions of the migration with one rule broken each. The suites must notice every one |
 
 The `api` suite reads both releases from Git history, so it needs a full clone.
 
 #### Applying and rolling back
 
-`database.types.ts` was generated from a disposable local database, because no hosted project has the migration. The generator reproduced the committed types from the four earlier migrations first, apart from the block naming the hosted PostgREST version, which is kept. The types are therefore ahead of production: **application code must not use the series columns or functions in a deployment until production has the migration.** The current application does not use them.
+`database.types.ts` was generated from a disposable local database, because no hosted project has the migration. The generator reproduced the committed types from the four earlier migrations first, apart from the block naming the hosted PostgREST version, which is kept. The types are therefore ahead of production: **this application must not be deployed until production has the migration.** Without it the planner and today's schedule cannot be read.
 
 Before a production apply, make a backup and pass its restore test. The generated column rewrites `planner_events` under a short exclusive lock. `tests/planner-series/rollback.sql` undoes the migration and keeps every event, but not which events belonged together. Nothing applies that file; an approved rollback would become a new forward migration.
 

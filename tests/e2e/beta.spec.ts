@@ -87,8 +87,8 @@ test("getting started ticks off real progress and closes for good", async ({ pag
   await page.getByRole("button", { name: "Fictional first event", exact: true }).click();
   const edit = page.getByRole("dialog", { name: "Edit event" });
   await edit.getByRole("button", { name: "Remove event" }).click();
-  await edit.getByRole("button", { name: "Confirm removal" }).click();
-  await expect(edit.getByRole("status")).toContainText("This event was removed");
+  await page.getByRole("button", { name: "Confirm removal" }).click();
+  await expect(edit.getByRole("status")).toHaveText("Event removed.");
 });
 
 test("phones plan one day at a time, starting today", async ({ page }) => {
@@ -149,8 +149,8 @@ test("phones plan one day at a time, starting today", async ({ page }) => {
   await expect(page.getByRole("region")).toHaveCount(7);
   await event.click();
   await edit.getByRole("button", { name: "Remove event" }).click();
-  await edit.getByRole("button", { name: "Confirm removal" }).click();
-  await expect(edit.getByRole("status")).toContainText("This event was removed");
+  await page.getByRole("button", { name: "Confirm removal" }).click();
+  await expect(edit.getByRole("status")).toHaveText("Event removed.");
 });
 
 test("closing an event that spans days returns focus to the day it was opened from", async ({
@@ -187,8 +187,8 @@ test("closing an event that spans days returns focus to the day it was opened fr
     await page.setViewportSize({ width: 1280, height: 844 });
     await entry.click();
     await edit.getByRole("button", { name: "Remove event" }).click();
-    await edit.getByRole("button", { name: "Confirm removal" }).click();
-    await expect(edit.getByRole("status")).toContainText("This event was removed");
+    await page.getByRole("button", { name: "Confirm removal" }).click();
+    await expect(edit.getByRole("status")).toHaveText("Event removed.");
   }
 });
 

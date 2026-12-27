@@ -26,6 +26,10 @@ function event(
     starts_at: new Date(starts_at).toISOString(),
     ends_at: new Date(ends_at).toISOString(),
     revision: 1,
+    series_id: null,
+    series_index: null,
+    series_starts_at: null,
+    series_ends_at: null,
   };
 }
 /** Places events on one local day, as the dashboard's loader does. */
