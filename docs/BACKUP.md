@@ -99,6 +99,7 @@ A missing tool, a failed or incomplete probe, or any unexpected result counts as
 It restores in the guide's order: roles, schema, `acl.sql`, the custom auth triggers, replica mode and data in one transaction, then the migration history. It purges sign-in state as below, and compares the result with the catalog recorded at backup time:
 - row counts and content of every table, including `auth.users`, `auth.identities` and their link;
 - triggers, policies, row-level security and functions;
+- the full definition of every constraint, index and generated column in the application schemas, including partial index predicates, foreign key actions and whether a constraint was validated. A backup made before December 27, 2026 did not record them: the test then prints `NOT CHECKED` for each and compares everything else;
 - table grants with their privilege and grant option, function grants by signature, and column grants column by column. A function whose access list is left implicit and one that states the same privileges compare as equal; any added, missing or widened privilege, including PUBLIC's, does not;
 - the effective privileges of `anon`, `authenticated` and `service_role`, including those inherited from `PUBLIC`.
 
@@ -111,11 +112,14 @@ It passed every check on fictional data and, on December 24, 2026, on a producti
 - failures after partial creation;
 - a network that was not internal, a missing probe tool, a failed, incomplete or broken probe, and a failed control connection, all stopped before the restore;
 - a temporary folder or Docker data disk on an unprotected drive, with archives under any name, refused before decrypting;
-- a backup whose `acl.sql` granted a different column with the same privilege, which failed on the exact column comparison.
+- a backup whose `acl.sql` granted a different column with the same privilege, which failed on the exact column comparison;
+- a restored database with an index predicate removed, a limit raised and a generated column's rule changed, which failed on exactly those three comparisons. The previous script passed the same database.
+
+The definitions are compared in PostgreSQL's simplified format, because a restore drops redundant parentheses from some existing checks. Names that depend on the reader's search path are written out or left out, since the backup and the restore test read the catalog as different roles.
 
 A control run without `acl.sql` failed exactly where expected: `anon` could call the email sender functions and reach seven public tables.
 
-`ops/backup/test-fixture.sh` builds the fictional source database used for those tests. It applies the hosted default privileges before the migrations, so its table, column and function grants and its effective privileges match production's entry by entry. Like production, it has Storage and Realtime tables that are empty apart from their migration records.
+`ops/backup/test-fixture.sh` builds the fictional source database used for those tests. It applies the hosted default privileges before the migrations, so its table, column and function grants and its effective privileges match production's entry by entry. Like production, it has Storage and Realtime tables that are empty apart from their migration records. It includes a weekly series with one moved and one removed event.
 
 The restore runs as `postgres`, which must be able to switch to the owner of every restored object. The role export carries no role memberships, so a restore of objects owned by another custom role stops with an error. Production has no such objects. It labels its own resources, and both its cleanup after a failed setup and its `down` command remove only those and verify the removal.
 

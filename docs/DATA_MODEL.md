@@ -12,6 +12,10 @@ Removing a subject detaches its tasks in the same transaction. Removing a task c
 
 `planner_events` stores owner-scoped class, study and other events with a trimmed title, optional description, optional same-owner subject, and finite UTC start and end instants. An event ends after it starts and lasts at most 168 elapsed hours. Every meaningful edit advances its revision. Removing a subject keeps its events and clears their subject. Deleting an event removes it without history. Account deletion cascades events. Planner deadlines are read from live tasks rather than copied.
 
+## M7A-02 planner series
+
+A weekly repeating event is stored as up to 26 ordinary events that share a `series_id`. Each keeps its place in the series and its regular slot, and the database computes whether it was moved away from that slot. There is no separate series record: a series exists while any of its events does. The [Supabase notes](../supabase/README.md#m7a-02-planner-series-database) state which rules the database guarantees and which belong to the application. The migration is not applied to a hosted project yet.
+
 ## M4-01B weekly reports
 
 `weekly_reports` stores one immutable snapshot per owner and ended reporting period. Snapshots are computed from `task_history` by restricted database functions and frozen with the subject names available at finalization. The current period is computed on request and never stored. Task inserts now stamp `created_at` from the clock after the owner's profile lock, so every history timestamp is assigned under that lock. Account deletion cascades reports.
@@ -21,7 +25,7 @@ Removing a subject detaches its tasks in the same transaction. Removing a task c
 | `profiles` | One profile per Supabase Auth user, keyed by that user's ID. Stores profile settings, IANA timezone, the weekly email preference, and the database-recorded instant the student last opted in. |
 | `subjects` | Owned by one user. Stores the subject name and timestamps. Tasks may reference a subject owned by the same user. |
 | `tasks` | Owned by one user, with an optional same-owner subject. Stores task details, priority, current completion state, optional deadline, and timestamps. Historical lifecycle facts require durable storage. |
-| `planner_events` | Owned by one user. Stores event title, start and end instants, and timestamps. The weekly planner also reads deadlines from tasks. |
+| `planner_events` | Owned by one user. Stores event title, start and end instants, optional series membership with a regular slot, and timestamps. The weekly planner also reads deadlines from tasks. |
 | `weekly_reports` | Owned by one user. Stores the period's canonical UTC start and end, reporting timezone, first and last local dates, finalization timestamp, metrics version, and immutable metrics. Enforce one report per owner and period start. Local dates are not unique across timezone changes. |
 | `email_deliveries` | Owned by one user and tied to one finalized report, at most once. Stores an immutable totals-only payload, SHA-256 hashes of the recipient, first provider request and unsubscribe token, delivery state, attempt count and timestamps, a lease, and the provider message id once accepted. Students can read only the status and its times. Purged after 90 days, leaving a per-report tombstone so cleanup never requeues a report. |
 

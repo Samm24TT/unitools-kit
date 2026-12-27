@@ -254,6 +254,12 @@ node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON supabase/tests/run-sender.mj
 node supabase/tests/run-sender-runtime.mjs
 ```
 
+The planner series suites start and remove their own databases. See the [Supabase notes](supabase/README.md#m7a-02-planner-series-database).
+
+```powershell
+node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON supabase/tests/planner-series/run.mjs
+```
+
 ## Continuous integration
 
 The [Verify workflow](.github/workflows/verify.yml) runs on pull requests to `main`, pushes to `main`, and manual dispatch from GitHub Actions. It uses a standard Linux runner, checks the frozen pnpm lockfile, installs Chromium with its system dependencies, and runs `pnpm verify`. Browser failure reports use fictional data and are retained for five days.

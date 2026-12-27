@@ -33,6 +33,27 @@ select json_build_object(
       or (n.nspname = 'auth' and pn.nspname not in ('auth', 'pg_catalog', 'extensions')))),
   'functions', (select coalesce(json_agg(json_build_object('s', n.nspname, 'f', p.proname) order by n.nspname, p.proname), '[]')
     from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname in ('public', 'unitools_private')),
+  -- Full definitions, so a changed limit, column list, predicate or foreign key
+  -- action shows, not only a missing name. Unvalidated constraints and invalid
+  -- indexes differ too. The simplified format (true) prints a restored check
+  -- the same as its original, whose redundant parentheses a restore drops.
+  -- It also shortens table names on the reader's search path, so those are
+  -- written out (foreign keys) or left to s and t (indexes).
+  'constraints', (select coalesce(json_agg(json_build_object('s', n.nspname, 't', c.relname, 'k', k.conname, 'v', k.convalidated, 'd', case when k.contype = 'f'
+        then regexp_replace(pg_get_constraintdef(k.oid, true), 'REFERENCES [^(]+', 'REFERENCES ' || (select fn.nspname || '.' || f.relname from pg_class f join pg_namespace fn on fn.oid = f.relnamespace where f.oid = k.confrelid))
+        else pg_get_constraintdef(k.oid, true) end)
+      order by n.nspname, c.relname, k.conname), '[]')
+    from pg_constraint k join pg_class c on c.oid = k.conrelid join pg_namespace n on n.oid = c.relnamespace
+    where n.nspname in ('public', 'unitools_private')),
+  'indexes', (select coalesce(json_agg(json_build_object('s', n.nspname, 't', c.relname, 'i', ic.relname, 'v', i.indisvalid and i.indisready, 'd', regexp_replace(pg_get_indexdef(i.indexrelid, 0, true), ' ON .*? USING ', ' USING '))
+      order by n.nspname, c.relname, ic.relname), '[]')
+    from pg_index i join pg_class c on c.oid = i.indrelid join pg_class ic on ic.oid = i.indexrelid join pg_namespace n on n.oid = c.relnamespace
+    where n.nspname in ('public', 'unitools_private')),
+  -- Generated columns: their expression is part of the data model.
+  'generated', (select coalesce(json_agg(json_build_object('s', n.nspname, 't', c.relname, 'c', a.attname, 'd', pg_get_expr(x.adbin, x.adrelid, true))
+      order by n.nspname, c.relname, a.attname), '[]')
+    from pg_attribute a join pg_attrdef x on x.adrelid = a.attrelid and x.adnum = a.attnum join pg_class c on c.oid = a.attrelid join pg_namespace n on n.oid = c.relnamespace
+    where a.attgenerated <> '' and n.nspname in ('public', 'unitools_private')),
   'table_grants', (select coalesce(json_agg(distinct jsonb_build_object('s', n.nspname, 't', c.relname, 'r', coalesce(g.rolname, 'PUBLIC'), 'p', x.privilege_type, 'o', x.is_grantable)), '[]')
     from pg_class c join pg_namespace n on n.oid = c.relnamespace
     cross join lateral aclexplode(coalesce(c.relacl, acldefault('r', c.relowner))) x left join pg_roles g on g.oid = x.grantee

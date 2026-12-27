@@ -109,9 +109,14 @@ export type Database = {
           description: string | null;
           ends_at: string;
           id: string;
+          is_time_exception: boolean;
           kind: string;
           owner_id: string;
           revision: number;
+          series_ends_at: string | null;
+          series_id: string | null;
+          series_index: number | null;
+          series_starts_at: string | null;
           starts_at: string;
           subject_id: string | null;
           title: string;
@@ -123,9 +128,14 @@ export type Database = {
           description?: string | null;
           ends_at: string;
           id?: string;
+          is_time_exception?: never;
           kind?: string;
           owner_id?: string;
           revision?: number;
+          series_ends_at?: string | null;
+          series_id?: string | null;
+          series_index?: number | null;
+          series_starts_at?: string | null;
           starts_at: string;
           subject_id?: string | null;
           title: string;
@@ -136,9 +146,14 @@ export type Database = {
           description?: string | null;
           ends_at?: string;
           id?: string;
+          is_time_exception?: never;
           kind?: string;
           owner_id?: string;
           revision?: number;
+          series_ends_at?: string | null;
+          series_id?: string | null;
+          series_index?: number | null;
+          series_starts_at?: string | null;
           starts_at?: string;
           subject_id?: string | null;
           title?: string;
@@ -423,6 +438,10 @@ export type Database = {
         };
         Returns: boolean;
       };
+      create_planner_series: {
+        Args: { new_series_id: string; occurrences: Json };
+        Returns: number;
+      };
       get_my_report: { Args: { period_at: string }; Returns: Json };
       list_my_reports: {
         Args: { before_start?: string; max_count?: number };
@@ -458,6 +477,10 @@ export type Database = {
         Args: { event: string; provider_message_id: string };
         Returns: boolean;
       };
+      remove_planner_series: {
+        Args: { target_series_id: string; targets: Json };
+        Returns: number;
+      };
       remove_subject: { Args: { subject_id: string }; Returns: undefined };
       remove_task: { Args: { task_id: string }; Returns: undefined };
       set_profile_timezone: {
@@ -473,6 +496,10 @@ export type Database = {
         Returns: number;
       };
       unsubscribe_report_emails: { Args: { token: string }; Returns: undefined };
+      update_planner_series: {
+        Args: { changes: Json; target_series_id: string };
+        Returns: number;
+      };
     };
     Enums: {
       [_ in never]: never;

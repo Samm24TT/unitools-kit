@@ -92,7 +92,7 @@ insert into realtime.schema_migrations values (20211116024918, now());
 SQL
 
 # Fictional accounts and data. Account deletion paths are not exercised here.
-pg <<'SQL'
+pg >/dev/null <<'SQL'
 begin;
 insert into auth.users (id, aud, role, email, encrypted_password, email_confirmed_at, raw_app_meta_data, raw_user_meta_data, created_at, updated_at)
 values ('f1c70000-0000-4000-8000-0000000000a1', 'authenticated', 'authenticated', 'fictional.a@example.com', 'fictional-not-a-real-hash', now(), '{"provider":"email"}', '{}', now() - interval '20 days', now()),
@@ -116,6 +116,16 @@ insert into public.tasks (owner_id, subject_id, title, due_at) values
   ('f1c70000-0000-4000-8000-0000000000b2', 'f1c70000-0000-4000-8000-0000000000c2', 'Fictional lab', now() + interval '1 day');
 insert into public.planner_events (owner_id, title, starts_at, ends_at) values
   ('f1c70000-0000-4000-8000-0000000000a1', 'Fictional study block', now() + interval '1 day', now() + interval '1 day 1 hour');
+-- A weekly series of 14 with one event moved and one removed.
+select set_config('request.jwt.claim.sub', 'f1c70000-0000-4000-8000-0000000000a1', true);
+set local role authenticated;
+select public.create_planner_series('f1c70000-0000-4000-8000-0000000000f1', (select jsonb_agg(jsonb_build_object('kind', 'class', 'title', 'Fictional weekly class', 'description', null,
+  'subject_id', 'f1c70000-0000-4000-8000-0000000000c1', 'starts_at', to_char(timestamp '2027-01-04 01:00' + n * interval '7 days', 'YYYY-MM-DD"T"HH24:MI"Z"'),
+  'ends_at', to_char(timestamp '2027-01-04 03:00' + n * interval '7 days', 'YYYY-MM-DD"T"HH24:MI"Z"')) order by n) from generate_series(0, 13) n));
+update public.planner_events set starts_at = starts_at + interval '1 day', ends_at = ends_at + interval '1 day' where series_index = 5;
+delete from public.planner_events where series_index = 8;
+reset role;
+select set_config('request.jwt.claim.sub', '', true);
 insert into public.weekly_reports (owner_id, period_start, period_end, reporting_timezone, local_start_date, local_end_date, metrics, metrics_version, finalized_at)
 values ('f1c70000-0000-4000-8000-0000000000a1', '2026-12-06 16:00+00', '2026-12-13 16:00+00', 'Asia/Kuala_Lumpur', '2026-12-07', '2026-12-13', '{"completed_activity": 0}', 1, '2026-12-14 01:00+00');
 insert into unitools_private.email_unsubscribe_tokens (token_hash, owner_id, delivery_id, created_at, expires_at)

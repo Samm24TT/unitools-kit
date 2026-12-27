@@ -27,7 +27,8 @@ migration history. It then applies the recovery runbook's purge of sessions,
 refresh tokens and one-time tokens, and compares the result with the catalog
 recorded at backup time: every row count and content fingerprint (including
 auth.users and auth.identities and their link), the migration history,
-triggers, policies, RLS, functions, table grants, column grants column by
+triggers, policies, RLS, functions, the full definitions of constraints, indexes
+(with their predicates) and generated columns, table grants, column grants column by
 column, function grants, and the effective privileges of anon, authenticated
 and service_role, including those inherited from PUBLIC.
 
@@ -396,6 +397,13 @@ try {
   Add-Result "Policies" (& $key $source.policies @("s", "t", "p")) (& $key $restored.policies @("s", "t", "p"))
   Add-Result "Triggers (incl. auth.users)" (& $key $source.triggers @("s", "t", "g")) (& $key $restored.triggers @("s", "t", "g"))
   Add-Result "Functions" (& $key $source.functions @("s", "f")) (& $key $restored.functions @("s", "f"))
+  # Backups made before these lists existed cannot be compared on them. Say so
+  # instead of passing; the list itself must be complete or absent.
+  foreach ($list in @(@("Constraint definitions", "constraints", @("s", "t", "k", "v", "d")), @("Index definitions (incl. predicates)", "indexes", @("s", "t", "i", "v", "d")), @("Generated columns", "generated", @("s", "t", "c", "d")))) {
+    $recorded = $source.PSObject.Properties[$list[1]]
+    if ($recorded) { Add-Result $list[0] (& $key $recorded.Value $list[2]) (& $key $restored.($list[1]) $list[2]) }
+    else { Write-Step "NOT CHECKED: $($list[0]). This backup did not record them." }
+  }
   Add-Result "Table grants" (& $key $source.table_grants @("s", "t", "r", "p", "o")) (& $key $restored.table_grants @("s", "t", "r", "p", "o"))
   Add-Result "Column grants (exact columns)" (& $key $source.column_grants @("s", "t", "c", "r", "p", "o")) (& $key $restored.column_grants @("s", "t", "c", "r", "p", "o"))
   Add-Result "Function grants (incl. PUBLIC)" (& $key $source.function_grants @("s", "f", "a", "r", "o")) (& $key $restored.function_grants @("s", "f", "a", "r", "o"))

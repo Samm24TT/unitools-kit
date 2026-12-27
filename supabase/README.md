@@ -233,6 +233,85 @@ Each hosted step needs owner authorization. Real sending also needs a privacy no
 7. With approval, opt in one owner-controlled fictional account on the deployed application with `WEEKLY_EMAIL_DELIVERY=enabled`, set `EMAIL_SENDER_MODE=live`, run one dispatcher pass by hand in the delivery window, and confirm one accepted email, the unsubscribe link and the status in Reports.
 8. Schedule `report-email-dispatch` every 15 minutes and monitor the first Monday window. Roll back as described above.
 
+### M7A-02 planner series database
+
+`migrations/20261227100000_planner_series.sql` adds weekly repeating events to `public.planner_events`. It is **not applied to any hosted project**. Each occurrence is an ordinary event with its own row, so every existing read, edit and removal keeps working. Existing rows keep every value and get empty series fields.
+
+| Column | Meaning |
+| --- | --- |
+| `series_id`, `series_index` | The series and the event's original place in it, 1 to 26. Set once, on insert. |
+| `series_starts_at`, `series_ends_at` | The regular slot: when this occurrence happens unless it was moved alone. |
+| `is_time_exception` | Computed by the database: the event's time differs from its regular slot. |
+
+Three functions write several events at once: `create_planner_series` (2 to 26 events), `update_planner_series` and `remove_planner_series` (1 to 26 events, each with its expected revision). They run with the caller's own permissions, so row-level security and column grants apply inside them. Each one validates its whole payload, locks the caller's active profile before any event, and then writes every row or none, also when a trigger silently skips a row.
+
+| SQLSTATE | HTTP | Meaning |
+| --- | --- | --- |
+| `22023` | 400 | Malformed payload, wrong number of events, or the same event twice |
+| `23505` | 409 | This series was already saved: a repeated submission |
+| `PT409` | 409 | At least one event changed, was removed or is not the caller's; nothing was written |
+| `P0001` | 400 | Not every event of a new series was saved, so none was |
+| `23503`, `23514`, `22008`, `22P02` | 409 or 400 | An unavailable subject, a value a constraint refuses, or an impossible date, id or number |
+| `42501` | 403 | No active profile, or no permission |
+
+#### What the database guarantees and what it does not
+
+Signed-in students can write their own events directly through the Data API, including the regular slot, and can insert series fields. The guarantees below hold for those writes too. Everything in the second table is a scheduling rule that the application must apply; a student who bypasses the application can break it, but only in their own planner.
+
+| Guaranteed for every write | By |
+| --- | --- |
+| A student reads and writes only their own events. The same `series_id` in two accounts is two separate series. | Row-level security, owner in every key and function |
+| At most 26 places per series, each used once | Check constraint and partial unique index |
+| Series fields are all set or all empty | Check constraint |
+| A regular slot is finite, ends after it starts and lasts at most 168 hours | Check constraint |
+| The series, place and owner of an event never change after insert, and nobody can write its revision or timestamps | Column grants and trigger |
+| `is_time_exception` always matches the stored times | Generated column |
+| Any change of a time, slot or text advances the revision | Trigger |
+| A subject belongs to the same student; removing it clears it and keeps the events | Foreign key |
+
+| Only through the three functions | A direct table write can instead |
+| --- | --- |
+| All events of a call are written, or none | Change or remove some events of a series |
+| Expected revisions are compared | Overwrite the student's own newer change |
+| A new series has at least 2 events, and its first submission wins | Insert a single event with series fields, or join an own series in an empty place |
+
+| Left to the application | Even the functions accept |
+| --- | --- |
+| Events are a week apart, on the same local weekday and time, also across daylight-saving changes | Any valid times, in any order |
+| Which events "this and later ones" covers, and which moved events keep their time | Any own events of the series |
+| Regular slots that follow the series' pattern | Any valid slot |
+| Overlap warnings before saving | Overlapping events |
+| Recognizing a repeat after every event of the series was removed | Saving the series again, an accepted limit in the [technical debt](../docs/TECHNICAL_DEBT.md) |
+
+The application must therefore compute times on the server, never trust slots or places from the browser, and treat stored slots as the student's own data, not as proof of a pattern.
+
+#### Tests
+
+`tests/planner-series` holds the suites. They need Docker, use only fictional data, and start and remove their own databases. Databases have no network, except that the API and Supabase CLI suites publish one port on `127.0.0.1`. Nothing hosted is contacted. They use the images that the other database and backup tests already use.
+
+```powershell
+node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON supabase/tests/planner-series/run.mjs
+```
+
+It takes two to three minutes. Name suites to run only those:
+
+| Suite | Covers |
+| --- | --- |
+| `rules` | Limits, malformed payloads, all-or-nothing writes, silently skipped rows, exceptions, exact privileges, isolation, duplicates, and both sides of the boundary above |
+| `concurrency` | Competing edits, removals, submissions, subject removal, deactivation and account deletion in real concurrent sessions, with lock order and killed sessions |
+| `migration` | A failure after every statement, a lock timeout, existing rows, rollback, and `supabase db push` with a failing and a working migration |
+| `catalog` | The backup catalog's definitions after a dump and restore, for different readers, and after seven kinds of change |
+| `api` | A real PostgREST with the planner code of the production release and of M7A-01, before and after the migration, after a rollback and after applying it again, plus direct calls |
+| `broken` | Fifteen versions of the migration with one rule broken each. The suites must notice every one |
+
+The `api` suite reads both releases from Git history, so it needs a full clone.
+
+#### Applying and rolling back
+
+`database.types.ts` was generated from a disposable local database, because no hosted project has the migration. The generator reproduced the committed types from the four earlier migrations first, apart from the block naming the hosted PostgREST version, which is kept. The types are therefore ahead of production: **application code must not use the series columns or functions in a deployment until production has the migration.** The current application does not use them.
+
+Before a production apply, make a backup and pass its restore test. The generated column rewrites `planner_events` under a short exclusive lock. `tests/planner-series/rollback.sql` undoes the migration and keeps every event, but not which events belonged together. Nothing applies that file; an approved rollback would become a new forward migration.
+
 ### M2-04C hosted review and apply
 
 1. In the Dashboard, confirm `unitools-kit-dev` in the approved Tokyo region (`ap-northeast-1`), its exact project reference, PostgreSQL version (`SHOW server_version_num`), and recovery options under **Database → Backups**. The M2-04C preflight verified PostgreSQL 17.12. Compare the reference privately against the application Project URL and the CLI project listing.
