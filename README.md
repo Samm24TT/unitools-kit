@@ -1,10 +1,10 @@
 # AnyWeek
 
-AnyWeek is an English-language student productivity web app for INTI university students. The repository keeps its original name, `unitools-kit`. The initial private beta targets 5–10 students on December 31, 2026. The app will be free initially, with possible future monetization and a maximum operating budget of RM 30 per month.
+AnyWeek is an English-language student productivity web app for INTI university students. The repository keeps its original name, `unitools-kit`. The initial private beta is for 5–10 students aged 18 or over and starts once the [remaining checks](docs/DEPLOYMENT.md#3-before-the-first-invitation) are complete. The app will be free initially, with possible future monetization and a maximum operating budget of RM 30 per month.
 
 ## Status
 
-M1 closed after the protected M1-03 merge and successful push and manual CI runs. M2-01B and M2-01C closed after engineering review, product-owner visual acceptance, and the protected [PR #2](https://github.com/Samm24TT/unitools-kit/pull/2) merge. Authentication, database access, and productivity features are planned for later milestones.
+The application is deployed at [anyweek-app.vercel.app](https://anyweek-app.vercel.app) with sign-in, dashboard, tasks, subjects, planner with weekly events, reports and settings. No student has been invited yet. M6, production readiness, is still open. The [roadmap](ROADMAP.md) records each milestone.
 
 ## Repository and licensing
 
@@ -25,7 +25,7 @@ AI, payments, subscriptions, collaboration, native mobile apps, and advanced aca
 
 ## Technology
 
-The approved stack is Next.js App Router, React, strict TypeScript, Tailwind CSS, Supabase Auth, PostgreSQL with Row Level Security (RLS), pnpm, and GitHub. The application will be a modular monolith. Prettier, Vitest, and Playwright are configured locally. GitHub Actions runs automated verification. Zod and Resend are proposed additions. Vercel is the preferred deployment candidate, pending commercial-use eligibility and budget verification.
+The approved stack is Next.js App Router, React, strict TypeScript, Tailwind CSS, Supabase Auth, PostgreSQL with Row Level Security (RLS), pnpm, and GitHub. The application will be a modular monolith. Prettier, Vitest, and Playwright are configured locally. GitHub Actions runs automated verification. Zod and Resend are proposed additions. The beta runs on Vercel Hobby and Supabase Free at RM 0 per month. Hobby allows only personal or non-commercial use, so charging students would need another plan.
 
 ## Local development
 
@@ -70,7 +70,7 @@ Copy only the Project URL and publishable key from the Dashboard Connect dialog 
 
 In Authentication settings, disable public sign-ups and anonymous sign-ins. Keep administrative creation and invitations available. Configure the development site URL for the actual local origin, such as `http://localhost:3000`. Add exact callback URLs when those routes exist. [Supabase Auth settings](https://supabase.com/docs/guides/auth/general-configuration)
 
-For the password smoke test, use Dashboard Authentication ? Users to create an email-confirmed fictional account and delete it afterward. Use the publishable-key client to check API access, rejection of public and anonymous sign-in attempts, password sign-in, invalid-password rejection, verified claims, and session refresh. Keep the temporary login private. This flow sends no email. Invitation and recovery email delivery remain pending. The built-in sender only sends to project team addresses and is limited to two emails per hour. [Supabase Auth email testing](https://supabase.com/docs/guides/auth/testing-auth-flows)
+For the password smoke test, use Dashboard Authentication ? Users to create an email-confirmed fictional account and delete it afterward. Use the publishable-key client to check API access, rejection of public and anonymous sign-in attempts, password sign-in, invalid-password rejection, verified claims, and session refresh. Keep the temporary login private. This flow sends no email. The built-in sender only sends to project team addresses and is limited to two emails per hour. [Supabase Auth email testing](https://supabase.com/docs/guides/auth/testing-auth-flows)
 
 Local Supabase remains optional. The existing CLI configuration and local volumes are retained. The Windows Docker Desktop bridge published wildcard ports despite its loopback option. Only start a local stack where every published host listener can be verified as loopback. Stop with `pnpm exec supabase stop` to retain data.
 
@@ -78,7 +78,7 @@ Local Supabase remains optional. The existing CLI configuration and local volume
 
 With hosted development configured, start the app on loopback and open `/login`. Ask the owner to create an email-confirmed fictional account in the development Dashboard. Enter its temporary password privately in the masked form. Verify wrong-password rejection, successful sign-in to `/dashboard`, redirection from `/login` while signed in, persistent access after reload, and return to `/login` after sign-out and a direct dashboard revisit. Have the owner delete the temporary account. Keep the password out of shell arguments, logs, and test artifacts.
 
-SMTP, invitation and password recovery delivery, database migrations, RLS, and manual accessibility evaluation remain outstanding.
+Invitation and recovery emails, migrations and row-level security were verified later, as the [setup guide](docs/AUTH_SETUP.md) and [Supabase notes](supabase/README.md) record. The manual accessibility review is still [open](docs/TECHNICAL_DEBT.md).
 
 ## Hosted task smoke test
 
@@ -279,4 +279,6 @@ Codex discovers the [project-local skills](.agents/skills/) when opened in this 
 - [Decisions](docs/DECISIONS.md)
 - [Invitation and password recovery setup](docs/AUTH_SETUP.md)
 - [Beta deployment preparation](docs/DEPLOYMENT.md)
+- [Private beta plan](docs/BETA_PLAN.md)
+- [Backup and recovery](docs/BACKUP.md)
 - [Technical debt](docs/TECHNICAL_DEBT.md)

@@ -379,4 +379,6 @@ The migration was applied once, and the CLI finished in 1.3 seconds. All 30 read
 - Data: the existing event kept every value and has empty series fields. Every row in the other application tables, `auth.users` and `auth.identities` was unchanged.
 - No login role was created or renewed, and no extension that schedules or sends was installed.
 
-The deployed application, still `36c733f`, then passed all 21 signed-out checks. The owner signed in to it with a new fictional test account and passed all seven steps: the dashboard and planner opened, an event was added, changed and removed, the changes survived reloads, and sign-out worked. The operator's own account was not used. Weekly events have not been used on production, because the application that offers them is not deployed yet.
+The deployed application, still `36c733f`, then passed all 21 signed-out checks. The owner signed in to it with a new fictional test account and passed all seven steps: the dashboard and planner opened, an event was added, changed and removed, the changes survived reloads, and sign-out worked. The operator's own account was not used.
+
+Later that day the owner merged the application as [PR #28](https://github.com/Samm24TT/unitools-kit/pull/28) and ran a read-only query of the migration history. It returned 10 statements, the lock limit as the first line, and the rest identical to the file here. The owner then deployed `4d2cf9b9ac65659c1c7c3a6b96e644efb7523856`, and weekly events passed on production, as the [deployment plan](../docs/DEPLOYMENT.md#2-vercel-project) records.

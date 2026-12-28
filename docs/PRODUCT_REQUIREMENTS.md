@@ -1,6 +1,6 @@
 # Product requirements
 
-AnyWeek is an English-language productivity web app for INTI university students. Its repository keeps the earlier name, `unitools-kit`. The target is a private beta with 5–10 students on December 31, 2026. The beta is free to students and the monthly operating budget is capped at RM 30. The source repository is approved for public visibility. Application registration is invite-only, and production student data is private and access-controlled.
+AnyWeek is an English-language productivity web app for INTI university students. Its repository keeps the earlier name, `unitools-kit`. The target is a private beta with 5–10 students aged 18 or over, which starts once the [remaining checks](DEPLOYMENT.md#3-before-the-first-invitation) are complete. The beta is free to students and the monthly operating budget is capped at RM 30. The source repository is approved for public visibility. Application registration is invite-only, and production student data is private and access-controlled.
 
 ## MVP acceptance criteria
 
@@ -17,6 +17,8 @@ The viewport widths below are proposed verification targets for engineering revi
 | Weekly email | A student can enable or disable report emails. The scheduler targets Monday at approximately 8 AM in the student's reporting timezone for the preceding completed period. Students who disable report emails receive none, and repeat processing does not send a second report after a confirmed delivery. |
 | Profile and deletion | A student can view and update profile settings and choose a valid IANA timezone. New profiles default to `Asia/Kuala_Lumpur`. After confirmed account deletion completes, the student cannot sign in, access owned data, or receive a scheduled report. Other accounts are unaffected. |
 | Responsive interface | At viewport widths of 360 px and 1280 px, a student can sign in, manage tasks, navigate the planner, open reports, and reach settings without page-level horizontal scrolling. Core actions are reachable by keyboard. |
+
+Three of these criteria are not met in the private beta, as the [technical debt](TECHNICAL_DEBT.md) records. Weekly emails are deferred, students cannot change their timezone in the application, and account deletion is done by an operator on request.
 
 ## Non-goals
 
