@@ -1,6 +1,8 @@
 // Loads the application's real server code, from any copy of its `src` folder.
 // Only Next.js request plumbing and sign-in are replaced: the code gets the
-// client in `globalThis.seriesTestClient` instead of one made from cookies.
+// client given to `signedInAs` instead of one made from cookies. Each call keeps
+// its own, so suites with different students can run side by side.
+import { AsyncLocalStorage } from "node:async_hooks";
 import { existsSync } from "node:fs";
 import { registerHooks } from "node:module";
 import { fileURLToPath, pathToFileURL, URL } from "node:url";
@@ -18,7 +20,7 @@ registerHooks({
       return stub("export const revalidatePath = () => {};");
     if (specifier.endsWith("supabase/server"))
       return stub(
-        "export const createServerSupabaseClient = async () => globalThis.seriesTestClient;",
+        "export const createServerSupabaseClient = async () => globalThis.seriesTestClients.getStore();",
       );
     const url = specifier.startsWith("@/")
       ? new URL(specifier.slice(2), root)
@@ -31,6 +33,10 @@ registerHooks({
     return { url: pathToFileURL(file).href, shortCircuit: true };
   },
 });
+
+const clients = (globalThis.seriesTestClients = new AsyncLocalStorage());
+/** Runs the application's code as the student of this client. */
+export const signedInAs = (client, step) => clients.run(client, step);
 
 export async function loadApplication(source) {
   const load = (path) => import(new URL(path, pathToFileURL(`${source}/`)).href);

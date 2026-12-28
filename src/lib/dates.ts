@@ -68,6 +68,10 @@ export function fullDay(date: string) {
   return `${fullWeekdays[value.getUTCDay()]}, ${value.getUTCDate()} ${fullMonths[value.getUTCMonth()]} ${date.slice(0, 4)}`;
 }
 
+/** "Monday". */
+export const weekdayName = (date: string) =>
+  fullWeekdays[new Date(dayStart(date)).getUTCDay()];
+
 /** "Today", "Tomorrow" or "Yesterday", otherwise the calendar day. */
 export function relativeDay(date: string, today: string) {
   const distance = Math.round((dayStart(date) - dayStart(today)) / dayMs);
@@ -81,6 +85,17 @@ export function relativeDay(date: string, today: string) {
 export function clockTime(instant: string | number, timeZone: string) {
   const [hour, minute] = localMinute(new Date(instant), timeZone).slice(11).split(":");
   return `${Number(hour) % 12 || 12}:${minute} ${Number(hour) < 12 ? "AM" : "PM"}`;
+}
+
+/** "Mon 25 Jan, 9:00 AM–11:00 AM", with the end date when it differs. */
+export function spanLabel({ start, end }: { start: number; end: number }, zone: string) {
+  const day = (instant: number) => {
+    const date = localDate(new Date(instant), zone);
+    // Lists cover at most half a year, so no year is needed.
+    return calendarDay(date, date);
+  };
+  const [first, last] = [day(start), day(end)];
+  return `${first}, ${clockTime(start, zone)}–${last === first ? "" : `${last}, `}${clockTime(end, zone)}`;
 }
 
 /** "Tomorrow, 11:59 PM" in the timezone. */

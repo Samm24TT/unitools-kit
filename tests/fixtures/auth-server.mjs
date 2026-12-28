@@ -116,6 +116,10 @@ const foreignEvent = {
   starts_at: "2026-12-15T01:00:00.000Z",
   ends_at: "2026-12-15T02:00:00.000Z",
   revision: 1,
+  series_id: null,
+  series_index: null,
+  series_starts_at: null,
+  series_ends_at: null,
 };
 const events = new Map([[foreignEvent.id, foreignEvent]]);
 const editable = ["kind", "title", "description", "subject_id", "starts_at", "ends_at"];
@@ -137,7 +141,71 @@ function eventProblem(row) {
     end - start <= 168 * 3600000;
   return valid ? null : "23514";
 }
-// Applies the PostgREST filters the application uses: eq, gt, gte, lt and is.null.
+const noSeries = {
+  series_id: null,
+  series_index: null,
+  series_starts_at: null,
+  series_ends_at: null,
+};
+const eventProblems = (rows) => rows.map(eventProblem).find(Boolean);
+/** The events at their expected revisions, or null if any differs. */
+const seriesMatch = (series, items) => {
+  const rows = items.map(({ id, revision }) => {
+    const row = events.get(id);
+    const matches =
+      row?.owner_id === user.id && row.series_id === series && row.revision === revision;
+    return matches ? row : null;
+  });
+  return rows.every(Boolean) ? rows : null;
+};
+/**
+ * The series functions of the database: every event or none, at most 26, and
+ * each series once. Row-level security limits them to the signed-in student.
+ */
+const seriesFunctions = {
+  create_planner_series({ new_series_id: series, occurrences }) {
+    if (!(occurrences.length >= 2 && occurrences.length <= 26))
+      return [400, { code: "22023" }];
+    const own = [...events.values()].filter((row) => row.owner_id === user.id);
+    if (own.some((row) => row.series_id === series)) return [409, { code: "23505" }];
+    const problem = eventProblems(occurrences);
+    if (problem) return [400, { code: problem }];
+    for (const [position, occurrence] of occurrences.entries()) {
+      const id = randomUUID();
+      events.set(id, {
+        ...occurrence,
+        id,
+        owner_id: user.id,
+        revision: 1,
+        series_id: series,
+        series_index: position + 1,
+        series_starts_at: occurrence.starts_at,
+        series_ends_at: occurrence.ends_at,
+      });
+    }
+    return [200, occurrences.length];
+  },
+  update_planner_series({ target_series_id: series, changes }) {
+    const rows = seriesMatch(series, changes);
+    if (!rows) return [409, { code: "PT409" }];
+    const problem = eventProblems(changes);
+    if (problem) return [400, { code: problem }];
+    for (const [position, row] of rows.entries()) {
+      const next = { ...row, ...changes[position], revision: row.revision };
+      if (Object.keys(changes[position]).some((key) => next[key] !== row[key]))
+        next.revision += 1;
+      events.set(row.id, next);
+    }
+    return [200, rows.length];
+  },
+  remove_planner_series({ target_series_id: series, targets }) {
+    const rows = seriesMatch(series, targets);
+    if (!rows) return [409, { code: "PT409" }];
+    for (const { id } of rows) events.delete(id);
+    return [200, rows.length];
+  },
+};
+// Applies the PostgREST filters the application uses: eq, in, gt, gte, lt and is.null.
 function filtered(rows, params) {
   return rows.filter((row) =>
     [...params].every(([column, filter]) => {
@@ -151,6 +219,8 @@ function filtered(rows, params) {
         ? Date.parse(actual) - Date.parse(value)
         : String(actual).localeCompare(value);
       if (operator === "eq") return String(actual) === value;
+      if (operator === "in")
+        return value.slice(1, -1).split(",").includes(String(actual));
       if (operator === "gt") return compare > 0;
       if (operator === "gte") return compare >= 0;
       if (operator === "lt") return compare < 0;
@@ -420,7 +490,13 @@ createServer(async (req, res) => {
       for (const row of [...events.values()])
         if (row.owner_id === user.id) events.delete(row.id);
       for (const given of replaced) {
-        const row = { kind: "class", description: null, subject_id: null, ...given };
+        const row = {
+          kind: "class",
+          description: null,
+          subject_id: null,
+          ...noSeries,
+          ...given,
+        };
         const problem = eventProblem(row);
         if (problem) return reply(res, 400, { code: problem });
         const id = randomUUID();
@@ -599,7 +675,7 @@ createServer(async (req, res) => {
       const problem = eventProblem(row);
       if (problem) return reply(res, 400, { code: problem });
       const id = randomUUID();
-      events.set(id, { ...row, id, owner_id: user.id, revision: 1 });
+      events.set(id, { ...row, ...noSeries, id, owner_id: user.id, revision: 1 });
       return reply(res, 201, {});
     }
     if (resource === "planner_events" && req.method === "PATCH") {
@@ -614,8 +690,11 @@ createServer(async (req, res) => {
       if (editable.some((key) => next[key] !== row[key]))
         next.revision = row.revision + 1;
       events.set(row.id, next);
-      return reply(res, 200, [{ id: row.id }]);
+      return reply(res, 200, [next]);
     }
+    const seriesFunction = seriesFunctions[resource.replace("rpc/", "")];
+    if (seriesFunction && req.method === "POST")
+      return reply(res, ...seriesFunction(body));
     if (resource === "rpc/get_my_report")
       return reply(res, ...getMyReport(body.period_at));
     if (resource === "rpc/list_my_reports") return reply(res, ...listMyReports(body));

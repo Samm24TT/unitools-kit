@@ -286,6 +286,10 @@ describe("week placement", () => {
     starts_at: start,
     ends_at: end,
     revision: 1,
+    series_id: null,
+    series_index: null,
+    series_starts_at: null,
+    series_ends_at: null,
   });
   const deadline = (
     id: string,

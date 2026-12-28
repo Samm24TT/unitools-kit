@@ -67,6 +67,7 @@ export default defineConfig({
         "auth-configured.spec.ts",
         "planner.spec.ts",
         "schedule.spec.ts",
+        "weekly-events.spec.ts",
         "reports.spec.ts",
         "settings.spec.ts",
         "unsubscribe.spec.ts",

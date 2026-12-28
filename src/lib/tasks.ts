@@ -10,18 +10,24 @@ export const statusLabels = {
 export const priorityLabels = ["", "Low", "Medium", "High"];
 export const uuidPattern = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
+// Creating a formatter is slow, and a weekly series needs hundreds of them.
+const minuteFormats = new Map<string, Intl.DateTimeFormat>();
+
 export function localMinute(instant: Date, timeZone: string) {
-  return new Intl.DateTimeFormat("sv-SE", {
-    timeZone,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    hourCycle: "h23",
-  })
-    .format(instant)
-    .replace(" ", "T");
+  let format = minuteFormats.get(timeZone);
+  if (!format) {
+    format = new Intl.DateTimeFormat("sv-SE", {
+      timeZone,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      hourCycle: "h23",
+    });
+    minuteFormats.set(timeZone, format);
+  }
+  return format.format(instant).replace(" ", "T");
 }
 
 export function deadlineInstant(value: string, timezone: string) {

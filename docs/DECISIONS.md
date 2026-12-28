@@ -406,16 +406,26 @@ M7A-01 decisions:
 
 ### M7A-02 weekly repeating events
 
-The owner approved the database design on December 26, 2026 and, after a local prototype, a database-only pull request on December 27. The interface follows in a separate pull request, so the rules below for editing and overlaps are approved but not built yet.
+The owner approved the database design on December 26, 2026 and, after a local prototype, a database-only pull request on December 27. The interface follows in a separate pull request, whose specification the owner approved the same day.
 
-- A series has an end date and at most 26 occurrences. The functions and the table enforce the limit now; the form and the server action will too. Each occurrence is one row. Extending a series is deferred.
+- A series has an end date and at most 26 occurrences. The form, the server action, the functions and the table all enforce the limit. Each occurrence is one row. Extending a series is deferred.
 - An event moved on its own keeps its time when the rest of the series changes. The database computes this from a stored regular slot instead of a flag that a writer sets, because the released application knows nothing about series and would leave a flag wrong.
 - "This and later ones" gives every selected event the new weekday, start and length in its own local week. Moving a regular event by whole weeks moves the later ones by as many weeks, as for a semester break.
 - When the edit starts from an event that was itself moved, that event takes exactly the entered time, and later events stay in their own weeks, so an unusual date never drags them along. If its time was not changed, only the changed fields other than the time apply to later events. An option to use its time for later events was left out.
 - Overlaps are shown before saving, with "Save anyway", for single events as well. The check compares the final times with the student's other events and with each other, leaves out the stored times of the events being saved, and reports only overlaps that the save creates.
 - A series that was completely removed can be created again by a repeated request. This is accepted as temporary [technical debt](TECHNICAL_DEBT.md).
 - Creation goes through a function too, because the unique index alone would let a repeated request fill the places of removed events. It also fails if any event was silently not saved.
-- The application pull request must not be deployed before production has the migration, which needs its own approval and a fresh backup.
+- Production gets the migration before the application pull request is merged, so that `main` can be deployed at any time. The migration needs its own approval, a fresh backup and a passed restore test. Without it the planner and today's schedule cannot be read. All of this was done on December 28, 2026, and the application deployed then passed its checks on the new schema; see the [production record](../supabase/README.md#m7a-02-production-migration).
+
+Interface decisions:
+
+- The choice between "Only this event", the default, and "This and later ones in the series" sits in the form above Save. There is no "all events": students open the first event and choose the later ones. Turning an existing event into a series, other patterns and resetting a moved event are deferred.
+- "Later" follows the original order, never the date. An event moved to another week keeps its place, so it can be affected although it now happens before the opened event, and an earlier one is left out although it now happens after it. The form and the removal dialog name those events.
+- Later events receive only the fields the student changed.
+- Counts and dates come from the events that exist now, never from the original number. The interface therefore never says "3 of 14". Nothing is renumbered or filled in after a removal, and an event that is the only one left looks like any other.
+- "Save anyway" confirms the complete set of overlaps and every time being saved, also the overlaps folded away after the first five. If either differs when the server checks again, nothing is saved and the student sees the new list.
+- When a stored event is newer than the one shown, nothing is saved. Fields the student changed keep their text, the others take the newer value, and each says what happened. The form keeps the version it was opened with until then, so a second press can never overwrite a change the student has not seen. Date and times count as one field.
+- The same submission of a series is saved once. The form gives a series a new identifier after any change, so a repeat is always the same series.
 
 ## Proposed engineering decisions
 

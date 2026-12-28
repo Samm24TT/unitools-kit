@@ -19,6 +19,7 @@ The product owner chose these on December 20, 2026. A row stays unverified until
 
 - [x] The owner created the production project, `anyweek-prod`, in Singapore. `unitools-kit-dev`, its test data and account R are unchanged.
 - [x] With approval, the four migrations were applied in order and the catalog was confirmed. See the [production record](../supabase/README.md#m6-02-production-database-migration).
+- [x] With separate approval, the M7A-02 migration for weekly events was applied on December 28, 2026, after a new backup passed its restore test. See the [M7A-02 record](../supabase/README.md#m7a-02-production-migration).
 - [x] Follow the [authentication setup](AUTH_SETUP.md) in its order: settings, SMTP, then templates. Check every setting in its table against the project. The owner configured all three on December 20, 2026. A read-only comparison that day matched the settings table, including both password-update settings, the Site URL and the single redirect URL.
 
 Do not push `supabase/config.jsonc`: it holds local defaults that are weaker than the hosted settings need to be.
@@ -48,6 +49,7 @@ On December 24, 2026, the owner worked through the hosted settings and deployed 
 - The Node.js project setting was changed from 26.x to 22.x, which matches `package.json`.
 - Model training is off.
 - The only production variables are the two Supabase ones, for **Production** only. No shared variables exist. `ENABLE_UI_PREVIEW` and `WEEKLY_EMAIL_DELIVERY` are unset, so the preview and weekly emails are off.
+- The next deployment of `main` with weekly events needs the M7A-02 migration, which production has had since December 28, 2026. It changes no variables. If it fails, roll back to the version deployed now, which works with the migration, and leave the migration in place.
 - The deployed commit is `36c733f6a9f636916b909c5841567aebad116595`, after its CI passed. It replaced `09f22015059ed678368d96cdb4b29ac7c28899aa`, the version to roll back to: no migration or variable name changed between them.
 - All 21 signed-out checks passed on the live site: public pages, sign-in redirects, unavailable previews, the current draft privacy notice and enforced HTTPS. The owner's signed-in checks with the fictional test account passed too: every page, adding and removing a task and an event, weekly emails unavailable, and sign-out.
 

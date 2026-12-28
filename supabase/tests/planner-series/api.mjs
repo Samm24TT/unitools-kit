@@ -2,15 +2,14 @@
 // the migration, the three functions, and direct calls that try to go further.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { createHmac, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
-import { Buffer } from "node:buffer";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as pause } from "node:timers/promises";
 import { fileURLToPath, URL } from "node:url";
-import { createClient } from "@supabase/supabase-js";
-import { loadApplication } from "./app-loader.mjs";
+import { loadApplication, signedInAs } from "./app-loader.mjs";
+import { localClients } from "./clients.mjs";
 import { change, occurrences, target } from "./database.mjs";
 import { rollbackSql, seriesSql, startApi } from "./docker.mjs";
 import { plannerState } from "./migration.mjs";
@@ -45,30 +44,8 @@ export async function api(db, results) {
   const { origin, secret } = await startApi(db);
   const folder = mkdtempSync(join(tmpdir(), "unitools-series-app-"));
   try {
-    const encode = (value) => Buffer.from(JSON.stringify(value)).toString("base64url");
-    const token = (sub, role, lifetime = 3600) => {
-      const exp = Math.floor(Date.now() / 1000) + lifetime;
-      const text = `${encode({ alg: "HS256", typ: "JWT" })}.${encode({ sub, role, exp })}`;
-      return `${text}.${createHmac("sha256", secret).update(text).digest("base64url")}`;
-    };
     let requests = 0;
-    /** The application's own client library, signed in as one student. */
-    const signedIn = (sub) => {
-      const client = createClient(origin, "sb_publishable_fictional_local_key", {
-        accessToken: async () => token(sub, "authenticated"),
-        global: {
-          fetch: (url, options) => {
-            requests++;
-            return fetch(String(url).replace("/rest/v1", ""), options);
-          },
-        },
-      });
-      // The application also asks its client who is signed in.
-      const auth = {
-        getClaims: async () => ({ data: { claims: { sub } }, error: null }),
-      };
-      return Object.defineProperty(client, "auth", { value: auth });
-    };
+    const { token, signedIn } = localClients({ origin, secret }, () => requests++);
     /** One plain HTTP request, as anyone can send it. */
     const send = async (
       method,
@@ -103,14 +80,13 @@ export async function api(db, results) {
       ends_at: "2027-01-04T11:00",
     };
     const submit = async (app, values) => {
-      globalThis.seriesTestClient = clientA;
       const form = new FormData();
       for (const [key, value] of Object.entries(values)) form.set(key, String(value));
-      return app.mutatePlannerEvent({}, form);
+      return signedInAs(clientA, () => app.mutatePlannerEvent({}, form));
     };
     const week = async (app, date) => {
-      globalThis.seriesTestClient = clientA;
-      return (await app.loadPlannerData(date)).events;
+      const data = await signedInAs(clientA, () => app.loadPlannerData(date));
+      return data.events;
     };
     const apps = await loadReleases(folder);
 
@@ -132,10 +108,11 @@ export async function api(db, results) {
           assert.match((await submit(app, edit)).message, stale);
           const missing = { operation: "create", ...fields, subject_id: randomUUID() };
           assert.match((await submit(app, missing)).message, /subject is unavailable/);
-          assert.ok((await app.loadSubjectEventCounts())[subject] >= 1);
+          const counts = await signedInAs(clientA, () => app.loadSubjectEventCounts());
+          assert.ok(counts[subject] >= 1);
           if (app.loadTodayEvents) {
-            const { events } = await app.loadTodayEvents(
-              new Date("2027-01-05T02:00:00Z"),
+            const { events } = await signedInAs(clientA, () =>
+              app.loadTodayEvents(new Date("2027-01-05T02:00:00Z")),
             );
             assert.ok(events.some(({ event }) => event.title === title));
           }
@@ -391,7 +368,6 @@ export async function api(db, results) {
     await releasesWork("after applying it again");
     await db.drop(a, b);
   } finally {
-    delete globalThis.seriesTestClient;
     rmSync(folder, { recursive: true, force: true });
   }
 }

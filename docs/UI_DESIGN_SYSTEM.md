@@ -78,9 +78,11 @@ The landing page is one column of sections without gradients or illustrations. B
 
 The event form asks for one date and two times, side by side from 640 px and stacked below that so that AM and PM are never cut off.
 
+"Repeat weekly" opens a last date and says how many events it makes. The [form](../src/features/planner/event-form.tsx) keeps its values whatever the server answers. Warnings about overlaps and conflicts use a `Notice` with the warning tone, which takes focus so that a second press of Enter confirms nothing. Buttons that change several events name the number, such as "Save 9 events". A repeating entry adds one line, "Weekly" or "Weekly, moved", with an icon.
+
 Planner entries share one style on the landing page and in the application. Class uses the `--class-bg` tint with the brand edge, study the info colors, and deadlines a dashed control boundary. Color always repeats a text label. The [day strip](../src/features/planner/day-strip.tsx) picks one day below 768 px.
 
-[`ActivityChart`](../src/components/charts/activity-chart.tsx) hides its drawing from assistive technology, so give the same figures as text. Use [`ConfirmDialog`](../src/components/ui/confirm-dialog.tsx) before removing anything and [`useStatusToast`](../src/components/ui/status-toast.tsx) for the result. Settings shows Light, Dark and System as a radio group; menus keep the compact selector.
+[`ActivityChart`](../src/components/charts/activity-chart.tsx) hides its drawing from assistive technology, so give the same figures as text. Use [`ConfirmDialog`](../src/components/ui/confirm-dialog.tsx) before removing anything; focus starts on Cancel, also below other choices. Use [`useStatusToast`](../src/components/ui/status-toast.tsx) for the result. Settings shows Light, Dark and System as a radio group; menus keep the compact selector.
 
 ## Preview and accessibility
 

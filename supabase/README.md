@@ -235,7 +235,7 @@ Each hosted step needs owner authorization. Real sending also needs a privacy no
 
 ### M7A-02 planner series database
 
-`migrations/20261227100000_planner_series.sql` adds weekly repeating events to `public.planner_events`. It is **not applied to any hosted project**. Each occurrence is an ordinary event with its own row, so every existing read, edit and removal keeps working. Existing rows keep every value and get empty series fields.
+`migrations/20261227100000_planner_series.sql` adds weekly repeating events to `public.planner_events`. It was [applied to production](#m7a-02-production-migration) on December 28, 2026, but not to `unitools-kit-dev`. Each occurrence is an ordinary event with its own row, so every existing read, edit and removal keeps working. Existing rows keep every value and get empty series fields.
 
 | Column | Meaning |
 | --- | --- |
@@ -302,15 +302,16 @@ It takes two to three minutes. Name suites to run only those:
 | `migration` | A failure after every statement, a lock timeout, existing rows, rollback, and `supabase db push` with a failing and a working migration |
 | `catalog` | The backup catalog's definitions after a dump and restore, for different readers, and after seven kinds of change |
 | `api` | A real PostgREST with the planner code of the production release and of M7A-01, before and after the migration, after a rollback and after applying it again, plus direct calls |
+| `app` | The planner code of this working tree on a real PostgREST: weekly events, later ones, conflicts, overlap warnings, isolation, repeated and simultaneous submissions, and the number of requests |
 | `broken` | Fifteen versions of the migration with one rule broken each. The suites must notice every one |
 
 The `api` suite reads both releases from Git history, so it needs a full clone.
 
 #### Applying and rolling back
 
-`database.types.ts` was generated from a disposable local database, because no hosted project has the migration. The generator reproduced the committed types from the four earlier migrations first, apart from the block naming the hosted PostgREST version, which is kept. The types are therefore ahead of production: **application code must not use the series columns or functions in a deployment until production has the migration.** The current application does not use them.
+`database.types.ts` was generated from a disposable local database, because no hosted project had the migration then. The generator reproduced the committed types from the four earlier migrations first, apart from the block naming the hosted PostgREST version, which is kept. **This application needs the migration**: without it the planner and today's schedule cannot be read. Production has it, and `unitools-kit-dev` does not.
 
-Before a production apply, make a backup and pass its restore test. The generated column rewrites `planner_events` under a short exclusive lock. `tests/planner-series/rollback.sql` undoes the migration and keeps every event, but not which events belonged together. Nothing applies that file; an approved rollback would become a new forward migration.
+The generated column rewrites `planner_events` under a short exclusive lock. `tests/planner-series/rollback.sql` undoes the migration and keeps every event, but not which events belonged together. Nothing applies that file; an approved rollback would become a new forward migration.
 
 ### M2-04C hosted review and apply
 
@@ -355,4 +356,27 @@ Read-only checks afterward confirmed:
 
 These checks read the catalog. Isolation between two signed-in accounts has not been tested on production, and production was not compared with the development database. `unitools-kit-dev`, retained account R, the CLI's development link and the local environment file were not touched.
 
-`migration list` and `db push`, including its dry run, create a short-lived login role named `cli_login_postgres` on the target. It is not a superuser, but it is a member of `postgres`, and its login expires after about five minutes. Expect it in the catalog after any such command.
+`migration list` and `db push`, including its dry run, create a short-lived login role named `cli_login_postgres` on the target. It is not a superuser, but it is a member of `postgres`, and its login expires after about five minutes. Expect it in the catalog after any such command. The M7A-02 apply below used the database password instead, which creates no such role.
+
+### M7A-02 production migration
+
+On December 28, 2026, the owner approved the read-only preparation and then, separately, applying exactly `20261227100000_planner_series.sql` to `anyweek-prod` from `main` at `98a1360c700815bf98ba80beedbea0c839cd297e`. The SHA-256 of its committed text is `f63e19ba0c35902d50593971d55c51833cf8860d1ffe9b88751881ce2db5ef7e`.
+
+Before the apply, a new encrypted backup passed its 16 coverage checks and every check of the isolated restore test, and a copy downloaded from Google Drive matched it. The apply was rehearsed on disposable local databases, including wrong results, a held lock and the rollback. Production then matched the rehearsed starting point in all 19 read-only checks, and the dry run listed only this migration.
+
+The CLI sets no lock limit: behind an open transaction, `supabase db push` would wait without end, and planner requests would queue behind it. Production's connection ignored a limit set through `PGOPTIONS`. The applied copy therefore had one extra first line, inside the migration's own transaction, so a blocked apply would stop and write nothing:
+
+```sql
+set local lock_timeout = '5s';
+```
+
+Production's migration history stores that line, so its record has one statement more than the file. The file in this repository is unchanged. Use the same limit for any later migration that locks a table in use.
+
+The migration was applied once, and the CLI finished in 1.3 seconds. All 30 read-only checks passed afterward:
+
+- Schema: history lists the four earlier migrations and this one. The new columns, constraints, index and functions match the rehearsal, and nothing else changed.
+- Permissions: row-level security is on for every public table, `anon` still has no table access, and only `authenticated` may call the three series functions.
+- Data: the existing event kept every value and has empty series fields. Every row in the other application tables, `auth.users` and `auth.identities` was unchanged.
+- No login role was created or renewed, and no extension that schedules or sends was installed.
+
+The deployed application, still `36c733f`, then passed all 21 signed-out checks. The owner signed in to it with a new fictional test account and passed all seven steps: the dashboard and planner opened, an event was added, changed and removed, the changes survived reloads, and sign-out worked. The operator's own account was not used. Weekly events have not been used on production, because the application that offers them is not deployed yet.

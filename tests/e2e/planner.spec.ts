@@ -45,13 +45,24 @@ async function fillEvent(
 
 async function addEvent(
   page: Page,
-  values: { title: string; kind: string; start: string; end: string },
+  values: {
+    title: string;
+    kind: string;
+    start: string;
+    end: string;
+    /** The warning this event is expected to cause. */
+    overlaps?: string;
+  },
 ) {
   await page.getByRole("button", { name: "Add event" }).click();
   const dialog = page.getByRole("dialog", { name: "Add event" });
   const form = dialog.getByRole("form", { name: "Add event" });
   await fillEvent(form, values);
   await form.getByRole("button", { name: "Add event" }).click();
+  if (values.overlaps) {
+    await expect(form.getByRole("group", { name: values.overlaps })).toBeFocused();
+    await form.getByRole("button", { name: "Save anyway" }).click();
+  }
   await expect(form.getByRole("status")).toHaveText("Event saved.");
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
@@ -62,13 +73,20 @@ async function openEdit(page: Page, title: string) {
   return page.getByRole("dialog", { name: "Edit event" });
 }
 
+async function confirmRemoval(page: Page, title: string) {
+  // Its name follows the event's title, which a conflict can update.
+  const confirm = page.getByRole("alertdialog");
+  await expect(confirm).toHaveAccessibleName(`Remove ${title}?`);
+  await expect(confirm.getByRole("button", { name: "Cancel" })).toBeFocused();
+  await confirm.getByRole("button", { name: "Confirm removal" }).click();
+  return confirm;
+}
+
 async function removeEvent(page: Page, title: string) {
   const dialog = await openEdit(page, title);
   await dialog.getByRole("button", { name: "Remove event" }).click();
-  await dialog.getByRole("button", { name: "Confirm removal" }).click();
-  await expect(dialog.getByRole("status")).toHaveText(
-    "This event was removed or is no longer in this week.",
-  );
+  await confirmRemoval(page, title);
+  await expect(dialog.getByRole("status")).toHaveText("Event removed.");
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
   await expect(page.getByRole("heading", { name: title, exact: true })).toHaveCount(0);
@@ -116,6 +134,7 @@ test("planner manages events, deadlines and week navigation", async ({ page }) =
     kind: "Study",
     start: "2026-12-14T10:00",
     end: "2026-12-14T12:00",
+    overlaps: "1 overlap",
   });
   await addEvent(page, {
     title: "Fictional field trip",
@@ -260,9 +279,9 @@ test("stale planner edits and removals never overwrite newer changes", async ({
   ).toBeVisible();
 
   await staleEdit.getByRole("button", { name: "Remove event" }).click();
-  await staleEdit.getByRole("button", { name: "Confirm removal" }).click();
-  await expect(staleEdit.getByRole("alert").last()).toHaveText(
-    "This event changed or is unavailable. The planner has been refreshed.",
+  const staleRemoval = await confirmRemoval(other, "Fictional shared session");
+  await expect(staleRemoval.getByRole("alert")).toHaveText(
+    "Nothing was removed, because this changed somewhere else. Check it and confirm again.",
   );
   await other.reload();
   await expect(
@@ -284,8 +303,17 @@ test("stale planner edits and removals never overwrite newer changes", async ({
   });
   await fillEvent(staleForm, { title: "Fictional stale overwrite" });
   await staleForm.getByRole("button", { name: "Save changes" }).click();
-  await expect(staleForm.getByRole("alert")).toHaveText(
-    "This event changed or is unavailable. The planner has been refreshed.",
+  // Nothing is saved, and the student's title and the newer time are both there.
+  const conflict = staleAgain.getByRole("group", { name: "Nothing was saved" });
+  await expect(conflict).toBeFocused();
+  await expect(conflict).toContainText("What you entered is still here.");
+  await expect(staleForm.getByLabel("Title")).toHaveValue("Fictional stale overwrite");
+  await expect(staleForm.getByLabel("Title")).toHaveAccessibleDescription(
+    "Your change, not saved yet.",
+  );
+  await expect(staleForm.getByLabel("Ends", { exact: true })).toHaveValue("16:00");
+  await expect(staleForm.getByLabel("Date")).toHaveAccessibleDescription(
+    "Changed somewhere else. It was Fri 18 Dec, 2:00 PM–3:00 PM.",
   );
   await other.close();
   await page.reload();
@@ -311,23 +339,28 @@ test("planner operations reject another account's event and subject", async ({
 
   const dialog = await openEdit(page, "Fictional own event");
   const form = dialog.getByRole("form", { name: "Edit Fictional own event" });
+  await fillEvent(form, { title: "Fictional takeover" });
   await form.locator("input[name=id]").evaluate((input, id) => {
     (input as HTMLInputElement).value = id;
   }, foreignEvent);
-  await fillEvent(form, { title: "Fictional takeover" });
   await form.getByRole("button", { name: "Save changes" }).click();
-  await expect(form.getByRole("alert")).toHaveText(
-    "This event changed or is unavailable. The planner has been refreshed.",
-  );
+  const unavailable = dialog.getByRole("group", { name: "Nothing was saved" });
+  await expect(unavailable).toContainText("This event is no longer available.");
+  await expect(form.getByLabel("Title")).toHaveValue("Fictional takeover");
+  await expect(form.getByRole("button", { name: "Save changes" })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await openEdit(page, "Fictional own event");
   await dialog.getByRole("button", { name: "Remove event" }).click();
-  const confirm = dialog.getByRole("form", {
+  const confirm = page.getByRole("form", {
     name: "Confirm removal of Fictional own event",
   });
   await confirm.locator("input[name=id]").evaluate((input, id) => {
     (input as HTMLInputElement).value = id;
   }, foreignEvent);
   await confirm.getByRole("button", { name: "Confirm removal" }).click();
-  await expect(dialog.getByRole("alert").filter({ hasText: "changed" })).toHaveCount(2);
+  await expect(dialog.getByRole("group", { name: "Nothing was removed" })).toContainText(
+    "This event is no longer available.",
+  );
   await page.keyboard.press("Escape");
 
   await page.getByRole("button", { name: "Add event" }).click();

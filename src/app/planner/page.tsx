@@ -36,6 +36,7 @@ async function PlannerData({ week }: { week: string | undefined }) {
       next={next <= lastWeek ? next : null}
       today={localDate(new Date(), data.timezone)}
       days={placeWeek(data.days, data.events, data.deadlines)}
+      series={data.series}
       subjects={data.subjects}
     />
   );

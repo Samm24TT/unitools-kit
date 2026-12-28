@@ -14,7 +14,7 @@ Removing a subject detaches its tasks in the same transaction. Removing a task c
 
 ## M7A-02 planner series
 
-A weekly repeating event is stored as up to 26 ordinary events that share a `series_id`. Each keeps its place in the series and its regular slot, and the database computes whether it was moved away from that slot. There is no separate series record: a series exists while any of its events does. The [Supabase notes](../supabase/README.md#m7a-02-planner-series-database) state which rules the database guarantees and which belong to the application. The migration is not applied to a hosted project yet.
+A weekly repeating event is stored as up to 26 ordinary events that share a `series_id`. Each keeps its place in the series and its regular slot, and the database computes whether it was moved away from that slot. There is no separate series record: a series exists while any of its events does. The [Supabase notes](../supabase/README.md#m7a-02-planner-series-database) state which rules the database guarantees and which belong to the [application](../src/lib/planner-series.ts). Production has had the migration since December 28, 2026.
 
 ## M4-01B weekly reports
 
