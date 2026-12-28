@@ -55,11 +55,11 @@ The Confirm sign up, Magic link and Change email templates are unused: the appli
 
 ## 3. SMTP (needed before inviting anyone)
 
-Supabase's built-in sender only reaches project team addresses and is limited to a few emails per hour, so students need a custom sender. The owner chose the dedicated Gmail account, which costs nothing and needs no domain. **Unverified:** the account, its app password and delivery to INTI addresses have not been tested.
+Supabase's built-in sender only reaches project team addresses and is limited to a few emails per hour, so students need a custom sender. The owner chose the dedicated Gmail account, which costs nothing and needs no domain. Sending through it, including to an INTI address, was verified by December 21, 2026.
 
 1. On the dedicated Google account, turn on 2-Step Verification and create an app password. Google advises against app passwords where an alternative exists, so use this account for AnyWeek only.
 2. Dashboard, Authentication, Emails, SMTP Settings, turn on Enable custom SMTP: host `smtp.gmail.com`, port `465`, username and sender address the Gmail address, sender name `AnyWeek`, password the app password. The owner types it; it is never shared or committed. Changing the Google password revokes it.
-3. Under Rate Limits, keep 30 emails per hour. A personal Gmail account may send 500 a day.
+3. Under Rate Limits, keep 30 emails per hour. Leave the other limits at [Supabase's defaults](https://supabase.com/docs/guides/auth/rate-limits): 30 sign-ups and sign-ins, 150 token refreshes and 30 token verifications, each per 5 minutes. The values on `anyweek-prod` are [still to be checked](DEPLOYMENT.md#3-before-the-first-invitation). A personal Gmail account may send 500 a day.
 
 If Gmail delivery fails the checklist, stop and tell the owner. Other providers need a purchased domain: Resend delivers only to its own account's address without one, and Brevo and SMTP2GO do not send as a Gmail address. A verified domain is also still required before weekly report emails.
 
@@ -86,4 +86,4 @@ Status on December 21, 2026, for `anyweek-prod`: items marked deferred were post
 - [ ] (Deferred) Request a reset for an invited address that has not accepted yet, and note which email arrives. If it is the Confirm sign up template, ask the owner whether to support that link type.
 - [ ] (Deferred) Open a reset link while signed in as another account and save a password: the confirmation names the link's account, and the other account's password is unchanged.
 - [x] Hosting and Supabase logs hold no `token_hash`, password or full link.
-- [ ] Delete the fictional account afterwards. Account R and its retained data are unchanged.
+- [x] Delete the fictional account afterwards. The owner deleted the test accounts on December 26 and after the December 28, 2026 deployment checks. Account R was deleted on December 21, after its own check.

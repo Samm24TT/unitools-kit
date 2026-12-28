@@ -35,11 +35,11 @@ Keep Next.js on a release that fixes every published advisory for the installed 
 
 - Validate inputs server-side, including identifiers, string lengths, priority values, IANA timezones, and date ranges. Use database constraints for invariants. Zod is proposed for input validation.
 - Keep privileged Supabase credentials, provider API keys, and scheduler secrets in server-only environment configuration. Keep environment files out of Git and use placeholders in tracked examples. Redact tokens, passwords, and sensitive account details from logs.
-- Apply rate limits to authentication and password recovery using Supabase controls where appropriate. Protect sensitive application endpoints, including deletion and the scheduler trigger, with authentication and suitable rate limits. Review quotas and retry behavior before beta. Keep authentication errors from revealing whether an account exists.
+- Apply rate limits to authentication and password recovery using Supabase controls where appropriate. Protect sensitive application endpoints, including deletion and the scheduler trigger, with authentication and suitable rate limits. Review quotas and retry behavior before beta. Supabase counts sign-in limits per IP address, and all students [share the application's servers' limits](TECHNICAL_DEBT.md). Keep authentication errors from revealing whether an account exists.
 
 ## Beta privacy commitments
 
-The [privacy notice](../src/app/privacy/page.tsx) is public and describes the data the application stores, its processors and deletion on request. During the beta, act on a deletion or copy request only when it comes from the account's own email address and is confirmed by a reply from it. Never act on a request received another way. The landing page's sample week must stay isolated from real data and from the server-gated preview.
+The [privacy notice](../src/app/privacy/page.tsx) is public and describes the data the application stores, its processors and deletion on request. Only students aged 18 or over may join. Before inviting anyone, keep their own written confirmation of age and their separate consent, and never ask for a date of birth, an identity card or a student card. Use the database only to fix a problem or answer a student's request, as the notice says, and never to measure how students use AnyWeek. During the beta, act on a deletion or copy request only when it comes from the account's own email address and is confirmed by a reply from it. Never act on a request received another way. The landing page's sample week must stay isolated from real data and from the server-gated preview.
 
 ## Account deletion
 

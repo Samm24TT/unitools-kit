@@ -1,6 +1,6 @@
 # Backup and recovery
 
-`anyweek-prod` runs on Supabase Free, which keeps no backups and offers no point-in-time recovery. The owner decided on December 21, 2026 how AnyWeek backs itself up. On December 24, 2026 the owner replaced the offline USB drive with Google Drive for the second copy. The scripts in [`ops/backup`](../ops/backup) do the work. They were tested end to end on fictional data, and on December 24, 2026 a production backup passed all 16 of its checks and all 54 checks of the isolated restore test.
+`anyweek-prod` runs on Supabase Free, which keeps no backups and offers no point-in-time recovery. The owner decided on December 21, 2026 how AnyWeek backs itself up. On December 24, 2026 the owner replaced the offline USB drive with Google Drive for the second copy. The scripts in [`ops/backup`](../ops/backup) do the work. They were tested end to end on fictional data, and on December 24, 2026 a production backup passed all 16 of its checks and all 54 checks of the isolated restore test. A second one passed both on December 28, before the M7A-02 migration. No backup has been made since that migration, so the next one is the first with the weekly event tables and needs its own restore test.
 
 ## Policy
 
@@ -62,7 +62,7 @@ For each backup:
    (Get-FileHash "<downloaded .gpg file>").Hash -eq (Get-FileHash "<original .gpg file>").Hash
    ```
 
-4. Delete the downloaded files. The copy counts as verified only after step 3 printed `True`.
+4. Delete the downloaded files permanently (Shift+Delete), also from Downloads if they were there first. An ordinary delete keeps them in the Recycle Bin, where nothing removes them after 28 days. The copy counts as verified only after step 3 printed `True`.
 
 Keep earlier backups until the new one passed its restore test and its Google Drive copy is verified.
 
@@ -72,7 +72,7 @@ At each weekly backup, delete every backup that is 28 days old or will be before
 
 1. On the laptop, delete its folder permanently (Shift+Delete), so that it does not stay in the Recycle Bin.
 2. In Google Drive, delete both files, then open Trash and choose **Delete forever** for them. Otherwise [Drive keeps them in Trash for another 30 days](https://support.google.com/drive/answer/2375102), past the 28-day limit.
-3. Check that neither the laptop, the Drive folder nor Drive's Trash still holds them.
+3. Check that neither the laptop, its Recycle Bin, the Drive folder nor Drive's Trash still holds them.
 
 After a permanent deletion nobody can restore the file from Drive, but Google's systems clear it later: [generally within about two months, and within up to six months from its backups](https://policies.google.com/technologies/retention). It stays encrypted there. The privacy notice says so.
 

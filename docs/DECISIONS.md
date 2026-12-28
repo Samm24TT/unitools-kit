@@ -3,7 +3,7 @@
 ## Approved product decisions
 
 - The product name is AnyWeek, approved by the product owner on December 19, 2026. UniTools Kit was the temporary name. The GitHub repository stays public and named `Samm24TT/unitools-kit`.
-- The English-language private beta targets 5–10 INTI university students on December 31, 2026. The app is free initially, with possible future monetization and a maximum operating budget of RM 30 per month.
+- The English-language private beta targets 5–10 INTI university students aged 18 or over. It starts once M6 closes; the earlier date, December 31, 2026, no longer applies. The app is free initially, with possible future monetization and a maximum operating budget of RM 30 per month.
 - Registration is invite-only with invitations managed manually through Supabase. Authentication uses email and password.
 - The approved MVP includes the dashboard, tasks, subjects, weekly calendar, historical in-app reports, automated email reports, and account and timezone settings, including account deletion. The interface is mobile-first.
 - Weekly email is user-controlled and targets Monday at approximately 8 AM in the user's timezone. New profiles default to `Asia/Kuala_Lumpur`. Report intervals run from Monday 00:00 inclusive to the following Monday 00:00 exclusive in the user's timezone.
@@ -387,9 +387,26 @@ Between December 24 and 26, 2026, the owner completed these checks:
 This is not an approval to launch. These requirements stay open, and no student may be invited until they are complete:
 
 - The qualified privacy review, including the [retention questions](SECURITY.md#retention-questions-for-the-privacy-review), and the privacy effective date.
-- Confirmation of the contact mailbox, the host and the email provider.
+- Confirmation of the contact mailbox. The host and email provider have since passed their documented checks.
+- A look at the sign-in limits on production, which was added on December 29, 2026, because M6 covers rate limits and no check of them is recorded.
 - Confirmation that the Google account for backups meets the [runbook's requirements](BACKUP.md#copying-a-backup-to-google-drive).
 - The owner's approval to go live.
+
+The [deployment plan](DEPLOYMENT.md#3-before-the-first-invitation) holds the current list.
+
+### Private beta privacy decisions
+
+On December 26, 2026, the product owner decided:
+
+- The beta is for students aged 18 or over, by invitation only. Each student confirms their age in writing before being invited. AnyWeek never asks for a date of birth, an identity card or a student card.
+- The privacy notice is reviewed by a qualified person in English and Bahasa Malaysia, and both versions go on the same page. The review does not assume that a free or small service is exempt from Malaysian data protection law.
+- The launch waits for that review. The notice takes effect on the day its final version is deployed.
+- Requests for a copy or a correction are answered within 21 days, subject to exceptions in law. Accounts are deleted within 7 days, as before.
+- Age and consent emails are kept while the account exists, subject to the review.
+- The notice names "Samuel, Operator of AnyWeek" until the review settles whether a full legal name is needed. A phone number is published only if it is required, and then a dedicated one.
+- Duplicate subject names and simultaneous text edits are deferred to M7. M7A did not include them, so they are reviewed in M7B.
+
+The public notice does not contain these changes yet. The final M6 pull request adds them after the review.
 
 ## M7A timetable improvements
 
@@ -438,6 +455,6 @@ M2 engineering review will choose how to persist reliable task lifecycle informa
 
 ## Unresolved infrastructure questions
 
-- The beta services are chosen and planned at RM 0 per month. Hobby is limited to personal or non-commercial use, so any future charge needs a different plan and a new check against the RM 30 monthly cap.
+- The beta services run on free plans, at RM 0 per month. Hobby is limited to personal or non-commercial use, so any future charge needs a different plan and a new check against the RM 30 monthly cap.
 - Select an authenticated scheduler with enough frequency for delivery near 8 AM across user timezones. Verify retry handling and operational limits.
-- Verify Gmail delivery of invitations and password recovery on the production project. Verify report provider requirements for sender verification, quotas, and delivery reconciliation.
+- Gmail delivery of invitations and password recovery was verified on production by December 21, 2026. Before weekly emails, verify report provider requirements for sender verification, quotas, and delivery reconciliation.

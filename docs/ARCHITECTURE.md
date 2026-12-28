@@ -39,4 +39,4 @@ Check current email preferences and account status before sending. Track deliver
 
 ## Deployment
 
-Use a public GitHub repository for source control and pnpm for dependency management. Keep production student data and privileged configuration private. The Verify workflow runs continuous integration on GitHub Actions. Vercel is the preferred hosting candidate, subject to commercial-use eligibility and verification that hosting, scheduling, Supabase, and email fit within RM 30 per month. Evaluate scheduling support and secret configuration before selecting a hosting plan. See [Decisions](DECISIONS.md).
+Use a public GitHub repository for source control and pnpm for dependency management. Keep production student data and privileged configuration private. The Verify workflow runs continuous integration on GitHub Actions. The private beta runs on Vercel Hobby, Supabase Free and Gmail at RM 0 per month, as the [deployment plan](DEPLOYMENT.md) records. Weekly emails still need a scheduler, an email provider and a new check against the RM 30 monthly cap. See [Decisions](DECISIONS.md).
