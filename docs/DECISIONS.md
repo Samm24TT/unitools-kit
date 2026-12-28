@@ -415,7 +415,7 @@ The owner approved the database design on December 26, 2026 and, after a local p
 - Overlaps are shown before saving, with "Save anyway", for single events as well. The check compares the final times with the student's other events and with each other, leaves out the stored times of the events being saved, and reports only overlaps that the save creates.
 - A series that was completely removed can be created again by a repeated request. This is accepted as temporary [technical debt](TECHNICAL_DEBT.md).
 - Creation goes through a function too, because the unique index alone would let a repeated request fill the places of removed events. It also fails if any event was silently not saved.
-- Production gets the migration before the application pull request is merged, so that `main` can be deployed at any time. The migration needs its own approval, a fresh backup and a passed restore test. Without it the planner and today's schedule cannot be read.
+- Production gets the migration before the application pull request is merged, so that `main` can be deployed at any time. The migration needs its own approval, a fresh backup and a passed restore test. Without it the planner and today's schedule cannot be read. All of this was done on December 28, 2026, and the application deployed then passed its checks on the new schema; see the [production record](../supabase/README.md#m7a-02-production-migration).
 
 Interface decisions:
 
