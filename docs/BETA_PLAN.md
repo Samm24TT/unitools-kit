@@ -1,13 +1,13 @@
 # Private beta plan (M7B)
 
-**Proposed. The product owner has not approved this plan yet, and no student may be invited until [M6 closes](DEPLOYMENT.md#3-before-the-first-invitation).**
+The product owner approved this plan on December 29, 2026. **No student may be invited until [M6 closes](DEPLOYMENT.md#3-before-the-first-invitation) and the owner approves the launch.**
 
 The beta should show whether AnyWeek helps INTI students plan a real university week, and find the problems that fictional data cannot.
 
 ## Who and when
 
 - 5 to 10 INTI students aged 18 or over, by invitation only.
-- Four weeks, starting in a teaching week, because an empty timetable tells us little.
+- Four weeks, starting in a teaching week, because an empty timetable tells us little. The owner chooses the week after M6 closes.
 - The operator invites one or two students first. The others follow after a week if nothing in the "stop" row below happened.
 - Try to include at least one iPhone, one Android phone and one browser other than Chrome. No test on any of them is recorded yet.
 
@@ -54,7 +54,7 @@ The operator answers every message within three days. Privacy requests keep thei
 
 ## How we judge it
 
-The proposed goals are small, because the group is small:
+The goals are small, because the group is small:
 
 - at least five students joined, and at least four say they used it in two different weeks;
 - each step above was done by at least three students;
@@ -62,9 +62,3 @@ The proposed goals are small, because the group is small:
 - at least half of the students would keep using it.
 
 At the end, the owner decides whether to continue, change or stop. Students are told a week before anything ends, and can have their account deleted at any time.
-
-## For the owner to decide
-
-1. Is four weeks right, and in which teaching week should it start?
-2. Is a reply within three days realistic?
-3. Are the four goals the right ones?

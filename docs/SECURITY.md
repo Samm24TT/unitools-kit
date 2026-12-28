@@ -35,7 +35,7 @@ Keep Next.js on a release that fixes every published advisory for the installed 
 
 - Validate inputs server-side, including identifiers, string lengths, priority values, IANA timezones, and date ranges. Use database constraints for invariants. Zod is proposed for input validation.
 - Keep privileged Supabase credentials, provider API keys, and scheduler secrets in server-only environment configuration. Keep environment files out of Git and use placeholders in tracked examples. Redact tokens, passwords, and sensitive account details from logs.
-- Apply rate limits to authentication and password recovery using Supabase controls where appropriate. Protect sensitive application endpoints, including deletion and the scheduler trigger, with authentication and suitable rate limits. Review quotas and retry behavior before beta. Supabase counts sign-in limits per IP address, and all students [share the application's servers' limits](TECHNICAL_DEBT.md). Keep authentication errors from revealing whether an account exists.
+- Apply rate limits to authentication and password recovery using Supabase controls where appropriate. Protect sensitive application endpoints, including deletion and the scheduler trigger, with authentication and suitable rate limits. Review quotas and retry behavior before beta. Supabase counts sign-in limits per IP address and [sees the application's servers, not the students](AUTH_SETUP.md#what-the-sign-in-limits-count), so students share those limits. The owner accepted this for the private beta. Keep authentication errors from revealing whether an account exists.
 
 ## Beta privacy commitments
 

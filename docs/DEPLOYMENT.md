@@ -8,14 +8,14 @@ The product owner chose these on December 20, 2026. A row stays unverified until
 
 | Detail | Plan | Status | Check |
 | --- | --- | --- | --- |
-| `contactEmail` | `anyweek.support@gmail.com` | **Unverified** | The owner controls the mailbox, and a message from another address arrives. |
+| `contactEmail` | `anyweek.support@gmail.com` | Verified December 29, 2026 | A message from another address arrived. It first landed in spam, so the owner added a filter that keeps mail to this address out of spam. |
 | `domain` | `anyweek-app.vercel.app` | Verified December 20, 2026 | The name is assigned to the owner's Vercel project, which serves the application there. `anyweek.vercel.app` belongs to an unrelated app. Unmarked on public pages. |
 | `host` | Vercel Hobby | Verified December 24, 2026 | The account exists, its settings match section 2 and the reviewed application runs there. |
 | `dataRegion` | Separate Supabase Free project in Singapore (`ap-southeast-1`) | Verified December 20, 2026 | The project's settings show the region. Unmarked on public pages. |
 | `emailProvider` | Gmail SMTP | Verified December 21, 2026 | The [hosted checklist](AUTH_SETUP.md#4-hosted-verification-checklist) passed for the beta, including delivery to a real INTI address. |
 | `privacyDate` | The day the final notice is deployed | **Open** | The privacy review is complete, and the notice is merged and deployed on that day. |
 
-The public pages still mark `host` and `emailProvider` as to be confirmed. The final pull request removes those marks together with the reviewed notice, so that the notice changes once.
+The public pages still mark `contactEmail`, `host` and `emailProvider` as to be confirmed. The final pull request removes those marks together with the reviewed notice, so that the notice changes once.
 
 ## 1. Production database
 
@@ -73,17 +73,9 @@ This list was checked against the repository and its records on December 29, 202
 
 ### Still open
 
-Checks by the owner, in one sitting. None of them changes anything:
-
-- [ ] **Support mailbox.** Send a message to `anyweek.support@gmail.com` from another address, and confirm that it arrives.
-- [ ] **Backup account.** The Google account that holds the backups belongs to the owner alone and has 2-Step Verification on. The backup folder is not shared.
-- [ ] **Backup passphrase.** It is in a password manager outside that Google account and can be opened without the laptop.
-- [ ] **Sign-in limits.** In the Supabase Dashboard for `anyweek-prod`, under Authentication, Rate Limits, compare the values with the [setup guide](AUTH_SETUP.md#3-smtp-needed-before-inviting-anyone). M6 covers rate limits, and no check of these values is recorded. Look only.
-
-Decisions and reviews:
+The owner's checks are complete. These decisions and reviews are left:
 
 - [ ] **Privacy review.** A qualified person has reviewed the notice in English and Bahasa Malaysia, and answered the [retention questions](SECURITY.md#retention-questions-for-the-privacy-review). The review covers storage outside Malaysia, the time Google takes to clear deleted files, the students' own confirmation of age, contact details, and that Vercel's data processing agreement names only its Pro and Enterprise plans. A fluent speaker has checked the Bahasa Malaysia text.
-- [ ] **Beta plan.** The owner has approved or changed the [proposed beta plan](BETA_PLAN.md).
 - [ ] **Final notice.** The reviewed notice is published in both languages, with the 18+ rule and the effective date, and `unconfirmed` is empty. This is the final M6 pull request.
 - [ ] **Deployment.** The final version is deployed and passed its checks, as section 4 describes.
 - [ ] **Go-live.** The owner approves inviting students.
@@ -104,6 +96,10 @@ Decisions and reviews:
 | Account deletion | On December 26, 2026, a fictional account was deleted on production. Only one password reset record of it was left, as [Security](SECURITY.md#what-a-deletion-leaves-behind) describes, and the operator's own account was identical, row by row |
 | Audit logs | On December 24, 2026, the owner confirmed that writing audit logs to the database is off |
 | Backup and restore | Production backups of December 24 and 28, 2026 passed their restore tests, and downloads from Google Drive matched the originals |
+| Support mailbox | On December 29, 2026, a message from another address arrived, and a filter now keeps such mail out of spam |
+| Backup account and passphrase | On December 29, 2026, the owner confirmed that the Google account is theirs alone with 2-Step Verification on, that the backup folder is not shared, and that the passphrase is kept outside that account and can be opened without the laptop |
+| Sign-in limits | On December 29, 2026, the owner confirmed that `anyweek-prod` has the values in the [setup guide](AUTH_SETUP.md#3-smtp-needed-before-inviting-anyone). The owner accepted for the private beta that students [share them](TECHNICAL_DEBT.md) |
+| Beta plan | The owner approved the [plan](BETA_PLAN.md) on December 29, 2026 |
 | Test accounts | Retained account R was deleted on December 21, 2026, and the owner confirmed deleting the last fictional production account after the December 28 checks. The operator's permanent account is never used for tests that delete data |
 | Current version | `4d2cf9b` is deployed and passed its checks, as section 2 records |
 
@@ -112,7 +108,7 @@ Decisions and reviews:
 Do these in order, once the checks and reviews above are complete:
 
 1. Make the changes that the privacy review asks for. A change to production data, such as removing old password reset records, needs its own approval.
-2. Prepare the final pull request: the notice in both languages, the 18+ rule where students are invited to join, an empty `unconfirmed`, and the updated tests. The effective date is in the code, so merge and deploy on that same day, or correct the date first.
+2. Prepare the final pull request: the notice in both languages, the 18+ rule where students are invited to join, a corrected description of Supabase's sign-in records, an empty `unconfirmed`, and the updated tests. The current draft says that Supabase records the student's IP address and browser, but it [receives the server's](AUTH_SETUP.md#what-the-sign-in-limits-count). Before publishing the correction, the owner compares one of their own sign-ins in the Supabase logs, without copying any address. The effective date is in the code, so merge and deploy on that same day, or correct the date first.
 3. Check the Next.js advisories and `pnpm audit` again.
 4. If the newest backup is more than a week old, make a new one and test its restore.
 5. After the owner's approval, the owner deploys the reviewed commit. Record it here, with `4d2cf9b9ac65659c1c7c3a6b96e644efb7523856` as the version to roll back to. The draft notice comes back with that version, so invite nobody while it is live.
@@ -128,7 +124,7 @@ Do these in order, once the checks and reviews above are complete:
 
 | When | What the operator does |
 | --- | --- |
-| Every few days | Read the support mailbox. Delete an account within 7 days of a request, and answer a request for a copy or a correction within 21 days |
+| Every few days | Read the support mailbox, including its spam folder, and answer messages within three days. Delete an account within 7 days of a request, and answer a request for a copy or a correction within 21 days |
 | Every week | [Back up](BACKUP.md), test the restore, and delete backups that would pass 28 days. Sign in once, so that the Supabase project does not pause. Check the Next.js advisories |
 | Every month | Delete [sent authentication emails and finished requests](BACKUP.md#monthly-mailbox-cleanup) that are more than 30 days old |
 

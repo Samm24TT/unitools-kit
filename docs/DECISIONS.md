@@ -408,6 +408,14 @@ On December 26, 2026, the product owner decided:
 
 The public notice does not contain these changes yet. The final M6 pull request adds them after the review.
 
+### Private beta plan and sign-in limits
+
+On December 29, 2026, the product owner:
+
+- approved the four-week [beta plan](BETA_PLAN.md) as written, including the reply within three days and the goals. It starts with one or two adult students and grows to 5–10. The owner chooses a teaching week after M6 closes;
+- accepted, for this private beta, that students [share the sign-in limits](TECHNICAL_DEBT.md) of the application's servers. The review of the code the same day, after that approval, showed that a refused session refresh also signs a student out;
+- kept M6 open until the qualified privacy review is complete and the owner explicitly approves the launch.
+
 ## M7A timetable improvements
 
 On December 26, 2026, the product owner split M7: M7A improves the timetable, using fictional data only, and M7B is the private beta. M6 stays open independently and still blocks M7B. The owner approved the M7A-01 design the same day.
