@@ -67,7 +67,7 @@ Live weekly report emails are separate and deferred until after the initial priv
 
 ### What the sign-in limits count
 
-Supabase counts all but the email limit by IP address, and it sees the address of the Vercel server, not the student's. Every call to Auth is made on the server: sign-in, session refresh, the reset request, the link check and saving a password. The browser client in `src/lib/supabase/browser.ts` is not used, and a built browser bundle contained no Supabase code. No call passes the student's address on. Supabase would accept one only [with a secret key and a setting turned on](https://supabase.com/docs/guides/auth/rate-limits/ip-forwarding), and the application has neither. This comes from the code, a local test of the installed library and Supabase's documentation. The addresses in the production logs were not read.
+Supabase counts all but the email limit by IP address. By design it sees the address of the Vercel server, not the student's. **This is unverified on production.** Every call to Auth is made on the server: sign-in, session refresh, the reset request, the link check and saving a password. The browser client in `src/lib/supabase/browser.ts` is not used, and a built browser bundle contained no Supabase code. No call passes the student's address on. Supabase would accept one only [with a secret key and a setting turned on](https://supabase.com/docs/guides/auth/rate-limits/ip-forwarding), and the application has neither. This comes from the code, a local test of the installed library and Supabase's documentation. It stays unverified until the owner compares one of their own sign-ins in the production logs.
 
 | Limit in the Dashboard | What it covers in AnyWeek |
 | --- | --- |
@@ -79,7 +79,7 @@ Supabase counts all but the email limit by IP address, and it sees the address o
 Up to 30 requests can be made at once; after that, each limit refills at its own rate. Vercel's [outgoing addresses change](https://vercel.com/docs/networking/static-ips) and are not published, so students share a limit whenever their requests leave from the same address, which cannot be predicted. When a limit is reached:
 
 - a sign-in fails with the general "Sign-in failed" message, even with the right password;
-- a student whose session needs a refresh is signed out and has to sign in again. Saved data is not affected;
+- a student whose access token has expired (after one hour by default) is signed out on the next request and has to sign in again. Saved data is not affected, but [text that was not saved yet is lost](TECHNICAL_DEBT.md). While the token is still valid, a refused refresh changes nothing;
 - a reset request still says that an email was sent, because the page answers alike for every address.
 
 ## 4. Hosted verification checklist

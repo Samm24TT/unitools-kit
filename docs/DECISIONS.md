@@ -413,7 +413,8 @@ The public notice does not contain these changes yet. The final M6 pull request 
 On December 29, 2026, the product owner:
 
 - approved the four-week [beta plan](BETA_PLAN.md) as written, including the reply within three days and the goals. It starts with one or two adult students and grows to 5–10. The owner chooses a teaching week after M6 closes;
-- accepted, for this private beta, that students [share the sign-in limits](TECHNICAL_DEBT.md) of the application's servers. The review of the code the same day, after that approval, showed that a refused session refresh also signs a student out;
+- accepted, for this private beta, that students [share the sign-in limits](TECHNICAL_DEBT.md) of the application's servers. The review of the code the same day showed that a refused session refresh also signs a student out, and the owner accepted that too, for 5–10 students. The risk must be reassessed before AnyWeek expands beyond the private beta. Which address production shows to Supabase stays unverified until production evidence confirms it;
+- asked for a local test before settling this. It showed that a refused refresh can also [lose typed text](TECHNICAL_DEBT.md). A fix is recommended there and is not approved or implemented;
 - kept M6 open until the qualified privacy review is complete and the owner explicitly approves the launch.
 
 ## M7A timetable improvements

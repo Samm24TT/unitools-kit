@@ -61,4 +61,4 @@ The goals are small, because the group is small:
 - no "stop" problem is open, and every "fix during the beta" problem is fixed or accepted by the owner;
 - at least half of the students would keep using it.
 
-At the end, the owner decides whether to continue, change or stop. Students are told a week before anything ends, and can have their account deleted at any time.
+At the end, the owner decides whether to continue, change or stop. Before AnyWeek expands beyond this beta, the [shared sign-in limits](TECHNICAL_DEBT.md) must be reassessed. Students are told a week before anything ends, and can have their account deleted at any time.
