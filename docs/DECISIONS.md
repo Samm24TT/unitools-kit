@@ -375,7 +375,7 @@ On December 24, 2026, a production backup passed all 16 of its checks and all 54
 - Google now also stores student data, in encrypted form, and can take longer than 28 days to clear deleted files from its own systems. The draft privacy notice states both, for the qualified review.
 - Existing backups are kept until the owner confirms that the Google Drive copy is verified.
 
-A read-only investigation the same day found that the Auth audit table in the production database is empty, which does not prove that writing to it was never on. Supabase's own Auth logs show us events with email addresses for 24 hours on the Free plan, and how long Supabase keeps them after that is not verified. In a local rehearsal, password reset records survived an account's deletion with its internal ID, so they stay potentially identifiable. The draft privacy notice now separates account data, security logs and encrypted backups. [Security](SECURITY.md#account-deletion) records the evidence and the questions left for the qualified review.
+A read-only investigation the same day found that the Auth audit table in the production database is empty, which does not prove that writing to it was never on. Supabase's own Auth logs show us events with email addresses for 24 hours on the Free plan, and how long Supabase keeps them after that is not verified. In a local rehearsal, password reset records survived an account's deletion with its internal ID, so they stay potentially identifiable. The draft privacy notice now separates account data, security logs and encrypted backups. [Security](SECURITY.md#account-deletion) records the evidence and the open questions.
 
 Between December 24 and 26, 2026, the owner completed these checks:
 
@@ -386,7 +386,7 @@ Between December 24 and 26, 2026, the owner completed these checks:
 
 This is not an approval to launch. These requirements stay open, and no student may be invited until they are complete:
 
-- The qualified privacy review, including the [retention questions](SECURITY.md#retention-questions-for-the-privacy-review), and the privacy effective date.
+- The qualified privacy review, including its retention questions, and the privacy effective date.
 - Confirmation of the contact mailbox. The host and email provider have since passed their documented checks.
 - A look at the sign-in limits on production, which was added on December 29, 2026, because M6 covers rate limits and no check of them is recorded.
 - Confirmation that the Google account for backups meets the [runbook's requirements](BACKUP.md#copying-a-backup-to-google-drive).
@@ -407,6 +407,25 @@ On December 26, 2026, the product owner decided:
 - Duplicate subject names and simultaneous text edits are deferred to M7. M7A did not include them, so they are reviewed in M7B.
 
 The public notice does not contain these changes yet. The final M6 pull request adds them after the review.
+
+### Private beta plan and sign-in limits
+
+On December 29, 2026, the product owner:
+
+- approved the four-week [beta plan](BETA_PLAN.md) as written, including the reply within three days and the goals. It starts with one or two adult students and grows to 5–10. The owner chooses a teaching week after M6 closes;
+- accepted, for this private beta, that students [share the sign-in limits](TECHNICAL_DEBT.md) of the application's servers. The review of the code the same day showed that a refused session refresh also signs a student out, and the owner accepted that too, for 5–10 students. The risk must be reassessed before AnyWeek expands beyond the private beta. Which address production shows to Supabase stays unverified until production evidence confirms it;
+- asked for a local test before settling this. It showed that a refused refresh can also [lose typed text](TECHNICAL_DEBT.md). A fix is recommended there and is not approved or implemented;
+- kept M6 open until the qualified privacy review is complete and the owner explicitly approves the launch.
+
+### Simplified scope
+
+Later on December 29, 2026, the product owner reset the priorities. AnyWeek is a free, non-commercial hobby project for learning, personal use, a portfolio and 5–10 adult friends, within RM 30 per month. Simplicity, usability and learning come first. Security, data isolation, encrypted backups and account deletion stay. Where this differs from the decisions above, it replaces them:
+
+- A lawyer's review was this project's own rule, not a legal requirement we found, and no longer blocks the launch. The [open legal questions](SECURITY.md#open-legal-questions) stay on record.
+- The privacy notice is short, in English and Bahasa Malaysia on one page, and shows when it was last updated instead of an effective date. It is no longer a draft, so the `unconfirmed` list is gone. It describes sign-in records without saying whose IP address they hold. It gives no phone number.
+- Friends confirm that they are 18 or over and agree to the notice in one [message](BETA_PLAN.md#joining-message), also in a chat app. The beta plan has no formal targets.
+- Restore tests follow changes to the database or the backup scripts, and come before migrations, not after every weekly backup. The emails of an account are deleted within 30 days after it, instead of every month.
+- When Supabase refuses a session refresh because of a rate limit, the browser keeps its session and the request counts as signed out. Task and subject forms keep the typed text when a save fails, except after a conflict, where it would hide a newer version. A failed database call without an error code is no longer reported as saved.
 
 ## M7A timetable improvements
 

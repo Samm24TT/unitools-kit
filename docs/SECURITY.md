@@ -35,11 +35,11 @@ Keep Next.js on a release that fixes every published advisory for the installed 
 
 - Validate inputs server-side, including identifiers, string lengths, priority values, IANA timezones, and date ranges. Use database constraints for invariants. Zod is proposed for input validation.
 - Keep privileged Supabase credentials, provider API keys, and scheduler secrets in server-only environment configuration. Keep environment files out of Git and use placeholders in tracked examples. Redact tokens, passwords, and sensitive account details from logs.
-- Apply rate limits to authentication and password recovery using Supabase controls where appropriate. Protect sensitive application endpoints, including deletion and the scheduler trigger, with authentication and suitable rate limits. Review quotas and retry behavior before beta. Supabase counts sign-in limits per IP address, and all students [share the application's servers' limits](TECHNICAL_DEBT.md). Keep authentication errors from revealing whether an account exists.
+- Apply rate limits to authentication and password recovery using Supabase controls where appropriate. Protect sensitive application endpoints, including deletion and the scheduler trigger, with authentication and suitable rate limits. Review quotas and retry behavior before beta. Supabase counts sign-in limits per IP address and by design [sees the application's servers, not the students](AUTH_SETUP.md#what-the-sign-in-limits-count), so students share those limits. This is unverified on production. The owner accepted it for the private beta, and it must be reassessed before AnyWeek expands beyond it. Keep authentication errors from revealing whether an account exists.
 
 ## Beta privacy commitments
 
-The [privacy notice](../src/app/privacy/page.tsx) is public and describes the data the application stores, its processors and deletion on request. Only students aged 18 or over may join. Before inviting anyone, keep their own written confirmation of age and their separate consent, and never ask for a date of birth, an identity card or a student card. Use the database only to fix a problem or answer a student's request, as the notice says, and never to measure how students use AnyWeek. During the beta, act on a deletion or copy request only when it comes from the account's own email address and is confirmed by a reply from it. Never act on a request received another way. The landing page's sample week must stay isolated from real data and from the server-gated preview.
+The [privacy notice](../src/app/privacy/page.tsx) is public and describes the data the application stores, its processors and deletion on request. Only students aged 18 or over may join. Before inviting anyone, get their written confirmation of age and their agreement to the notice, keep both while the account exists, and never ask for a date of birth or an identity card. Use the database only to fix a problem or answer a student's request, as the notice says, and never to measure how students use AnyWeek. During the beta, act on a deletion or copy request only when it comes from the account's own email address and is confirmed by a reply from it. Never act on a request received another way. The landing page's sample week must stay isolated from real data and from the server-gated preview.
 
 ## Account deletion
 
@@ -65,14 +65,18 @@ On December 24, 2026, read-only queries on `anyweek-prod`, which returned totals
 
 Keep writing audit logs to the database off. Turning it on needs a retention rule and a new privacy notice first. Never delete or change audit logs or reset records on production without the owner's approval.
 
-### Retention questions for the privacy review
+### Open legal questions
 
-These are open. The draft notice describes what happens today, and the qualified review decides whether that is enough:
+Nobody with legal training has reviewed AnyWeek or its notice, and these points are not settled. On December 29, 2026, the owner accepted them for a free, non-commercial beta with 5–10 adult friends:
 
-1. May the reset records of a deleted account stay, given that their internal ID makes them potentially identifiable, or must each deletion also remove them? Removing them needs an approved change to production data.
-2. Is it enough to say that we can see security logs with the email address for about a day, and that we have not confirmed when Supabase deletes them? How long Supabase and Vercel keep log data beyond what they show to us is not verified.
-3. Is a backup period of 28 days, and Google's own clearing time of up to about six months, acceptable after a deletion request?
-4. How long should a deletion request and its confirmation be kept as proof? They are deleted from the mailbox each month once more than 30 days old, which the notice does not say.
+- **Does the Personal Data Protection Act 2010 apply?** It covers personal data in "commercial transactions". A free hobby project points away from that, but we found no clear exemption, so AnyWeek does not claim one.
+- **Contact details.** If the Act applies, the notice may need a contact phone number. It gives an email address only.
+- **Contracts with providers.** We found no data processing terms for a personal Gmail or Google Drive account, and Vercel's name only its paid plans.
+- **Data abroad.** The notice names Singapore and the United States and asks for agreement. Whether that is enough is not confirmed.
+- **What stays after a deletion.** Reset records keep an internal ID, Supabase does not say when its logs are deleted, and Google can take about six months to clear backups. The notice says so.
+- **Bahasa Malaysia.** No fluent speaker has checked the translation yet.
+
+Get advice before charging, inviting strangers or anyone under 18, or going past 10 people.
 
 ### Later self-service deletion
 

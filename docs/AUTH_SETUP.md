@@ -59,11 +59,28 @@ Supabase's built-in sender only reaches project team addresses and is limited to
 
 1. On the dedicated Google account, turn on 2-Step Verification and create an app password. Google advises against app passwords where an alternative exists, so use this account for AnyWeek only.
 2. Dashboard, Authentication, Emails, SMTP Settings, turn on Enable custom SMTP: host `smtp.gmail.com`, port `465`, username and sender address the Gmail address, sender name `AnyWeek`, password the app password. The owner types it; it is never shared or committed. Changing the Google password revokes it.
-3. Under Rate Limits, keep 30 emails per hour. Leave the other limits at [Supabase's defaults](https://supabase.com/docs/guides/auth/rate-limits): 30 sign-ups and sign-ins, 150 token refreshes and 30 token verifications, each per 5 minutes. The values on `anyweek-prod` are [still to be checked](DEPLOYMENT.md#3-before-the-first-invitation). A personal Gmail account may send 500 a day.
+3. Under Rate Limits, keep 30 emails per hour. Leave the other limits at [Supabase's defaults](https://supabase.com/docs/guides/auth/rate-limits): 30 sign-ups and sign-ins, 150 token refreshes and 30 token verifications, each per 5 minutes. The owner confirmed all four values on `anyweek-prod` on December 29, 2026. [What they count](#what-the-sign-in-limits-count) is not obvious from their names. A personal Gmail account may send 500 a day.
 
 If Gmail delivery fails the checklist, stop and tell the owner. Other providers need a purchased domain: Resend delivers only to its own account's address without one, and Brevo and SMTP2GO do not send as a Gmail address. A verified domain is also still required before weekly report emails.
 
 Live weekly report emails are separate and deferred until after the initial private beta; see the [decisions](DECISIONS.md#m2-03b-invitation-acceptance-and-password-recovery).
+
+### What the sign-in limits count
+
+Supabase counts all but the email limit by IP address. By design it sees the address of the Vercel server, not the student's. **This is unverified on production.** Every call to Auth is made on the server: sign-in, session refresh, the reset request, the link check and saving a password. The browser client in `src/lib/supabase/browser.ts` is not used, and a built browser bundle contained no Supabase code. No call passes the student's address on. Supabase would accept one only [with a secret key and a setting turned on](https://supabase.com/docs/guides/auth/rate-limits/ip-forwarding), and the application has neither. This comes from the code, a local test of the installed library and Supabase's documentation. It stays unverified until the owner compares one of their own sign-ins in the production logs.
+
+| Limit in the Dashboard | What it covers in AnyWeek |
+| --- | --- |
+| 150 token refreshes per 5 minutes | Password sign-ins, including failed ones, **and** session refreshes, together |
+| 30 sign-ups and sign-ins per 5 minutes | Reset requests and saving a password, counted separately. Password sign-ins are not in it, despite its name |
+| 30 token verifications per 5 minutes | Invitation and reset links, counted when the password form is submitted |
+| 30 emails per hour | All invitation and reset emails of the project, whatever the address |
+
+Up to 30 requests can be made at once; after that, each limit refills at its own rate. Vercel's [outgoing addresses change](https://vercel.com/docs/networking/static-ips) and are not published, so students share a limit whenever their requests leave from the same address, which cannot be predicted. When a limit is reached:
+
+- a sign-in fails with the general "Sign-in failed" message, even with the right password;
+- a student whose access token has expired (after one hour by default) counts as signed out until the limit passes. The browser keeps its session, so it then works again without a new sign-in. A save fails with a message and keeps the typed text. While the token is still valid, a refused refresh changes nothing;
+- a reset request still says that an email was sent, because the page answers alike for every address.
 
 ## 4. Hosted verification checklist
 

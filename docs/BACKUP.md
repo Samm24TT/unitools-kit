@@ -41,7 +41,7 @@ The script:
 8. Saves `acl.sql`. A new database applies its own default privileges to new tables and functions, and a dump never revokes them. Restored without it on the local image, anyone could call the email sender's functions. A dump also writes nothing for an access list equal to PostgreSQL's default, such as PUBLIC's EXECUTE on a function, so that privilege would otherwise depend on the target's defaults. `acl.sql` removes every privilege of PUBLIC, `anon`, `authenticated` and `service_role` in the application schemas, reapplies exactly the dumped privileges, and then grants PUBLIC's EXECUTE explicitly on every function that had it.
 9. Bundles the files with a manifest, encrypts the bundle, proves that it decrypts to the identical bundle and refuses a wrong passphrase, and only then deletes every plaintext file. On any failure it deletes the plaintext and keeps nothing. It deletes only inside the folder it created itself, refuses a folder that already exists, and checks afterwards that nothing but the encrypted file and its checksum is left. It reports success only if that check passes.
 
-The result is a unique folder, readable only by the owner, with the `.gpg` file and its `.sha256` checksum. Run the restore test below, then make the second copy.
+The result is a unique folder, readable only by the owner, with the `.gpg` file and its `.sha256` checksum. Then make the second copy. Run the restore test below first if the database structure or the backup scripts changed since the last tested backup, and before every production migration. Other weekly backups rely on the script's own checks, which prove that the file is complete and can be decrypted.
 
 ## Copying a backup to Google Drive
 
@@ -54,7 +54,7 @@ Before the first upload, check that:
 
 For each backup:
 
-1. Upload it only after its restore test passed.
+1. Upload it only after the backup script, and the restore test if one is due, passed.
 2. In a private Drive folder that is not shared with anyone or by link, upload exactly two files: the `.tar.gz.gpg` and its `.tar.gz.gpg.sha256`. Never upload anything else, such as an extracted file, a script log, a screenshot or the passphrase.
 3. Download both files again into a new, empty folder on the BitLocker-protected drive and compare the download with the original. The command must print `True`:
 
@@ -64,7 +64,7 @@ For each backup:
 
 4. Delete the downloaded files permanently (Shift+Delete), also from Downloads if they were there first. An ordinary delete keeps them in the Recycle Bin, where nothing removes them after 28 days. The copy counts as verified only after step 3 printed `True`.
 
-Keep earlier backups until the new one passed its restore test and its Google Drive copy is verified.
+Keep earlier backups until the new one's Google Drive copy is verified and its restore test, if one is due, passed.
 
 ## Deleting expired backups
 
@@ -131,6 +131,6 @@ The restore runs as `postgres`, which must be able to switch to the owner of eve
 4. Delete again every account whose deletion was requested after the backup was taken. The requests are in the AnyWeek inbox. Confirm with read-only counts.
 5. Reapply the settings that a dump does not hold: the [authentication setup](AUTH_SETUP.md), SMTP, templates and URLs, then point Vercel's Supabase variables at the project if it changed and redeploy.
 
-## Monthly mailbox cleanup
+## Emails of deleted accounts
 
-Gmail keeps every invitation and password reset email that Supabase sends through it in the AnyWeek mailbox's Sent folder, with the student's address and a one-time link that expires after an hour. Each month, delete those emails, and resolved requests in the inbox, once they are more than 30 days old. The privacy notice states this.
+Gmail keeps every invitation and password reset email that Supabase sends through it, with the student's address and a one-time link that expires after an hour. The privacy notice promises that these, and emails with a student, are deleted within 30 days after the account. Do it once the last backup that still holds the account is gone, which takes up to 28 days: until then the deletion request is the reminder to delete the account again after a restore.
