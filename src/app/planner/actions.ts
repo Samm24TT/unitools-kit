@@ -23,6 +23,7 @@ import {
   type Span,
   type When,
 } from "@/lib/planner-series";
+import { signedOut } from "@/lib/supabase/errors";
 import {
   eventColumns,
   loadEventAndSeries,
@@ -53,19 +54,19 @@ export type PlannerActionState = {
 type Proposed = Placed & { title: string; moved: boolean };
 
 const errorState = {
-  message: "Event could not be saved. Reload the planner and try again.",
+  message: "Event could not be saved. Try again in a moment.",
 };
 const alreadySaved = { success: true, message: "These events were already saved." };
 
 function writeProblem(code: string | undefined): PlannerActionState {
+  // Refreshing the page now could take the open form, and its text, with it.
+  if (!code || !["23503", "23514", "22008"].includes(code)) return errorState;
   revalidatePath("/planner");
   if (code === "23503")
     return {
       message: "That subject is unavailable. Choose another subject or leave it blank.",
     };
-  if (code === "23514" || code === "22008")
-    return { message: "Check the title, type and times, then try again." };
-  return errorState;
+  return { message: "Check the title, type and times, then try again." };
 }
 
 const text = (form: FormData, name: string) => {
@@ -425,7 +426,7 @@ export async function mutatePlannerEvent(
   try {
     // Identity comes from verified Auth claims, never from submitted fields.
     const session = await taskClient(true);
-    if (!session) return { message: "Sign in to change planner events." };
+    if (!session) return { message: signedOut };
     const operation = form.get("operation");
     let result: PlannerActionState;
     if (operation === "create") result = await createEvents(session, form);

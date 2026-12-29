@@ -7,8 +7,6 @@ import {
   feedbackHref,
   operator,
   product,
-  shown,
-  unconfirmed,
 } from "@/lib/product";
 
 function files(directory: string): string[] {
@@ -26,23 +24,12 @@ describe("product metadata", () => {
     expect(product.tagline).toBe("Less stress. More progress.");
   });
 
-  it("keeps every owner placeholder in product.ts", () => {
+  it("leaves no owner placeholder in the source", () => {
     const placed = files(join(process.cwd(), "src"))
       .filter((path) => /\.(ts|tsx|css)$/.test(path))
       .filter((path) => /TODO-[A-Z]/.test(readFileSync(path, "utf8")))
       .map((path) => relative(process.cwd(), path).replace(/\\/g, "/"));
-    // Empty once the owner has filled everything in.
-    expect(["", "src/lib/product.ts"]).toContain(placed.join());
-  });
-
-  it("marks every detail that is a placeholder or unconfirmed", () => {
-    for (const [key, value] of Object.entries(operator)) {
-      const detail = key as keyof typeof operator;
-      if (value.startsWith("TODO-")) expect(unconfirmed).toContain(detail);
-      expect(shown(detail)).toBe(
-        unconfirmed.includes(detail) ? `${value} (to be confirmed)` : value,
-      );
-    }
+    expect(placed).toEqual([]);
   });
 
   it("keeps deployment manual, in Singapore and on the tested Node.js line", () => {

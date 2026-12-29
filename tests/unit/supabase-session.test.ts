@@ -1,4 +1,5 @@
 import type { CookieOptions, SetAllCookies } from "@supabase/ssr";
+import { AuthApiError } from "@supabase/supabase-js";
 import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { refreshSupabaseSession } from "@/lib/supabase/session";
@@ -85,6 +86,37 @@ describe("Supabase session refresh", () => {
     expect(response.headers.get("cache-control")).toBe("private, no-store");
     expect(response.headers.get("expires")).toBe("0");
     expect(response.headers.get("pragma")).toBe("no-cache");
+  });
+
+  it.each([
+    [
+      "a rate limit, which keeps the browser's session",
+      429,
+      "over_request_rate_limit",
+      0,
+    ],
+    ["a refused session, which ends it", 400, "refresh_token_not_found", 1],
+    ["a banned account, which ends it", 403, "user_banned", 1],
+  ])("counts as signed out after %s", async (_name, httpStatus, code, cleared) => {
+    createServerClient.mockImplementation(
+      (_url: string, _key: string, { cookies }: { cookies: CookieAdapter }) => ({
+        auth: {
+          getClaims: async () => {
+            const options = { maxAge: 0, path: "/" };
+            cookies.setAll([{ name: "fictional-session", value: "", options }], {});
+            return { data: null, error: new AuthApiError("Refused", httpStatus, code) };
+          },
+        },
+      }),
+    );
+
+    const request = sessionRequest();
+    const { response, status } = await refreshSupabaseSession(request);
+
+    expect(status).toBe("unverified");
+    // The pages behind this request never see the session, whatever the reason.
+    expect(request.cookies.get("fictional-session")?.value).toBe("");
+    expect(response.cookies.getAll()).toHaveLength(cleared);
   });
 
   it("preserves the expired cookie when Supabase rejects refresh", async () => {

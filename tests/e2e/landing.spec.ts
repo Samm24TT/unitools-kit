@@ -1,12 +1,13 @@
 import { expect, test } from "@playwright/test";
 import {
-  authEmailRetentionDays,
   backupRetentionDays,
+  copyDays,
+  deletionDays,
+  emailRetentionDays,
   operator,
+  privacyUpdated,
   product,
   securityLogHours,
-  shown,
-  unconfirmed,
 } from "../../src/lib/product";
 
 test("renders the landing page without browser or layout errors", async ({
@@ -175,52 +176,85 @@ test("the privacy notice covers what is stored, who sees it and deletion", async
   await expect(page).toHaveURL(/\/privacy$/);
   await expect(page).toHaveTitle("Privacy notice · AnyWeek");
   const main = page.getByRole("main");
-  for (const name of [
-    "What we store",
-    "Cookies and browser storage",
-    "Who can see it",
-    "Seeing, correcting or deleting your data",
-    "Questions and changes",
-  ])
-    await expect(main.getByRole("heading", { level: 2, name })).toBeVisible();
-  // Each of the owner's details appears where a reader needs it.
-  for (const detail of [
+  const malay = main.locator('section[lang="ms"]');
+  const english = main.locator("section:not([lang])");
+  for (const [section, level, names] of [
+    [
+      english,
+      2,
+      [
+        "What we store and why",
+        "Who can see it",
+        "Your choices",
+        "How long we keep it",
+        "Questions and changes",
+      ],
+    ],
+    [
+      malay,
+      3,
+      [
+        "Data yang kami simpan dan sebabnya",
+        "Siapa yang boleh melihatnya",
+        "Pilihan anda",
+        "Tempoh penyimpanan",
+        "Pertanyaan dan perubahan",
+      ],
+    ],
+  ] as const)
+    await expect(section.getByRole("heading", { level })).toHaveText([...names]);
+  // Both languages state the same facts and offer the same requests.
+  const facts = [
     operator.name,
-    shown("contactEmail"),
-    shown("host"),
-    shown("dataRegion"),
-    shown("emailProvider"),
-  ])
-    await expect(main).toContainText(detail);
-  // Retention of backups and sent authentication emails is stated.
-  await expect(main).toContainText(
-    `encrypted backup copies of the database for up to ${backupRetentionDays} days`,
-  );
-  await expect(main).toContainText(`more than ${authEmailRetentionDays} days old`);
-  // So is the encrypted copy in Google Drive, and what Google keeps after deletion.
-  await expect(main).toContainText("Google Drive holds a copy of our database backups");
-  await expect(main).toContainText("Google can take up to about six months to clear it");
-  // Deletion tells account data, security logs and backups apart.
-  for (const kind of ["Account data.", "Security logs.", "Encrypted backups."])
-    await expect(main.getByRole("listitem").filter({ hasText: kind })).toHaveCount(1);
-  await expect(main).toContainText("a technical record of it can remain");
-  await expect(main).toContainText("it is not anonymous either");
-  // How long we can see the logs is not presented as when they are deleted.
-  await expect(main).toContainText(
-    `We can see them for about ${securityLogHours} hours. That is not when they are deleted`,
-  );
-  // Until every detail is confirmed the notice is a draft without a date.
-  await expect(main.getByRole("note")).toHaveCount(unconfirmed.length ? 1 : 0);
-  await expect(main.getByText("This notice took effect on")).toHaveCount(
-    unconfirmed.length ? 0 : 1,
-  );
-  await expect(page.locator("body")).not.toContainText("TODO-");
-  await expect(
-    main.getByRole("link", { name: "ask us to delete your account" }),
-  ).toHaveAttribute("href", /^mailto:.+subject=Delete%20my%20AnyWeek%20account$/);
-  await expect(
-    main.getByRole("link", { name: "ask for a copy of your data" }),
-  ).toHaveAttribute("href", /^mailto:.+subject=Copy%20of%20my%20AnyWeek%20data$/);
+    operator.contactEmail,
+    operator.host,
+    operator.emailProvider,
+    "Supabase",
+    "Google Drive",
+    "18",
+  ];
+  for (const [section, own] of [
+    [
+      english,
+      [
+        `Last updated ${privacyUpdated.en}`,
+        `answer within ${copyDays} days`,
+        `do within ${deletionDays} days`,
+        `up to ${backupRetentionDays} days`,
+        `within ${emailRetentionDays} days after your account`,
+        `about ${securityLogHours} hours`,
+        "about six months",
+        "outside Malaysia",
+        "not fully anonymous",
+      ],
+    ],
+    [
+      malay,
+      [
+        `dikemas kini pada ${privacyUpdated.ms}`,
+        `jawab dalam tempoh ${copyDays} hari`,
+        `lakukan dalam tempoh ${deletionDays} hari`,
+        `sehingga ${backupRetentionDays} hari`,
+        `tempoh ${emailRetentionDays} hari selepas akaun`,
+        `kira-kira ${securityLogHours} jam`,
+        "kira-kira enam bulan",
+        "di luar Malaysia",
+        "tidak tanpa nama sepenuhnya",
+      ],
+    ],
+  ] as const) {
+    for (const fact of [...facts, ...own]) await expect(section).toContainText(fact);
+    await expect(
+      section.locator('a[href$="subject=Delete%20my%20AnyWeek%20account"]'),
+    ).toHaveCount(1);
+    await expect(
+      section.locator('a[href$="subject=Copy%20of%20my%20AnyWeek%20data"]'),
+    ).toHaveCount(1);
+  }
+  // It is in effect, so nothing is marked as a draft or left to fill in.
+  await expect(page.locator("body")).not.toContainText(/TODO-|draft|to be confirmed/i);
+  await main.getByRole("link", { name: "Baca dalam Bahasa Malaysia" }).click();
+  await expect(malay.getByRole("heading", { level: 2 })).toBeInViewport();
   expect(
     await page.evaluate(
       () => document.documentElement.scrollWidth - document.documentElement.clientWidth,

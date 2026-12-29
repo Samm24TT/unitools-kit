@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { mutatePlannerEvent } from "@/app/planner/actions";
+import { signedOut } from "@/lib/supabase/errors";
 import type { PlannerEvent } from "@/lib/planner";
 import { PlannerDatabase } from "./planner-database";
 
@@ -81,7 +82,7 @@ const copy = () => structuredClone(db.rows);
 describe("single events", () => {
   it("denies changes without a verified identity", async () => {
     taskClient.mockResolvedValue(null);
-    expect(await create()).toEqual({ message: "Sign in to change planner events." });
+    expect(await create()).toEqual({ message: signedOut });
     expect(revalidate).not.toHaveBeenCalled();
   });
 

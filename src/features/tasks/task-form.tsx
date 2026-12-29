@@ -23,8 +23,8 @@ export function TaskForm({
   subjects: Subject[];
   onSaved: () => void;
 }) {
-  // React resets a form after its action settles. Correctable failures return
-  // the submitted values so the reset restores them instead of clearing them.
+  // React resets a form after its action settles. Every failure but a
+  // conflict returns the submitted values, so the reset restores them.
   async function submit(previous: FormState, form: FormData): Promise<FormState> {
     const result = await mutateTask({}, form);
     if (result.success) onSaved();

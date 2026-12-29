@@ -65,6 +65,7 @@ const resetAuth = () => {
     passwordChanges: [],
     signOuts: [],
     recoverMode: "ok",
+    refreshMode: "ok",
   });
 };
 resetAuth();
@@ -464,6 +465,7 @@ createServer(async (req, res) => {
     const body = JSON.parse(raw);
     if (body.reset) resetAuth();
     if (body.recoverMode) authState.recoverMode = body.recoverMode;
+    if (body.refreshMode) authState.refreshMode = body.refreshMode;
     for (const link of body.links ?? [])
       links.set(link.tokenHash, {
         type: link.type,
@@ -555,6 +557,9 @@ createServer(async (req, res) => {
   if (url.pathname.startsWith("/rest/v1/")) {
     if (req.headers.authorization !== "Bearer " + current()) return reply(res, 401, {});
     const resource = url.pathname.slice("/rest/v1/".length);
+    // A gateway failure: no error code, as when the database cannot be reached.
+    if (workspace.failWrites && !["GET", "HEAD"].includes(req.method))
+      return reply(res, 502, {});
     if (resource === "profiles" && req.method === "GET")
       return reply(res, 200, {
         timezone: workspace.timezone,
@@ -771,6 +776,21 @@ createServer(async (req, res) => {
     let raw = "";
     for await (const part of req) raw += part;
     const body = JSON.parse(raw);
+    if (url.searchParams.get("grant_type") === "refresh_token") {
+      if (authState.refreshMode === "rate_limited")
+        return reply(res, 429, {
+          code: 429,
+          error_code: "over_request_rate_limit",
+          msg: "Request rate limit reached",
+        });
+      if (authState.refreshMode === "refused")
+        return reply(res, 400, {
+          code: 400,
+          error_code: "refresh_token_not_found",
+          msg: "Invalid Refresh Token: Refresh Token Not Found",
+        });
+      return reply(res, 200, issueSession(accounts.get(user.email)));
+    }
     const known = accounts.get(body.email);
     if (known && known.password !== null && body.password === known.password)
       return reply(res, 200, issueSession(known));

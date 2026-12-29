@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import {
   chooseTaskAction,
   createTask,
@@ -98,6 +98,122 @@ test("task form keeps rejected input for correction", async ({ page }) => {
   await expect(form.getByLabel("Priority")).toHaveValue("3");
   await page.keyboard.press("Escape");
   await expect(page.getByText("No tasks yet.")).toBeVisible();
+});
+
+/** Lets the access token run out, so the next request has to refresh the session. */
+async function expireAccess(page: Page) {
+  const context = page.context();
+  const cookies = await context.cookies();
+  const cookie = cookies.find(({ name }) => name.endsWith("-auth-token"));
+  if (!cookie) throw new Error("No session cookie");
+  const session = JSON.parse(
+    Buffer.from(cookie.value.replace("base64-", ""), "base64url").toString(),
+  );
+  session.expires_at = Math.floor(Date.now() / 1000) - 10;
+  const value = Buffer.from(JSON.stringify(session)).toString("base64url");
+  await context.addCookies([{ ...cookie, value: `base64-${value}` }]);
+}
+const setAuth = (page: Page, data: object) =>
+  page.request.post("http://127.0.0.1:31733/__fixture/auth", { data });
+const setWorkspace = (page: Page, data: object) =>
+  page.request.post("http://127.0.0.1:31733/__fixture/workspace", { data });
+
+test.describe("a save that fails", () => {
+  test.afterEach(async ({ page }) => {
+    await setAuth(page, { refreshMode: "ok" });
+    await setWorkspace(page, { failWrites: false, events: [] });
+  });
+
+  for (const [reason, message, fail, recover] of [
+    [
+      "a rate-limited session refresh",
+      "you are signed out for now",
+      async (page: Page) => {
+        await expireAccess(page);
+        await setAuth(page, { refreshMode: "rate_limited" });
+      },
+      (page: Page) => setAuth(page, { refreshMode: "ok" }),
+    ],
+    [
+      "a database that cannot be reached",
+      "could not be saved. Try again in a moment",
+      (page: Page) => setWorkspace(page, { failWrites: true }),
+      (page: Page) => setWorkspace(page, { failWrites: false }),
+    ],
+  ] as const)
+    test(`keeps the typed text after ${reason}`, async ({ page }) => {
+      const check = async (form: Locator, button: string, field: Locator) => {
+        const text = await field.inputValue();
+        await fail(page);
+        await form.getByRole("button", { name: button }).click();
+        await expect(form.getByRole("alert")).toContainText(message);
+        await expect(field).toHaveValue(text);
+        await recover(page);
+        await form.getByRole("button", { name: button }).click();
+      };
+      await signIn(page);
+
+      await page.goto("/tasks");
+      const task = await openAddTask(page);
+      await task.getByLabel("Title", { exact: true }).fill("Fictional kept essay");
+      await task.getByLabel("Priority").selectOption("High");
+      const notes = task.getByLabel("Description (optional)");
+      await notes.fill("Fictional long notes");
+      await check(task, "Create task", notes);
+      await expect(page.getByRole("dialog")).toHaveCount(0);
+      await expect(taskItem(page, "Fictional kept essay")).toHaveCount(1);
+      await removeTask(page, "Fictional kept essay");
+
+      await page.goto("/subjects");
+      const subject = page.getByRole("form", { name: "Add subject" });
+      await subject.getByLabel("Subject name").fill("Fictional kept subject");
+      await check(subject, "Add subject", subject.getByLabel("Subject name"));
+      await expect(subjectCard(page, "Fictional kept subject")).toHaveCount(1);
+      await removeSubject(page, "Fictional kept subject");
+
+      await page.goto("/planner");
+      await page.getByRole("button", { name: "Add event" }).first().click();
+      const event = page.getByRole("form", { name: "Add event" });
+      await event.getByLabel("Title").fill("Fictional kept event");
+      await event.getByLabel("Starts", { exact: true }).fill("03:10");
+      await event.getByLabel("Ends", { exact: true }).fill("03:20");
+      await check(event, "Add event", event.getByLabel("Title"));
+      await expect(event.getByLabel("Title")).toHaveValue("");
+    });
+
+  test("a refused session still ends, and signing out works while limited", async ({
+    page,
+  }) => {
+    const session = async () =>
+      (await page.context().cookies()).filter(
+        ({ name, value }) => name.endsWith("-auth-token") && value,
+      ).length;
+    // Rate limited: no page opens, but the session survives and works again later.
+    await signIn(page);
+    await expireAccess(page);
+    await setAuth(page, { refreshMode: "rate_limited" });
+    await page.goto("/tasks");
+    await expect(page).toHaveURL(/\/login$/);
+    expect(await session()).toBe(1);
+    await setAuth(page, { refreshMode: "ok" });
+    await page.goto("/tasks");
+    await expect(page).toHaveURL(/\/tasks$/);
+    // Signing out removes it even then.
+    await expireAccess(page);
+    await setAuth(page, { refreshMode: "rate_limited" });
+    await page.getByRole("button", { name: "Account menu" }).click();
+    await page.getByRole("menuitem", { name: "Sign out" }).click();
+    await expect(page).toHaveURL(/\/login$/);
+    expect(await session()).toBe(0);
+    // A session that Auth refuses is gone for good.
+    await setAuth(page, { refreshMode: "ok" });
+    await signIn(page);
+    await expireAccess(page);
+    await setAuth(page, { refreshMode: "refused" });
+    await page.goto("/tasks");
+    await expect(page).toHaveURL(/\/login$/);
+    expect(await session()).toBe(0);
+  });
 });
 
 test("task filters and sorting agree with the dashboard's deadline counts", async ({

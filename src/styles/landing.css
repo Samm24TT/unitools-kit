@@ -216,6 +216,11 @@
     font-size: 18px;
     font-weight: 600;
   }
+  .prose h3 {
+    margin-top: 24px;
+    font-size: 16px;
+    font-weight: 600;
+  }
   .prose :is(p, ul) {
     margin-top: 10px;
   }

@@ -1,5 +1,6 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import { mutateSubject } from "@/app/subjects/actions";
+import { signedOut } from "@/lib/supabase/errors";
 
 const { taskClient, rpc, revalidate } = vi.hoisted(() => ({
   taskClient: vi.fn(),
@@ -44,7 +45,8 @@ function session(result: { data?: unknown; error?: { code: string } | null }) {
 it("denies changes before any database call without a verified identity", async () => {
   taskClient.mockResolvedValue(null);
   expect(await mutateSubject({}, subjectForm("create"))).toEqual({
-    message: "Sign in to change subjects.",
+    retain: true,
+    message: signedOut,
   });
   expect(rpc).not.toHaveBeenCalled();
   expect(revalidate).not.toHaveBeenCalled();
@@ -118,3 +120,20 @@ it("reports another account's or a missing subject as unavailable", async () => 
     "This subject changed or is unavailable. The subject list has been refreshed.",
   );
 });
+
+// An unreachable database gives an empty code and a gateway error none at all.
+it.each(["", undefined, "XX000"])(
+  "keeps the name and never reports success when the database fails (%j)",
+  async (code) => {
+    const error = { code } as { code: string };
+    const s = session({ data: null, error });
+    taskClient.mockResolvedValue(s);
+    rpc.mockResolvedValue({ error });
+    for (const operation of ["create", "rename", "remove"])
+      expect(await mutateSubject({}, subjectForm(operation))).toEqual({
+        retain: true,
+        message: "Subject could not be saved. Try again in a moment.",
+      });
+    expect(revalidate).not.toHaveBeenCalled();
+  },
+);

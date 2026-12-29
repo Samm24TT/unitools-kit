@@ -79,7 +79,7 @@ Supabase counts all but the email limit by IP address. By design it sees the add
 Up to 30 requests can be made at once; after that, each limit refills at its own rate. Vercel's [outgoing addresses change](https://vercel.com/docs/networking/static-ips) and are not published, so students share a limit whenever their requests leave from the same address, which cannot be predicted. When a limit is reached:
 
 - a sign-in fails with the general "Sign-in failed" message, even with the right password;
-- a student whose access token has expired (after one hour by default) is signed out on the next request and has to sign in again. Saved data is not affected, but [text that was not saved yet is lost](TECHNICAL_DEBT.md). While the token is still valid, a refused refresh changes nothing;
+- a student whose access token has expired (after one hour by default) counts as signed out until the limit passes. The browser keeps its session, so it then works again without a new sign-in. A save fails with a message and keeps the typed text. While the token is still valid, a refused refresh changes nothing;
 - a reset request still says that an email was sent, because the page answers alike for every address.
 
 ## 4. Hosted verification checklist

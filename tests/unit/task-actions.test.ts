@@ -1,5 +1,6 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import { mutateTask } from "@/app/tasks/actions";
+import { signedOut } from "@/lib/supabase/errors";
 
 const { taskClient, rpc, revalidate } = vi.hoisted(() => ({
   taskClient: vi.fn(),
@@ -28,7 +29,8 @@ function transition() {
 it("denies mutation before any database call when identity is absent", async () => {
   taskClient.mockResolvedValue(null);
   expect(await mutateTask({}, transition())).toEqual({
-    message: "Sign in to change tasks.",
+    retain: true,
+    message: signedOut,
   });
   expect(rpc).not.toHaveBeenCalled();
 });
@@ -157,3 +159,25 @@ it("rejects unknown operations and statuses", async () => {
   expect((await mutateTask({}, form)).success).toBeUndefined();
   expect(rpc).not.toHaveBeenCalled();
 });
+
+// An unreachable database gives an empty code and a gateway error none at all.
+it.each(["", undefined, "XX000"])(
+  "keeps the text and never reports success when the database fails (%j)",
+  async (code) => {
+    const error = { code } as { code: string };
+    const session = writableClient({ data: null, error });
+    taskClient.mockResolvedValue({ ...session, client: { ...session.client, rpc } });
+    rpc.mockResolvedValue({ error });
+    for (const form of [
+      taskForm("create"),
+      taskForm("edit"),
+      taskForm("remove"),
+      transition(),
+    ])
+      expect(await mutateTask({}, form)).toEqual({
+        retain: true,
+        message: "Task could not be saved. Try again in a moment.",
+      });
+    expect(revalidate).not.toHaveBeenCalled();
+  },
+);

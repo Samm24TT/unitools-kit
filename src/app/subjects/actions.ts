@@ -2,13 +2,14 @@
 
 import { revalidatePath } from "next/cache";
 import { subjectName } from "@/lib/subjects";
+import { failureCode, signedOut } from "@/lib/supabase/errors";
 import { taskClient } from "@/lib/task-data";
 import { uuidPattern } from "@/lib/tasks";
 
 export type SubjectActionState = {
   message?: string;
   success?: boolean;
-  /** Set when the submitted name should stay in the form for correction. */
+  /** Set when the submitted name should stay in the form. */
   retain?: boolean;
 };
 
@@ -23,12 +24,13 @@ export async function mutateSubject(
   const operation = form.get("operation");
   const id = form.get("id");
   const errorState = {
-    message: "Subject could not be saved. Reload the page and try again.",
+    retain: true,
+    message: "Subject could not be saved. Try again in a moment.",
   };
   try {
     // Identity comes from verified Auth claims, never from submitted fields.
     const session = await taskClient(true);
-    if (!session) return { message: "Sign in to change subjects." };
+    if (!session) return { retain: true, message: signedOut };
     const { client, owner } = session;
     if (operation !== "create" && (typeof id !== "string" || !uuidPattern.test(id)))
       return errorState;
@@ -41,7 +43,7 @@ export async function mutateSubject(
           message: "Enter a subject name of 1 to 120 characters.",
         };
       if (operation === "create") {
-        code = (await client.from("subjects").insert({ name })).error?.code;
+        code = failureCode((await client.from("subjects").insert({ name })).error);
       } else {
         const { data, error } = await client
           .from("subjects")
@@ -50,20 +52,21 @@ export async function mutateSubject(
           .eq("owner_id", owner)
           .select("id")
           .maybeSingle();
-        code = error?.code ?? (data ? undefined : "P0002");
+        code = failureCode(error) ?? (data ? undefined : "P0002");
       }
     } else if (operation === "remove") {
       // The reviewed database function detaches owned tasks and records the
       // detachment in task history before deleting the subject.
-      code = (await client.rpc("remove_subject", { subject_id: id as string })).error
-        ?.code;
+      const { error } = await client.rpc("remove_subject", { subject_id: id as string });
+      code = failureCode(error);
     } else return errorState;
+    // Refreshing the page now could take the open form, and its text, with it.
+    if (code && !["P0002", "23514"].includes(code)) return errorState;
     revalidatePath("/subjects");
     revalidatePath("/tasks");
     revalidatePath("/dashboard");
     if (code === "P0002") return unavailable;
     if (code === "23514") return { retain: true, message: "Enter a valid subject name." };
-    if (code) return errorState;
     return {
       success: true,
       message:

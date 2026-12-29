@@ -1,64 +1,44 @@
-# Private beta plan (M7B)
+# Private beta (M7B)
 
-The product owner approved this plan on December 29, 2026. **No student may be invited until [M6 closes](DEPLOYMENT.md#3-before-the-first-invitation) and the owner approves the launch.**
+AnyWeek is a free, non-commercial hobby project. The beta is for 5–10 adult friends at INTI, by invitation. It should show whether AnyWeek helps plan a real university week, and find problems that fictional data cannot. **Nobody is invited until the owner says so.**
 
-The beta should show whether AnyWeek helps INTI students plan a real university week, and find the problems that fictional data cannot.
+## Joining message
 
-## Who and when
+Send this first. Invite someone only after they reply with both statements and their email address. A reply in a chat app is fine; keep it while the account exists. Never ask for a date of birth or an identity card.
 
-- 5 to 10 INTI students aged 18 or over, by invitation only.
-- Four weeks, starting in a teaching week, because an empty timetable tells us little. The owner chooses the week after M6 closes.
-- The operator invites one or two students first. The others follow after a week if nothing in the "stop" row below happened.
-- Try to include at least one iPhone, one Android phone and one browser other than Chrome. No test on any of them is recorded yet.
+> Hi! I’m testing AnyWeek, my free hobby app for planning classes and tasks. Would you like to try it?
+>
+> Please read the privacy notice first: https://anyweek-app.vercel.app/privacy
+>
+> To join, reply with your email address and:
+>
+> 1. I am 18 or over.
+> 2. I have read the privacy notice and agree to AnyWeek using my data as it describes, including outside Malaysia.
+>
+> The invitation may land in spam. You can stop at any time, and I’ll delete your account.
 
-## What students are asked to do
+> Hai! Saya sedang menguji AnyWeek, aplikasi hobi percuma saya untuk merancang kelas dan tugasan. Anda ingin mencubanya?
+>
+> Sila baca notis privasi terlebih dahulu: https://anyweek-app.vercel.app/privacy
+>
+> Untuk menyertai, balas dengan alamat e-mel anda dan:
+>
+> 1. Saya berumur 18 tahun ke atas.
+> 2. Saya telah membaca notis privasi dan bersetuju AnyWeek menggunakan data saya seperti yang diterangkan di dalamnya, termasuk di luar Malaysia.
+>
+> E-mel jemputan mungkin masuk ke folder spam. Anda boleh berhenti pada bila-bila masa, dan saya akan memadamkan akaun anda.
 
-Students use AnyWeek for their own week. They need no script, but these steps cover the core workflows:
+## How it runs
 
-1. Accept the invitation and choose a password.
-2. Add the week's classes, at least one of them as a weekly event.
-3. Add subjects, and at least three tasks with deadlines.
-4. On a phone, open the dashboard before a class and look at "Next class".
-5. Complete a task, and change or remove one event of a weekly series.
-6. After the first Monday, open last week's report.
+1. Invite one or two friends. After a few days, invite the others if nothing serious broke.
+2. Ask them to use it for their own week: add classes, a few tasks and a subject, and try it on their phone.
+3. Ask for feedback in the usual chat after the first days and again after a few weeks: what was confusing, what is missing, and would they keep using it?
+4. After about four weeks, decide whether to continue, change or stop. Tell everyone a week before anything ends.
 
-## When we ask, and what
+Public GitHub issues describe the problem only, never a friend or their words. The database is opened only to fix a problem or answer a request.
 
-Questions go out by email and take a few minutes. Every answer is optional.
+If someone sees another person's data, or saved data is lost, stop inviting, take the site offline if needed, fix it, and tell the people affected. Smaller problems are fixed as time allows.
 
-| When | Questions |
-| --- | --- |
-| Day 3 | Did the invitation arrive, and was it in spam? Which device and browser do you use? Was anything confusing or broken when you added your classes? |
-| End of week 1 | On how many days did you open AnyWeek? What did you use it for? What did you still do somewhere else, and why? |
-| End of week 2 | Did the weekly report match your week? Did it change anything you did? What is missing or annoying? |
-| End of week 4 | Would you keep using it? What would you miss most? What one change would help most? Did anything about your data or privacy worry you? |
+## Before growing
 
-## How feedback is handled
-
-- Students use **Send feedback** in the application, or reply to the email. The beta adds no survey service, analytics or tracking, because the privacy notice names every company that receives data.
-- Usage is known only from what students say. The database is opened to fix a problem or answer a request, never to measure use.
-- Students are asked not to send screenshots with other people's details.
-- The operator keeps notes without names, such as "Student 3, Android, Firefox". Public GitHub issues describe the problem only, never the student or their words.
-- Feedback emails follow the mailbox rule: deleted each month once they are dealt with and more than 30 days old.
-- The draft notice says that messages are used to answer students. Using them to improve AnyWeek must be added to the notice first, so this is part of the privacy review.
-
-## How problems are sorted
-
-| Level | Example | Action |
-| --- | --- | --- |
-| Stop | A student sees someone else's data, data is lost, or nobody can sign in | Stop inviting, take the application offline if needed, and tell the students. If personal data is involved, follow the operator’s breach response plan |
-| Fix during the beta | A core workflow fails, or a time or a report figure is wrong | Reproduce it with fictional data, fix it with a regression test, and deploy after review and approval |
-| Later | Wording, ideas and new features | Add it to the list for the review at the end |
-
-The operator answers every message within three days. Privacy requests keep their own limits: 7 days for a deletion, 21 days for a copy or a correction.
-
-## How we judge it
-
-The goals are small, because the group is small:
-
-- at least five students joined, and at least four say they used it in two different weeks;
-- each step above was done by at least three students;
-- no "stop" problem is open, and every "fix during the beta" problem is fixed or accepted by the owner;
-- at least half of the students would keep using it.
-
-At the end, the owner decides whether to continue, change or stop. Before AnyWeek expands beyond this beta, the [shared sign-in limits](TECHNICAL_DEBT.md) must be reassessed. Students are told a week before anything ends, and can have their account deleted at any time.
+Before charging, inviting strangers or anyone under 18, or going past 10 people, look again at the [open legal questions](SECURITY.md#open-legal-questions) and the [shared sign-in limits](TECHNICAL_DEBT.md).
